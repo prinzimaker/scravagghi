@@ -7,6 +7,7 @@ import { WeaponSelector, WeaponDefinitions, WeaponType } from '../weapons/Weapon
 import { GameSimulation, SIM_DT, SIM_HZ } from '../sim/GameSimulation.js';
 import { BeetleView } from '../views/BeetleView.js';
 import { CrateView } from '../views/CrateView.js';
+import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
 
 const MAX_TICKS_PER_FRAME = 15;
 
@@ -47,7 +48,11 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  create() {
+  /**
+   * @param {object} [data]
+   * @param {object} [data.replay] - registro da rivedere invece di una partita nuova
+   */
+  create(data = {}) {
     console.log('🎮 GameScene created');
 
     if (this.soundManager) {
@@ -57,12 +62,22 @@ export class GameScene extends Phaser.Scene {
     this.gameWidth = 1200;
     this.gameHeight = 600;
 
-    // ?seed=123 nell'URL ripete la stessa mappa (utile per i test)
-    const seedParam = Number(new URLSearchParams(window.location.search).get('seed'));
-    this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
-
-    // La partita vera e propria
-    this.sim = new GameSimulation({ seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight });
+    // La partita vera e propria: nuova (e registrata) oppure rivista da un registro
+    this.replayPlayer = null;
+    this.recorder = null;
+    this.replayLabel = null;
+    this.replayEnded = false;
+    if (data.replay) {
+      this.replayPlayer = new ReplayPlayer(data.replay);
+      this.sim = this.replayPlayer.createSimulation();
+      this.gameSeed = data.replay.seed;
+    } else {
+      // ?seed=123 nell'URL ripete la stessa mappa (utile per i test)
+      const seedParam = Number(new URLSearchParams(window.location.search).get('seed'));
+      this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
+      this.sim = new GameSimulation({ seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight });
+      this.recorder = new ReplayRecorder(this.sim);
+    }
     this.simAccumulator = 0;
 
     // Grafica
@@ -93,6 +108,7 @@ export class GameScene extends Phaser.Scene {
 
     // INVIO: selettore armi
     this.keys.enter.on('down', () => {
+      if (this.replayPlayer) return;
       if (this.sim.phase === 'aiming' && !this.isSelectingWeapon && this.sim.activeBeetle) {
         this.openWeaponSelector();
       }
@@ -100,6 +116,7 @@ export class GameScene extends Phaser.Scene {
 
     // C: salto
     this.keys.jump.on('down', () => {
+      if (this.replayPlayer) return;
       if (this.sim.canMove() && !this.isSelectingWeapon) {
         this.sendAction({ type: 'jump' });
       }
@@ -118,6 +135,24 @@ export class GameScene extends Phaser.Scene {
     this.events.on('shot-fired', this.handleShot, this);
 
     this.createUI();
+
+    // Tasti della schermata finale: via quelli di una partita precedente
+    ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-L'].forEach(evt => this.input.keyboard.off(evt));
+
+    // L: carica una registrazione salvata
+    this.input.keyboard.on('keydown-L', () => this.loadReplayFile());
+
+    if (this.replayPlayer) {
+      this.replayLabel = this.add.text(this.gameWidth / 2, 110, '▶ REPLAY', {
+        fontSize: '20px',
+        fill: '#ffffff',
+        fontStyle: 'bold',
+        backgroundColor: '#aa0000cc',
+        padding: { x: 12, y: 4 }
+      });
+      this.replayLabel.setOrigin(0.5);
+      this.replayLabel.setDepth(150);
+    }
 
     this.sim.start();
     this.processSimEvents();
@@ -144,6 +179,7 @@ export class GameScene extends Phaser.Scene {
    * Il mirino ha sparato: diventa un'azione per la simulazione
    */
   handleShot(shotData) {
+    if (this.replayPlayer) return;
     this.sendAction({
       type: 'shoot',
       weapon: shotData.weaponType || WeaponType.POOP_BALL,
@@ -180,7 +216,9 @@ export class GameScene extends Phaser.Scene {
         case 'turnStarted': {
           const beetle = this.sim.activeBeetle;
           this.beetleViews.forEach(v => v.updateSprite());
-          this.aimController.startAiming(beetle.position.x, beetle.position.y - beetle.height, beetle.team_id === 1);
+          if (!this.replayPlayer) {
+            this.aimController.startAiming(beetle.position.x, beetle.position.y - beetle.height, beetle.team_id === 1);
+          }
           const inventory = beetle.weaponInventory;
           this.aimController.setWeapon(inventory.getCurrentWeapon(), inventory.getCurrentWeaponDef());
           console.log(`🎯 Turno ${event.turn} - ${beetle.name}`);
@@ -663,7 +701,7 @@ export class GameScene extends Phaser.Scene {
 
     // Legenda comandi (in alto a destra, piccola)
     this.instructionsText = this.add.text(this.gameWidth - 10, 85,
-      '↑↓ Angolo | ←→ Muovi | C Salta | SPAZIO Spara | ENTER Armi', {
+      '↑↓ Angolo | ←→ Muovi | C Salta | SPAZIO Spara | ENTER Armi | L Carica replay', {
       fontSize: '10px',
       fill: '#888888',
       backgroundColor: '#000000aa',
@@ -789,8 +827,9 @@ export class GameScene extends Phaser.Scene {
   /**
    * Schermata di fine partita con la classifica
    */
-  showGameOver(winnerTeam) {
-    const winnerText = winnerTeam === 0 ? 'Team Verde vince!' : winnerTeam === 1 ? 'Team Rosso vince!' : 'Pareggio!';
+  showGameOver(winnerTeam, title = null) {
+    const winnerText = title ||
+      (winnerTeam === 0 ? 'Team Verde vince!' : winnerTeam === 1 ? 'Team Rosso vince!' : 'Pareggio!');
 
     // Ordina i giocatori per punteggio (dal più alto al più basso)
     const sortedPlayers = [...this.players].sort((a, b) => b.score - a.score);
@@ -810,7 +849,7 @@ export class GameScene extends Phaser.Scene {
     const winText = this.add.text(
       this.gameWidth / 2,
       80,
-      `🏆 ${winnerText}`,
+      `${title ? "⏹" : "🏆"} ${winnerText}`,
       {
         fontSize: '42px',
         fill: winnerTeam === 0 ? '#44ff44' : winnerTeam === 1 ? '#ff4444' : '#ffff00',
@@ -884,9 +923,9 @@ export class GameScene extends Phaser.Scene {
     const restartText = this.add.text(
       this.gameWidth / 2,
       this.gameHeight - 50,
-      'Premi R per ricominciare',
+      'R nuova partita  ·  P rivedi  ·  S salva registrazione  ·  L carica',
       {
-        fontSize: '24px',
+        fontSize: '20px',
         fill: '#ffffff',
         backgroundColor: '#333333',
         padding: { x: 20, y: 10 }
@@ -895,9 +934,90 @@ export class GameScene extends Phaser.Scene {
     restartText.setOrigin(0.5);
     restartText.setDepth(201);
 
-    this.input.keyboard.once('keydown-R', () => {
-      this.scene.restart();
+    // Registro di questa partita (o quello che si sta rivedendo)
+    const replay = this.replayPlayer ? this.replayPlayer.replay : this.recorder.toJSON();
+    const keyboard = this.input.keyboard;
+    ['keydown-R', 'keydown-P', 'keydown-S'].forEach(evt => keyboard.off(evt));
+    keyboard.once('keydown-R', () => this.scene.restart({ replay: null }));
+    keyboard.once('keydown-P', () => this.scene.restart({ replay }));
+    keyboard.on('keydown-S', () => this.downloadReplay(replay));
+  }
+
+  /**
+   * Salva il registro della partita come file JSON
+   */
+  downloadReplay(replay) {
+    const blob = new Blob([JSON.stringify(replay)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `scravagghi-replay-${replay.seed}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /**
+   * Chiede un file di registrazione e lo fa rivedere
+   */
+  loadReplayFile() {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.json,application/json';
+    picker.onchange = () => {
+      const file = picker.files && picker.files[0];
+      if (!file) return;
+      file.text().then(text => {
+        let replay = null;
+        try {
+          replay = JSON.parse(text);
+        } catch (e) {
+          replay = null;
+        }
+        const error = replay ? validateReplay(replay) : 'Il file non è un JSON valido';
+        if (error) {
+          this.showMessage(`⚠️ ${error}`);
+          return;
+        }
+        this.scene.restart({ replay });
+      });
+    };
+    picker.click();
+  }
+
+  /**
+   * Messaggio temporaneo al centro dello schermo
+   */
+  showMessage(text) {
+    const message = this.add.text(this.gameWidth / 2, this.gameHeight / 2, text, {
+      fontSize: '22px',
+      fill: '#ffffff',
+      backgroundColor: '#000000cc',
+      padding: { x: 16, y: 8 }
     });
+    message.setOrigin(0.5);
+    message.setDepth(300);
+    this.tweens.add({ targets: message, alpha: 0, delay: 2500, duration: 500, onComplete: () => message.destroy() });
+  }
+
+  /**
+   * Fine di un replay: dice se la partita rivista è identica a quella registrata
+   */
+  finishReplay() {
+    this.replayEnded = true;
+    const mismatches = this.replayPlayer.mismatches;
+    if (this.replayLabel) {
+      this.replayLabel.setDepth(250);
+      this.replayLabel.setY(this.gameHeight - 110);
+      this.replayLabel.setText(mismatches.length === 0
+        ? '▶ REPLAY finito: identico alla partita ✓'
+        : `▶ REPLAY finito: ${mismatches.length} differenze ✗`);
+    }
+    if (this.sim.phase !== 'gameOver') {
+      // Registrazione salvata a partita in corso: offre comunque i comandi
+      this.showGameOver(-1, 'Fine della registrazione');
+    }
   }
 
   /**
@@ -1001,10 +1121,21 @@ export class GameScene extends Phaser.Scene {
     // Simulazione a passi fissi: quanti passi servono per il tempo trascorso
     this.simAccumulator += Math.min(delta, 250) / 1000;
     let ticks = 0;
-    while (this.simAccumulator >= SIM_DT && ticks < MAX_TICKS_PER_FRAME) {
-      const input = this.inputSource ? this.inputSource(this.sim.tick + 1) : this.readInput();
-      this.sim.step(input);
+    while (this.simAccumulator >= SIM_DT && ticks < MAX_TICKS_PER_FRAME && !this.replayEnded) {
+      const tick = this.sim.tick + 1;
+      let input;
+      if (this.replayPlayer) input = this.replayPlayer.inputFor(tick, this.sim);
+      else if (this.inputSource) input = this.inputSource(tick);
+      else input = this.readInput();
+
+      const actions = this.sim.step(input);
+      if (this.recorder) this.recorder.record(this.sim.tick, input, actions);
       this.processSimEvents();
+
+      if (this.replayPlayer) {
+        this.replayPlayer.check(this.sim.tick, this.sim);
+        if (this.replayPlayer.isFinished(this.sim.tick)) this.finishReplay();
+      }
       this.simAccumulator -= SIM_DT;
       ticks++;
     }
