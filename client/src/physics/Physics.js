@@ -15,7 +15,7 @@ export class Physics {
    * @param {number} power - Potenza [0, 1]
    * @param {number} maxVelocity - Velocità massima in pixels/s
    * @param {TerrainMask} terrain - Mappa del terreno
-   * @param {Array<Beetle>} beetles - Array di scarabei per collision detection
+   * @param {Array<{x, y, hp, isAlive}>} beetles - Array di scarabei per collision detection
    * @param {DeterministicRandom} rng - Generatore casuale deterministico
    * @param {Object} weaponDef - Definizione dell'arma (opzionale)
    * @returns {Object} Risultato della simulazione
@@ -285,7 +285,7 @@ export class Physics {
    * @param {number} centerX - Centro X esplosione
    * @param {number} centerY - Centro Y esplosione
    * @param {number} radius - Raggio esplosione
-   * @param {Array<Beetle>} beetles - Array di scarabei
+   * @param {Array<{x, y, hp, isAlive}>} beetles - Array di scarabei
    * @param {Object} weaponDef - Definizione dell'arma (opzionale)
    * @returns {Array} Array di danni applicati {beetle, damage, distance, percent, knockback}
    */
@@ -328,41 +328,5 @@ export class Physics {
     }
 
     return damages;
-  }
-
-  /**
-   * Applica gravità a uno scarabeo e lo fa cadere sul terreno
-   * @param {Beetle} beetle - Scarabeo da far cadere
-   * @param {TerrainMask} terrain - Terreno
-   * @returns {boolean} True se è caduto, false se era già a terra
-   */
-  static applyGravityToBeetle(beetle, terrain) {
-    if (!beetle.isAlive) return false;
-
-    // Controlla se ha terreno sotto
-    const groundY = terrain.getGroundY(Math.floor(beetle.x));
-
-    if (beetle.y < groundY) {
-      // Deve cadere
-      let y = beetle.y;
-      while (y < groundY && !terrain.isSolid(Math.floor(beetle.x), Math.floor(y))) {
-        y++;
-      }
-      beetle.moveTo(beetle.x, y);
-      return true;
-    }
-
-    return false;
-  }
-
-  /**
-   * Trova una posizione valida sul terreno per uno scarabeo
-   * @param {number} x - Posizione X desiderata
-   * @param {TerrainMask} terrain - Terreno
-   * @returns {number} Posizione Y valida
-   */
-  static findGroundPosition(x, terrain) {
-    const groundY = terrain.getGroundY(Math.floor(x));
-    return groundY;
   }
 }

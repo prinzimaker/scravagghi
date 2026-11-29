@@ -8,7 +8,8 @@ import { AimController } from '../input/AimController.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 import { Noise } from '../utils/Noise.js';
 import { SoundManager } from '../managers/SoundManager.js';
-import { WeaponSelector, WeaponDefinitions, WeaponType, CrateContents } from '../weapons/WeaponSystem.js';
+import { WeaponSelector, WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
+import { CrateManager } from '../managers/CrateManager.js';
 
 /**
  * Scena principale del gioco
@@ -74,8 +75,9 @@ export class GameScene extends Phaser.Scene {
     this.waterLevel = this.gameHeight - 40;
     this.beetlePhysics = new BeetlePhysics(this.terrain, this.waterLevel);
 
-    // Inizializza casse di armi nascoste nel terreno
-    this.initWeaponCrates();
+    // Casse di armi nascoste nel terreno
+    this.crates = new CrateManager(this, this.terrain, this.beetlePhysics, this.gameSeed,
+      () => this.updateUI());
 
     // Inizializza giocatori (nuovo sistema!)
     this.initPlayers();
@@ -141,9 +143,6 @@ export class GameScene extends Phaser.Scene {
     this.events.off('shot-fired', this.handleShot, this);
     this.events.on('shot-fired', this.handleShot, this);
 
-    // Inizializza pacchi armi nascosti
-    this.initWeaponCrates();
-
     // UI
     this.createUI();
 
@@ -203,192 +202,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Inizializza le casse di armi nascoste nel terreno
-   */
-  initWeaponCrates() {
-    this.weaponCrates = [];
-    const rng = new DeterministicRandom(this.gameSeed + 1000);
-
-    // Genera 5-8 casse nascoste nel terreno
-    const numCrates = rng.nextInt(5, 9);
-
-    for (let i = 0; i < numCrates; i++) {
-      // Posizione X casuale (evita i bordi)
-      const x = rng.nextInt(100, this.gameWidth - 100);
-
-      // Trova la superficie del terreno in quella posizione
-      const surfaceY = this.terrain.getGroundY(x);
-
-      // La cassa è sotterrata 30-80 pixel sotto la superficie
-      const depth = rng.nextInt(30, 80);
-      const y = surfaceY + depth;
-
-      // Assicurati che sia dentro il terreno
-      if (y < this.gameHeight - 20) {
-        // Contenuto casuale della cassa
-        const contentIndex = rng.nextInt(0, CrateContents.length);
-        const content = CrateContents[contentIndex];
-
-        this.weaponCrates.push({
-          x,
-          y,
-          width: 24,
-          height: 24,
-          content,
-          revealed: false,
-          collected: false,
-          sprite: null
-        });
-      }
-    }
-
-    console.log(`📦 Generated ${this.weaponCrates.length} hidden weapon crates`);
-  }
-
-  /**
-   * Controlla se una cassa è stata rivelata (il terreno sopra è stato distrutto)
-   */
-  checkRevealedCrates() {
-    for (const crate of this.weaponCrates) {
-      if (crate.revealed || crate.collected) continue;
-
-      // Controlla se c'è terreno sopra la cassa
-      // Se non c'è terreno sopra, la cassa è rivelata
-      let terrainAbove = false;
-      for (let checkY = crate.y - crate.height; checkY >= 0; checkY -= 5) {
-        if (this.terrain.isSolid(crate.x, checkY)) {
-          terrainAbove = true;
-          break;
-        }
-      }
-
-      // Se non c'è terreno sopra, rivela la cassa
-      if (!terrainAbove) {
-        this.revealCrate(crate);
-      }
-    }
-  }
-
-  /**
-   * Rivela una cassa (crea lo sprite visibile)
-   */
-  revealCrate(crate) {
-    if (crate.revealed) return;
-
-    crate.revealed = true;
-    console.log(`📦 Crate revealed at (${crate.x}, ${crate.y}) containing ${crate.content.name}`);
-
-    // Crea sprite della cassa
-    crate.sprite = this.add.text(crate.x, crate.y, '📦', {
-      fontSize: '28px'
-    });
-    crate.sprite.setOrigin(0.5);
-    crate.sprite.setDepth(8); // Sotto i giocatori ma sopra il terreno
-
-    // Animazione di apparizione
-    crate.sprite.setScale(0);
-    this.tweens.add({
-      targets: crate.sprite,
-      scale: 1,
-      duration: 300,
-      ease: 'Back.easeOut'
-    });
-
-    // La cassa cade per gravità se non c'è terreno sotto
-    this.dropCrate(crate);
-  }
-
-  /**
-   * Fa cadere la cassa finché non tocca il terreno
-   */
-  dropCrate(crate) {
-    const groundY = this.terrain.getGroundY(crate.x);
-    if (crate.y < groundY) {
-      // Anima la caduta
-      this.tweens.add({
-        targets: crate,
-        y: groundY,
-        duration: 300,
-        ease: 'Bounce.easeOut',
-        onUpdate: () => {
-          if (crate.sprite) {
-            crate.sprite.setPosition(crate.x, crate.y);
-          }
-        }
-      });
-    }
-  }
-
-  /**
-   * Controlla se un giocatore ha raccolto una cassa
-   */
-  checkCrateCollection(player) {
-    for (const crate of this.weaponCrates) {
-      if (!crate.revealed || crate.collected) continue;
-
-      // Controlla collisione giocatore-cassa
-      const dx = Math.abs(player.position.x - crate.x);
-      const dy = Math.abs(player.position.y - crate.y);
-
-      if (dx < 20 && dy < 20) {
-        this.collectCrate(crate, player);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Raccoglie una cassa e aggiunge il contenuto all'inventario del giocatore
-   */
-  collectCrate(crate, player) {
-    crate.collected = true;
-    console.log(`📦 ${player.name} collected ${crate.content.name}!`);
-
-    // Aggiungi munizioni all'inventario
-    player.weaponInventory.addAmmo(crate.content.type, crate.content.amount);
-
-    // Mostra messaggio di raccolta
-    const pickupText = this.add.text(
-      crate.x,
-      crate.y - 20,
-      `${crate.content.icon} ${crate.content.name}`,
-      {
-        fontSize: '16px',
-        fill: '#00ff00',
-        fontStyle: 'bold',
-        stroke: '#000000',
-        strokeThickness: 2
-      }
-    );
-    pickupText.setOrigin(0.5);
-    pickupText.setDepth(25);
-
-    // Animazione del testo
-    this.tweens.add({
-      targets: pickupText,
-      y: crate.y - 60,
-      alpha: 0,
-      duration: 1500,
-      onComplete: () => pickupText.destroy()
-    });
-
-    // Distruggi lo sprite della cassa
-    if (crate.sprite) {
-      this.tweens.add({
-        targets: crate.sprite,
-        scale: 0,
-        alpha: 0,
-        duration: 200,
-        onComplete: () => {
-          crate.sprite.destroy();
-          crate.sprite = null;
-        }
-      });
-    }
-  }
-
-  /**
    * Inizializza i giocatori (nuovo sistema con array di oggetti)
    */
   initPlayers() {
@@ -440,215 +253,6 @@ export class GameScene extends Phaser.Scene {
 
     // Giocatore attivo corrente
     this.activePlayer = null;
-  }
-
-  /**
-   * Inizializza i pacchi armi nascosti nel terreno
-   */
-  initWeaponCrates() {
-    this.weaponCrates = [];
-
-    // Contenuti possibili dei pacchi
-    const crateContents = [
-      { weapon: WeaponType.PISTOL, ammo: 5, icon: '🔫' },
-      { weapon: WeaponType.GRENADE, ammo: 2, icon: '💣' },
-      { weapon: WeaponType.DYNAMITE, ammo: 2, icon: '🧨' },
-      { weapon: WeaponType.BAZOOKA, ammo: 1, icon: '🚀' }
-    ];
-
-    // Crea 5-8 pacchi nascosti nel terreno
-    const rng = new DeterministicRandom(this.gameSeed + 1000);
-    const numCrates = rng.nextInt(5, 8);
-
-    for (let i = 0; i < numCrates; i++) {
-      // Posizione X casuale (evita i bordi)
-      const x = rng.nextInt(100, this.gameWidth - 100);
-
-      // Trova il terreno a quella posizione
-      const groundY = this.terrain.getGroundY(x);
-
-      // Piazza il pacco sotto la superficie (nascosto)
-      const y = groundY + rng.nextInt(20, 60);
-
-      // Solo se è dentro il terreno
-      if (y < this.gameHeight && this.terrain.isSolid(x, y)) {
-        const content = crateContents[rng.nextInt(0, crateContents.length - 1)];
-
-        this.weaponCrates.push({
-          x,
-          y,
-          weapon: content.weapon,
-          ammo: content.ammo,
-          icon: content.icon,
-          revealed: false,
-          collected: false,
-          sprite: null
-        });
-      }
-    }
-
-    console.log(`📦 ${this.weaponCrates.length} weapon crates hidden in terrain`);
-  }
-
-  /**
-   * Controlla se ci sono pacchi rivelati da un'esplosione
-   */
-  checkRevealedCrates(explosionX, explosionY, radius) {
-    this.weaponCrates.forEach(crate => {
-      if (crate.revealed || crate.collected) return;
-
-      // Se il pacco è ora esposto (non più coperto da terreno)
-      if (!this.terrain.isSolid(crate.x, crate.y)) {
-        crate.revealed = true;
-
-        // Crea lo sprite del pacco alla posizione originale
-        crate.sprite = this.add.text(crate.x, crate.y, '📦', {
-          fontSize: '24px'
-        });
-        crate.sprite.setOrigin(0.5);
-        crate.sprite.setDepth(8);
-
-        // Animazione di apparizione
-        crate.sprite.setScale(0);
-        this.tweens.add({
-          targets: crate.sprite,
-          scale: 1,
-          duration: 200,
-          ease: 'Back.easeOut',
-          onComplete: () => {
-            // Dopo l'apparizione, applica gravità
-            this.applyCrateGravity(crate);
-          }
-        });
-
-        console.log(`📦 Crate revealed at (${crate.x}, ${crate.y}) - ${crate.icon}`);
-      }
-    });
-  }
-
-  /**
-   * Applica gravità a un pacco rivelato - cade finché non tocca il terreno
-   */
-  applyCrateGravity(crate) {
-    if (!crate.sprite || crate.collected) return;
-
-    // Trova la posizione del terreno sotto il pacco
-    const groundY = this.terrain.getGroundY(Math.floor(crate.x));
-
-    // Se il pacco è già a terra o sotto, niente gravità
-    if (crate.y >= groundY - 12) {
-      // Inizia animazione fluttuante
-      this.startCrateFloatAnimation(crate, groundY - 12);
-      return;
-    }
-
-    // Calcola distanza di caduta
-    const fallDistance = groundY - 12 - crate.y;
-    const fallDuration = Math.min(800, Math.max(200, fallDistance * 3));
-
-    // Anima la caduta con rimbalzo
-    this.tweens.add({
-      targets: crate.sprite,
-      y: groundY - 12, // 12 pixel sopra il terreno
-      duration: fallDuration,
-      ease: 'Bounce.easeOut',
-      onUpdate: () => {
-        // Aggiorna posizione logica del pacco
-        crate.y = crate.sprite.y;
-      },
-      onComplete: () => {
-        // Aggiorna posizione finale
-        crate.y = groundY - 12;
-
-        // Inizia animazione fluttuante
-        this.startCrateFloatAnimation(crate, crate.y);
-      }
-    });
-  }
-
-  /**
-   * Inizia l'animazione fluttuante di un pacco
-   */
-  startCrateFloatAnimation(crate, baseY) {
-    if (!crate.sprite || crate.collected) return;
-
-    // Animazione fluttuante continua
-    this.tweens.add({
-      targets: crate.sprite,
-      y: baseY - 5,
-      duration: 800,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut'
-    });
-  }
-
-  /**
-   * Controlla se il giocatore raccoglie un pacco
-   */
-  checkCrateCollection(player) {
-    if (!player || !player.isAlive()) return;
-
-    this.weaponCrates.forEach(crate => {
-      if (!crate.revealed || crate.collected) return;
-
-      // Distanza dal giocatore al pacco
-      const dx = player.position.x - crate.x;
-      const dy = player.position.y - crate.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-
-      // Se il giocatore è abbastanza vicino (raggio di raccolta)
-      if (distance < 30) {
-        crate.collected = true;
-
-        // Aggiungi munizioni all'inventario del giocatore
-        player.weaponInventory.addAmmo(crate.weapon, crate.ammo);
-
-        // Effetto di raccolta
-        if (crate.sprite) {
-          this.tweens.add({
-            targets: crate.sprite,
-            scale: 0,
-            alpha: 0,
-            y: crate.y - 30,
-            duration: 300,
-            onComplete: () => {
-              crate.sprite.destroy();
-              crate.sprite = null;
-            }
-          });
-        }
-
-        // Mostra messaggio di raccolta
-        const collectText = this.add.text(
-          player.position.x,
-          player.position.y - 50,
-          `+${crate.ammo} ${crate.icon}`,
-          {
-            fontSize: '20px',
-            fill: '#00ff00',
-            fontStyle: 'bold',
-            stroke: '#000000',
-            strokeThickness: 3
-          }
-        );
-        collectText.setOrigin(0.5);
-        collectText.setDepth(25);
-
-        this.tweens.add({
-          targets: collectText,
-          y: player.position.y - 100,
-          alpha: 0,
-          duration: 1500,
-          onComplete: () => collectText.destroy()
-        });
-
-        console.log(`📦 ${player.name} collected ${crate.ammo}x ${crate.icon}!`);
-
-        // Aggiorna UI armi
-        this.updateUI();
-      }
-    });
   }
 
   /**
@@ -746,7 +350,7 @@ export class GameScene extends Phaser.Scene {
     this.terrainRenderer.onExcavate(x, y, radius);
 
     // Controlla se qualche cassa nascosta è stata rivelata
-    this.checkRevealedCrates();
+    this.crates.onTerrainChanged();
   }
 
   /**
@@ -1210,9 +814,6 @@ export class GameScene extends Phaser.Scene {
     this.terrain.excavate(x, y, explosionRadius);
     this.updateTerrainGraphics(x, y, explosionRadius);
 
-    // Controlla se sono stati rivelati pacchi armi
-    this.checkRevealedCrates(x, y, explosionRadius);
-
     // Converti players per Physics
     const beetlesCompat = this.players.map(p => ({
       x: p.position.x,
@@ -1567,9 +1168,6 @@ export class GameScene extends Phaser.Scene {
     // Scava cratere
     this.terrain.excavate(impactPoint.x, impactPoint.y, explosionRadius);
     this.updateTerrainGraphics(impactPoint.x, impactPoint.y, explosionRadius);
-
-    // Controlla se sono stati rivelati pacchi armi
-    this.checkRevealedCrates(impactPoint.x, impactPoint.y, explosionRadius);
 
     // Converti players per Physics
     const beetlesCompat = this.players.map(p => ({
@@ -2007,7 +1605,7 @@ export class GameScene extends Phaser.Scene {
     if (this.activePlayer) {
       this.activePlayer.drawLegs(0);
       // Controlla raccolta pacchi
-      this.checkCrateCollection(this.activePlayer);
+      this.crates.checkCollection(this.activePlayer);
     }
     this.isJumping = false;
   }
@@ -2170,7 +1768,7 @@ export class GameScene extends Phaser.Scene {
         if (this.isJumping) {
           this.finishJump();
         } else {
-          this.checkCrateCollection(player);
+          this.crates.checkCollection(player);
         }
       }
 
@@ -2292,7 +1890,7 @@ export class GameScene extends Phaser.Scene {
         // Perde 1 punto per movimento
         this.activePlayer.addScore(-1);
         // Controlla raccolta pacchi
-        this.checkCrateCollection(this.activePlayer);
+        this.crates.checkCollection(this.activePlayer);
       }
     }
 
