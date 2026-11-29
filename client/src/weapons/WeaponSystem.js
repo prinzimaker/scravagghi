@@ -516,7 +516,8 @@ export class WeaponSelector {
   confirmSelection() {
     const slot = this.weaponSlots[this.selectedIndex];
     if (slot && this.inventory.canUse(slot.type)) {
-      this.inventory.selectWeapon(slot.type);
+      // La scelta vera la fa la simulazione (azione 'selectWeapon'):
+      // il selettore mostra soltanto le armi
       this.hide();
       if (this.onWeaponSelected) {
         this.onWeaponSelected(slot.type, slot.def);

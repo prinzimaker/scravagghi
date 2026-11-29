@@ -31,35 +31,44 @@ export function fnv1a(input, hash = 0x811c9dc5) {
 }
 
 /**
- * Fotografia dello stato di gioco di una GameScene
+ * Fotografia dello stato di una GameSimulation
  */
-export function snapshotGameState(scene) {
+export function snapshotGameState(sim) {
   return {
-    seed: scene.gameSeed,
-    tick: scene.simTick,
-    turn: scene.currentTurn,
-    team: scene.currentTeamId,
-    phase: scene.gamePhase,
-    activePlayer: scene.activePlayer ? scene.activePlayer.id : null,
-    turnTimeLeft: round(scene.turnTimeLeft),
-    players: scene.players.map(p => ({
-      id: p.id,
-      x: round(p.position.x),
-      y: round(p.position.y),
-      vx: round(p.vx || 0),
-      vy: round(p.vy || 0),
-      airborne: !!p.airborne,
-      health: p.health,
-      score: p.score,
-      ammo: { ...p.weaponInventory.ammo }
+    seed: sim.seed,
+    tick: sim.tick,
+    turn: sim.turn,
+    team: sim.teamId,
+    phase: sim.phase,
+    activeBeetle: sim.activeBeetle ? sim.activeBeetle.id : null,
+    turnTimeLeft: round(sim.turnTimeLeft),
+    beetles: sim.beetles.map(b => ({
+      id: b.id,
+      x: round(b.position.x),
+      y: round(b.position.y),
+      vx: round(b.vx),
+      vy: round(b.vy),
+      airborne: b.airborne,
+      facing: b.facing,
+      health: b.health,
+      score: b.score,
+      weapon: b.weaponInventory.currentWeapon,
+      ammo: { ...b.weaponInventory.ammo }
     })),
-    crates: scene.crates ? scene.crates.crates.map(c => ({
+    crates: sim.crates.crates.map(c => ({
       x: round(c.x),
       y: round(c.y),
       revealed: c.revealed,
       collected: c.collected
-    })) : [],
-    terrainHash: fnv1a(scene.terrain.data)
+    })),
+    projectiles: sim.projectiles.map(p => ({
+      id: p.id,
+      weaponType: p.weaponType,
+      x: round(p.x),
+      y: round(p.y),
+      countdown: p.countdown
+    })),
+    terrainHash: fnv1a(sim.terrain.data)
   };
 }
 

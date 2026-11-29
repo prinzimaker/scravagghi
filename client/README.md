@@ -72,10 +72,16 @@ il contenuto possibile delle casse è in `CrateContents`, nello stesso file.
 client/
 ├── src/
 │   ├── main.js                    # Avvio di Phaser
+│   ├── sim/                       # LA PARTITA, senza Phaser (gira anche in Node)
+│   │   ├── GameSimulation.js      # Regole, turni, armi, esplosioni: avanza a passi di 1/60 s
+│   │   ├── Beetle.js              # Stato di uno scarafaggio (vita, posizione, munizioni)
+│   │   ├── CrateField.js          # Casse di armi nascoste
+│   │   └── GameState.js           # Fotografia dello stato e impronta (hash)
 │   ├── scenes/
-│   │   └── GameScene.js           # Scena di gioco: turni, armi, esplosioni, UI
-│   ├── entities/
-│   │   └── Player.js              # Scarafaggio: vita, sprite, animazione delle zampe
+│   │   └── GameScene.js           # Disegna la partita, legge i tasti, suoni e interfaccia
+│   ├── views/
+│   │   ├── BeetleView.js          # Disegno e animazione di uno scarafaggio
+│   │   └── CrateView.js           # Disegno delle casse
 │   ├── physics/
 │   │   ├── BeetlePhysics.js       # Appoggio, camminata, salto, caduta, annegamento
 │   │   └── Physics.js             # Traiettorie dei proiettili e danni delle esplosioni
@@ -84,7 +90,6 @@ client/
 │   │   ├── TerrainRenderer.js     # Disegno del terreno su una texture, aggiornata solo dove si scava
 │   │   └── BackgroundRenderer.js  # Sfondo (cielo, colline, erba e soffioni giganti, acqua)
 │   ├── managers/
-│   │   ├── CrateManager.js        # Casse di armi nascoste
 │   │   └── SoundManager.js        # Suoni (scelti in base all'entità del danno)
 │   ├── weapons/
 │   │   └── WeaponSystem.js        # Definizioni armi, inventario, selettore
@@ -93,6 +98,7 @@ client/
 │   └── utils/
 │       ├── DeterministicRandom.js # Generatore casuale deterministico (LCG)
 │       └── Noise.js               # Rumore deterministico per terreno e grafica
+├── tests/                         # Test della simulazione (npm test, senza browser)
 ├── public/sounds/                 # File audio (vedi public/sounds/README.md)
 ├── index.html
 ├── package.json
@@ -113,11 +119,21 @@ I file ottimizzati finiscono in `dist/`.
 
 ## 📝 Note tecniche
 
-### Determinismo
+### Simulazione separata dalla grafica
 
-Terreno, casse e sfondo dipendono solo dal seed: stesso seed, stessa mappa.
-La partita intera però **non** è ancora deterministica: animazioni, timer e parte della fisica
-dipendono dal tempo reale del browser, quindi non si può ancora rigiocare una partita da un replay.
+Tutta la partita (regole, turni, fisica, armi, casse) è in `src/sim/` e non usa Phaser.
+Avanza solo a passi fissi di 1/60 s con `step(input)`; salto, colpi e scelta dell'arma
+sono azioni accodate con `queueAction()` e applicate al passo successivo.
+La scena Phaser fa avanzare la simulazione, le passa i tasti e disegna gli eventi che riceve.
+
+Stesso seed + stessi input e azioni per passo = stessa partita, a qualunque FPS e anche in Node:
+`sim.hash()` restituisce un'impronta dello stato per verificarlo.
+
+```bash
+npm test   # test della simulazione, senza browser
+```
+
+Manca ancora il registro degli input per rigiocare una partita (replay).
 
 ### Cosa manca rispetto al design
 

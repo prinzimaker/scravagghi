@@ -1,0 +1,654 @@
+import { TerrainMask } from '../terrain/TerrainMask.js';
+import { BeetlePhysics } from '../physics/BeetlePhysics.js';
+import { Physics } from '../physics/Physics.js';
+import { DeterministicRandom } from '../utils/DeterministicRandom.js';
+import { Noise } from '../utils/Noise.js';
+import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
+import { Beetle } from './Beetle.js';
+import { CrateField } from './CrateField.js';
+import { snapshotGameState, hashGameState } from './GameState.js';
+
+/**
+ * Simulazione completa di una partita, senza Phaser e senza tempo reale.
+ *
+ * - Avanza solo con step(input): un passo = 1/60 s di gioco.
+ * - Le azioni (salto, colpo, scelta arma) si accodano con queueAction()
+ *   e vengono applicate all'inizio del passo successivo.
+ * - Tutto ciò che succede viene emesso come evento ({type, ...}): la scena
+ *   Phaser li legge con drainEvents() per disegnare effetti e suonare.
+ *
+ * Stesso seed + stessa sequenza di input e azioni per passo = stessa partita,
+ * su qualunque computer e a qualunque FPS. È la base di multiplayer e replay.
+ */
+export const SIM_HZ = 60;
+export const SIM_DT = 1 / SIM_HZ;
+
+export const TURN_TIME_MS = 15000;
+const POOP_CHARGE_TICKS = 42;      // la pallina di cacca "cresce" prima del lancio (~0,7 s)
+const EXPLOSION_SETTLE_TICKS = 30; // pausa dopo un'esplosione prima di aspettare le cadute
+const MAX_SETTLE_TICKS = 5 * SIM_HZ;
+const NEXT_TURN_TICKS = 60;
+const GAME_OVER_TICKS = 90;
+
+const TEAM_SETUP = [
+  { names: ['Giuseppe', 'Giorgio'], startX: 150 },
+  { names: ['Aldus', 'Giovanna'], startX: 950 }
+];
+
+export const NO_INPUT = Object.freeze({ left: false, right: false, pauseTimer: false });
+
+export class GameSimulation {
+  /**
+   * @param {object} options
+   * @param {number} options.seed
+   * @param {number} [options.width=1200]
+   * @param {number} [options.height=600]
+   */
+  constructor({ seed, width = 1200, height = 600 }) {
+    this.seed = seed;
+    this.width = width;
+    this.height = height;
+    this.waterLevel = height - 40;
+
+    this.events = [];
+    this.tasks = [];
+    this.actionQueue = [];
+    this.projectiles = [];
+    this.nextEntityId = 1;
+
+    this.tick = 0;
+    this.turn = 1;
+    this.teamId = 0;
+    this.teamElement = [1, 1];
+    this.turnSeed = seed;
+    this.phase = 'waiting';
+    this.turnTimeLeft = TURN_TIME_MS;
+    this.timerPaused = false;
+    this.isTurnTransitioning = false;
+    this.isJumping = false;
+    this.walkSpeed = 0;
+    this.activeBeetle = null;
+    this.winnerTeam = null;
+
+    this.terrain = GameSimulation.generateTerrain(seed, width, height);
+    this.physics = new BeetlePhysics(this.terrain, this.waterLevel);
+    this.crates = new CrateField(this.terrain, this.physics, seed, (type, data) => this.emit(type, data));
+    this.beetles = this.createBeetles();
+  }
+
+  /**
+   * Terreno procedurale: colline morbide + rumore, sempre sopra l'acqua
+   */
+  static generateTerrain(seed, width, height) {
+    const terrain = new TerrainMask(width, height);
+    const rng = new DeterministicRandom(seed);
+    const noise = new Noise(seed + 7);
+    const numHills = rng.nextInt(3, 6);
+    const hills = [];
+
+    for (let i = 0; i < numHills; i++) {
+      hills.push({
+        x: rng.nextFloat(0, width),
+        height: rng.nextFloat(40, 120),
+        width: rng.nextFloat(100, 300)
+      });
+    }
+
+    const minGround = height * 0.3;
+    const maxGround = height - 70;
+
+    for (let x = 0; x < width; x++) {
+      let groundY = height * 0.7;
+
+      for (const hill of hills) {
+        const dist = Math.abs(x - hill.x);
+        if (dist < hill.width) {
+          // Campana morbida da 1 (centro) a 0 (bordo)
+          const factor = (1 + Math.cos((dist / hill.width) * Math.PI)) / 2;
+          groundY -= hill.height * factor;
+        }
+      }
+
+      // Ondulazioni larghe e piccole irregolarità
+      groundY -= (noise.fbm1(x / 220, 3) - 0.5) * 80;
+      groundY -= (noise.fbm1(x / 35, 2) - 0.5) * 10;
+
+      groundY = Math.max(minGround, Math.min(maxGround, groundY));
+
+      for (let y = Math.floor(groundY); y < height; y++) {
+        terrain.setPixel(x, y, true);
+      }
+    }
+    return terrain;
+  }
+
+  createBeetles() {
+    const beetles = [];
+    TEAM_SETUP.forEach((team, teamId) => {
+      team.names.forEach((name, i) => {
+        const x = team.startX + i * 100;
+        const y = this.terrain.getGroundY(x);
+        beetles.push(new Beetle(`p${beetles.length}`, name, teamId, i + 1, x, y));
+      });
+    });
+    return beetles;
+  }
+
+  // ===================================================================
+  // Interfaccia pubblica
+  // ===================================================================
+
+  /**
+   * Avvia la partita (primo turno)
+   */
+  start() {
+    this.startTurn();
+  }
+
+  /**
+   * Accoda un'azione, applicata all'inizio del prossimo passo.
+   * Azioni: {type:'jump'}, {type:'shoot', weapon, angle, power},
+   * {type:'selectWeapon', weapon}
+   */
+  queueAction(action) {
+    this.actionQueue.push(action);
+  }
+
+  /**
+   * Un passo di simulazione (1/60 s)
+   * @param {{left:boolean, right:boolean, pauseTimer:boolean}} input
+   * @returns {Array} azioni applicate in questo passo (per il registro dei replay)
+   */
+  step(input = NO_INPUT) {
+    this.tick++;
+
+    const actions = this.actionQueue;
+    this.actionQueue = [];
+    actions.forEach(action => this.applyAction(action));
+
+    this.updateWalking(input);
+    this.updateTurnTimer(input);
+
+    // I compiti possono aggiungerne altri: si eseguono quelli presenti a inizio passo
+    const tasks = this.tasks;
+    this.tasks = [];
+    const keep = tasks.filter(task => !task());
+    this.tasks = this.phase === 'gameOver' ? [] : keep.concat(this.tasks);
+
+    this.updateBeetlePhysics();
+    return actions;
+  }
+
+  /**
+   * Restituisce e svuota gli eventi accumulati
+   */
+  drainEvents() {
+    const events = this.events;
+    this.events = [];
+    return events;
+  }
+
+  /**
+   * Fotografia dello stato (dati semplici)
+   */
+  snapshot() {
+    return snapshotGameState(this);
+  }
+
+  /**
+   * Impronta dello stato: stessa partita = stessa impronta
+   */
+  hash() {
+    return hashGameState(this.snapshot());
+  }
+
+  getBeetle(id) {
+    return this.beetles.find(b => b.id === id) || null;
+  }
+
+  /**
+   * Lo scarafaggio di turno può muoversi o saltare
+   */
+  canMove() {
+    return (this.phase === 'aiming' || this.phase === 'escaping') && !!this.activeBeetle;
+  }
+
+  // ===================================================================
+  // Interni
+  // ===================================================================
+
+  emit(type, data = {}) {
+    this.events.push({ type, tick: this.tick, ...data });
+  }
+
+  addTask(task) {
+    this.tasks.push(task);
+  }
+
+  afterTicks(n, fn) {
+    let left = n;
+    this.addTask(() => {
+      left--;
+      if (left > 0) return false;
+      fn();
+      return true;
+    });
+  }
+
+  applyAction(action) {
+    switch (action.type) {
+      case 'jump':
+        this.performJump();
+        break;
+      case 'shoot':
+        this.shoot(action);
+        break;
+      case 'selectWeapon':
+        if (this.phase === 'aiming' && this.activeBeetle &&
+            this.activeBeetle.weaponInventory.selectWeapon(action.weapon)) {
+          this.emit('weaponSelected', { beetleId: this.activeBeetle.id, weapon: action.weapon });
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  // --- Turni ----------------------------------------------------------
+
+  startTurn() {
+    if (this.isJumping) this.finishJump();
+    this.isJumping = false;
+    this.walkSpeed = 0;
+
+    this.phase = 'aiming';
+    this.turnTimeLeft = TURN_TIME_MS;
+    this.timerPaused = false;
+
+    const rng = new DeterministicRandom(this.turnSeed);
+    this.turnSeed = rng.nextInt(1, 999999999);
+
+    const teamBeetles = this.beetles.filter(b => b.team_id === this.teamId);
+    if (!teamBeetles.some(b => b.isAlive())) {
+      this.endGame();
+      return;
+    }
+
+    // Lo scarafaggio di turno della squadra, saltando i morti
+    const maxElement = Math.max(...teamBeetles.map(b => b.team_element));
+    let element = this.teamElement[this.teamId];
+    let selected = null;
+    for (let attempts = 0; attempts < maxElement && !selected; attempts++) {
+      const candidate = teamBeetles.find(b => b.team_element === element);
+      if (candidate && candidate.isAlive()) {
+        selected = candidate;
+      } else {
+        element = element >= maxElement ? 1 : element + 1;
+      }
+    }
+    if (!selected) {
+      this.endGame();
+      return;
+    }
+
+    this.beetles.forEach(b => { b.isActive = false; });
+    selected.isActive = true;
+    this.activeBeetle = selected;
+    this.isTurnTransitioning = false;
+
+    this.emit('turnStarted', { beetleId: selected.id, turn: this.turn, team: this.teamId });
+  }
+
+  endTurn() {
+    if (this.isTurnTransitioning) return;
+    this.isTurnTransitioning = true;
+    this.phase = 'animating';
+
+    const alive = [0, 1].map(t => this.beetles.filter(b => b.team_id === t && b.isAlive()).length);
+    this.emit('turnEnded', {});
+
+    if (alive[0] === 0 || alive[1] === 0) {
+      this.afterTicks(GAME_OVER_TICKS, () => this.endGame());
+      return;
+    }
+
+    // Il prossimo scarafaggio della squadra che ha appena giocato
+    const justPlayed = this.teamId;
+    const maxElement = Math.max(...this.beetles.filter(b => b.team_id === justPlayed).map(b => b.team_element));
+    this.teamElement[justPlayed] = this.teamElement[justPlayed] >= maxElement ? 1 : this.teamElement[justPlayed] + 1;
+
+    this.teamId = justPlayed === 0 ? 1 : 0;
+    if (this.teamId === 0) this.turn++;
+
+    this.afterTicks(NEXT_TURN_TICKS, () => this.startTurn());
+  }
+
+  endGame() {
+    if (this.phase === 'gameOver') return;
+    this.phase = 'gameOver';
+    this.tasks = [];
+    this.projectiles = [];
+
+    const alive = [0, 1].map(t => this.beetles.filter(b => b.team_id === t && b.isAlive()).length);
+    this.winnerTeam = alive[0] > alive[1] ? 0 : alive[1] > alive[0] ? 1 : -1;
+    this.emit('gameOver', { winnerTeam: this.winnerTeam });
+  }
+
+  updateTurnTimer(input) {
+    if (this.phase !== 'aiming' || !this.activeBeetle) return;
+
+    this.timerPaused = !!input.pauseTimer;
+    if (this.timerPaused) return;
+
+    this.turnTimeLeft = Math.max(0, this.turnTimeLeft - SIM_DT * 1000);
+    if (this.turnTimeLeft === 0) {
+      // Tempo scaduto: penalità del 25% degli HP
+      const beetle = this.activeBeetle;
+      const penalty = Math.ceil(beetle.maxHealth * 0.25);
+      beetle.takeDamage(penalty);
+      this.emit('timeout', { beetleId: beetle.id, penalty });
+      this.endTurn();
+    }
+  }
+
+  // --- Movimento ------------------------------------------------------
+
+  updateWalking(input) {
+    if (!this.canMove()) return;
+    const beetle = this.activeBeetle;
+
+    // Più veloce durante la fuga
+    const moveSpeed = this.phase === 'escaping' ? 150 : 80;
+    let targetSpeed = 0;
+    if (input.left) targetSpeed = -moveSpeed;
+    else if (input.right) targetSpeed = moveSpeed;
+
+    if (targetSpeed !== 0 && !this.isJumping && !beetle.airborne) {
+      beetle.facing = Math.sign(targetSpeed);
+    }
+
+    // Accelera e frena in ~0,15 s
+    if (targetSpeed !== 0 && Math.sign(targetSpeed) !== Math.sign(this.walkSpeed)) {
+      this.walkSpeed = 0;
+    }
+    this.walkSpeed += (targetSpeed - this.walkSpeed) * Math.min(1, SIM_DT * 14);
+    if (targetSpeed === 0 && Math.abs(this.walkSpeed) < 5) this.walkSpeed = 0;
+    const dx = this.walkSpeed * SIM_DT;
+
+    if (dx === 0 || this.isJumping) return;
+    if (!this.physics.tryWalk(beetle, dx)) {
+      this.walkSpeed = 0; // contro un ostacolo
+      return;
+    }
+    beetle.addScore(-1);
+    this.crates.checkCollection(beetle);
+  }
+
+  performJump() {
+    const beetle = this.activeBeetle;
+    if (!this.canMove() || this.isJumping || beetle.airborne) return;
+
+    this.isJumping = true;
+    beetle.addScore(-5);
+
+    // ~30 px di altezza e ~50 px in avanti
+    const jumpHeight = 30;
+    const vy = -Math.sqrt(2 * BeetlePhysics.GRAVITY * jumpHeight);
+    const flightTime = 2 * -vy / BeetlePhysics.GRAVITY;
+    const vx = beetle.facing * 50 / flightTime;
+    this.physics.launch(beetle, vx, vy);
+    this.emit('jumped', { beetleId: beetle.id });
+  }
+
+  finishJump() {
+    this.isJumping = false;
+    if (this.activeBeetle) {
+      this.emit('jumpEnded', { beetleId: this.activeBeetle.id });
+      this.crates.checkCollection(this.activeBeetle);
+    }
+  }
+
+  updateBeetlePhysics() {
+    for (const beetle of this.beetles) {
+      if (!beetle.isAlive()) continue;
+
+      const event = this.physics.step(beetle, SIM_DT);
+      if (event === 'landed') {
+        this.emit('landed', { beetleId: beetle.id });
+        if (beetle === this.activeBeetle) {
+          if (this.isJumping) this.finishJump();
+          else this.crates.checkCollection(beetle);
+        }
+      } else if (event === 'drowned') {
+        this.drown(beetle);
+      }
+    }
+  }
+
+  drown(beetle) {
+    beetle.takeDamage(9999);
+    beetle.airborne = false;
+    beetle.vx = 0;
+    beetle.vy = 0;
+    this.emit('drowned', { beetleId: beetle.id });
+
+    if (beetle === this.activeBeetle) {
+      if (this.isJumping) this.finishJump();
+      if (this.phase === 'aiming') this.endTurn();
+    }
+  }
+
+  /**
+   * Aspetta che nessuno scarafaggio stia più cadendo o volando (max 5 s)
+   */
+  whenSettled(fn) {
+    let waited = 0;
+    const check = () => {
+      if (!this.physics.anyAirborne(this.beetles) || waited >= MAX_SETTLE_TICKS) {
+        fn();
+        return true;
+      }
+      waited++;
+      return false;
+    };
+    if (!check()) this.addTask(check);
+  }
+
+  // --- Armi -----------------------------------------------------------
+
+  shoot({ weapon, angle, power }) {
+    const beetle = this.activeBeetle;
+    if (this.phase !== 'aiming' || !beetle) return;
+
+    const inventory = beetle.weaponInventory;
+    const weaponType = WeaponDefinitions[weapon] && inventory.canUse(weapon) ? weapon : WeaponType.POOP_BALL;
+    const weaponDef = WeaponDefinitions[weaponType];
+    const shot = {
+      weaponType,
+      weaponDef,
+      angle: Math.max(-180, Math.min(180, Number(angle) || 0)),
+      power: Math.max(0, Math.min(1, Number(power) || 0))
+    };
+
+    this.phase = 'shooting';
+    inventory.useAmmo(weaponType);
+    this.emit('shot', { beetleId: beetle.id, weaponType, angle: shot.angle, power: shot.power });
+
+    if (weaponDef.launchType === 'place') {
+      this.placeDynamite(shot);
+    } else if (weaponType === WeaponType.POOP_BALL) {
+      // La pallina "cresce" prima del lancio
+      this.emit('poopCharging', { beetleId: beetle.id, ticks: POOP_CHARGE_TICKS });
+      this.afterTicks(POOP_CHARGE_TICKS, () => this.fireProjectile(shot));
+    } else {
+      this.fireProjectile(shot);
+    }
+  }
+
+  placeDynamite({ weaponType, weaponDef }) {
+    const beetle = this.activeBeetle;
+    const x = beetle.position.x;
+    const y = beetle.position.y;
+    const delayTicks = Math.round(weaponDef.explosionDelay / 1000 * SIM_HZ);
+
+    this.phase = 'escaping';
+    const fuse = {
+      id: this.nextEntityId++, weaponType, kind: 'placed',
+      x, y, rotation: 0, countdown: Math.ceil(delayTicks / SIM_HZ)
+    };
+    this.projectiles.push(fuse);
+    this.emit('projectileAdded', { id: fuse.id, weaponType, x, y });
+
+    let tick = 0;
+    this.addTask(() => {
+      tick++;
+      fuse.countdown = Math.max(1, Math.ceil((delayTicks - tick) / SIM_HZ));
+      if (tick < delayTicks) return false;
+
+      this.removeProjectile(fuse);
+      this.explode(x, y, weaponDef, weaponType);
+      this.endTurn();
+      return true;
+    });
+  }
+
+  fireProjectile({ weaponType, weaponDef, angle, power }) {
+    const beetle = this.activeBeetle;
+    if (!beetle || this.phase === 'gameOver') return;
+
+    const rng = new DeterministicRandom(this.turnSeed);
+    const startX = beetle.position.x;
+    const startY = beetle.position.y - beetle.height;
+
+    const result = Physics.simulateShot(
+      startX, startY, angle, power, weaponDef.maxVelocity,
+      this.terrain, this.physicsTargets(), rng, weaponDef
+    );
+
+    const isTimed = weaponDef.delayedExplosion && !weaponDef.explodeOnImpact;
+    const delayTicks = isTimed ? Math.round(weaponDef.explosionDelay / 1000 * SIM_HZ) : 0;
+    if (isTimed) this.phase = 'escaping';
+
+    const projectile = {
+      id: this.nextEntityId++, weaponType, kind: 'flying',
+      x: startX, y: startY, rotation: 0,
+      countdown: isTimed ? Math.ceil(delayTicks / SIM_HZ) : null
+    };
+    this.projectiles.push(projectile);
+    this.emit('projectileAdded', { id: projectile.id, weaponType, x: startX, y: startY });
+
+    // Un punto della traiettoria (calcolata a 1/60 s) per passo
+    const trajectory = result.trajectory;
+    const lastIndex = trajectory.length - 1;
+    let tick = 0;
+
+    this.addTask(() => {
+      tick++;
+      const pointIndex = Math.min(tick, lastIndex);
+      const point = trajectory[pointIndex];
+      const prevPoint = pointIndex > 0 ? trajectory[pointIndex - 1] : point;
+      const finished = tick >= lastIndex;
+      const restPoint = finished && result.impactPoint ? result.impactPoint : point;
+
+      projectile.x = restPoint.x;
+      projectile.y = restPoint.y;
+      if (point.x !== prevPoint.x || point.y !== prevPoint.y) {
+        projectile.rotation = Math.atan2(point.y - prevPoint.y, point.x - prevPoint.x);
+      }
+
+      if (isTimed) {
+        projectile.countdown = Math.max(1, Math.ceil((delayTicks - tick) / SIM_HZ));
+        if (tick >= delayTicks && (!finished || result.impactPoint)) {
+          // Miccia finita: esplode dove si trova
+          this.removeProjectile(projectile);
+          this.explode(restPoint.x, restPoint.y, weaponDef, weaponType);
+          this.endTurn();
+          return true;
+        }
+        // Granata ferma: aspetta la fine della miccia
+        if (!finished || result.impactPoint) return false;
+      }
+
+      if (!finished) return false;
+
+      this.removeProjectile(projectile);
+      if (result.impactPoint) {
+        this.explode(result.impactPoint.x, result.impactPoint.y, weaponDef, weaponType);
+        this.afterTicks(EXPLOSION_SETTLE_TICKS, () => this.whenSettled(() => this.endTurn()));
+      } else {
+        // Fuori dallo schermo
+        this.emit('shotMissed', {});
+        this.endTurn();
+      }
+      return true;
+    });
+  }
+
+  removeProjectile(projectile) {
+    this.projectiles = this.projectiles.filter(p => p !== projectile);
+    this.emit('projectileRemoved', { id: projectile.id });
+  }
+
+  /**
+   * Bersagli nel formato di Physics (che non conosce Beetle)
+   */
+  physicsTargets() {
+    return this.beetles.map(b => ({
+      x: b.position.x,
+      y: b.position.y,
+      width: b.width,
+      height: b.height,
+      isAlive: b.isAlive(),
+      maxHp: b.maxHealth,
+      hp: b.health,
+      id: b.id,
+      beetle: b,
+      takeDamage: (dmg) => b.takeDamage(dmg)
+    }));
+  }
+
+  /**
+   * Esplosione: cratere, casse, danni, punti e spinta
+   */
+  explode(x, y, weaponDef, weaponType) {
+    const radius = weaponDef.explosionRadius;
+
+    this.terrain.excavate(x, y, radius);
+    this.emit('terrainChanged', { x, y, radius });
+    this.crates.onTerrainChanged();
+
+    const damages = Physics.applyExplosionDamage(x, y, radius, this.physicsTargets(), weaponDef);
+    const attacker = this.activeBeetle;
+    const hits = [];
+
+    for (const { beetle: target, damage, percent, knockbackMultiplier } of damages) {
+      const beetle = target.beetle;
+      const enemy = attacker && beetle.team_id !== attacker.team_id;
+
+      // Punti all'attaccante per i danni agli avversari, +500 per uccisione
+      if (enemy) attacker.addScore(Math.round(percent * 100));
+      if (beetle.isDead() && enemy) attacker.addScore(500);
+
+      // Spinta proporzionale al danno e al moltiplicatore dell'arma
+      if (beetle.isAlive()) {
+        const dx = beetle.position.x - x;
+        const dy = beetle.position.y - y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 0) {
+          const force = (percent / 100) * 50 * (knockbackMultiplier || 1.0);
+          const vx = (dx / dist) * force * 4;
+          const vy = Math.min((dy / dist) * force * 4, 0) - force * 2;
+          this.physics.launch(beetle, vx, vy);
+        }
+      } else {
+        beetle.airborne = false;
+        beetle.vx = 0;
+        beetle.vy = 0;
+      }
+
+      hits.push({ beetleId: beetle.id, damage, percent, killed: beetle.isDead() });
+    }
+
+    this.emit('explosion', { x, y, radius, weaponType, hits });
+  }
+}
