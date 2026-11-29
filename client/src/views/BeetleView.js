@@ -61,82 +61,73 @@ export class BeetleView {
     // Colori UGUALI per tutti gli scarafaggi (marrone naturale)
     const bodyColor = 0x4a3728;      // Marrone scuro corpo
     const shellColor = 0x6b4423;     // Marrone guscio
-    const legColor = 0x3d2817;       // Marrone zampe
 
     // Colore della bandana/cappello in base al team
     const teamColor = this.team_id === 0 ? 0x22aa22 : 0xcc2222; // Verde o Rosso
     const teamColorDark = this.team_id === 0 ? 0x116611 : 0x881111;
 
-    // Container per tutto lo scarafaggio
+    // Container per tutto lo scarafaggio.
+    // Vista di FIANCO: l'origine (0, 0) è la riga dei piedi, il muso guarda verso +x.
     this.container = scene.add.container(this.position.x, this.position.y);
     this.container.setDepth(10);
     this.container.setScale(this.beetle.facing * this.spriteScale, this.spriteScale);
 
-    // Corpo principale (ellisse)
-    this.body = scene.add.ellipse(0, -6, 16, 10, shellColor);
+    // Zampe del lato lontano (più scure, dietro al corpo)
+    this.farLegs = scene.add.graphics();
+    this.container.add(this.farLegs);
+
+    // Corpo principale (guscio) sollevato da terra sulle zampe
+    this.body = scene.add.ellipse(-1, -7, 17, 9, shellColor);
     this.body.setStrokeStyle(1, bodyColor);
     this.container.add(this.body);
 
-    // Testa
-    this.head = scene.add.ellipse(8, -6, 6, 5, bodyColor);
-    this.container.add(this.head);
+    // Pancia più scura sotto il guscio
+    const belly = scene.add.graphics();
+    belly.fillStyle(bodyColor, 1);
+    belly.fillEllipse(-1, -4.6, 13, 2.6);
+    this.container.add(belly);
 
-    // BANDANA/CAPPELLO colorato sulla testa per indicare il team
-    // Piccola bandana che avvolge la testa
-    this.bandana = scene.add.graphics();
-    this.bandana.fillStyle(teamColor, 1);
-    // Fascia sulla testa
-    this.bandana.fillRect(5, -10, 8, 3);
-    // Nodo della bandana
-    this.bandana.fillStyle(teamColorDark, 1);
-    this.bandana.fillTriangle(13, -10, 16, -12, 13, -7);
-    this.container.add(this.bandana);
-
-    // Antenne
-    const antenna1 = scene.add.graphics();
-    antenna1.lineStyle(1, legColor);
-    antenna1.moveTo(10, -11);
-    antenna1.lineTo(14, -15);
-    this.container.add(antenna1);
-    this.antennae.push(antenna1);
-
-    const antenna2 = scene.add.graphics();
-    antenna2.lineStyle(1, legColor);
-    antenna2.moveTo(10, -4);
-    antenna2.lineTo(14, -2);
-    this.container.add(antenna2);
-    this.antennae.push(antenna2);
-
-    // Zampe (6 zampe - 3 per lato)
-    // Le zampe sono graphics objects che animeremo
-    for (let i = 0; i < 6; i++) {
-      const leg = scene.add.graphics();
-      leg.lineStyle(2, legColor);
-      this.legs.push(leg);
-      this.container.add(leg);
-    }
-
-    // Disegna zampe nella posizione iniziale
-    this.drawLegs(0);
-
-    // Occhietti
-    const eye1 = scene.add.circle(9, -7, 1.5, 0xffffff);
-    const eye2 = scene.add.circle(9, -5, 1.5, 0xffffff);
-    this.container.add(eye1);
-    this.container.add(eye2);
-
-    // Pupille
-    const pupil1 = scene.add.circle(9.5, -7, 0.8, 0x000000);
-    const pupil2 = scene.add.circle(9.5, -5, 0.8, 0x000000);
-    this.container.add(pupil1);
-    this.container.add(pupil2);
-
-    // Linea centrale del guscio
+    // Linea che separa le due elitre, vista di lato
     const shellLine = scene.add.graphics();
     shellLine.lineStyle(1, bodyColor);
-    shellLine.moveTo(-6, -6);
-    shellLine.lineTo(6, -6);
+    shellLine.beginPath();
+    shellLine.arc(-1, -4, 6.5, Math.PI * 1.15, Math.PI * 1.85);
+    shellLine.strokePath();
     this.container.add(shellLine);
+
+    // Antenne (ridisegnate a ogni fotogramma per l'animazione di attesa)
+    this.antennaeGfx = scene.add.graphics();
+    this.container.add(this.antennaeGfx);
+    this.antennae.push(this.antennaeGfx);
+
+    // Testa davanti al corpo
+    this.head = scene.add.ellipse(8, -6.5, 6, 5.5, bodyColor);
+    this.container.add(this.head);
+
+    // BANDANA colorata sulla testa per indicare il team, con il nodo dietro
+    this.bandana = scene.add.graphics();
+    this.bandana.fillStyle(teamColor, 1);
+    this.bandana.fillRect(5.5, -10, 5.5, 2.2);
+    this.bandana.fillStyle(teamColorDark, 1);
+    this.bandana.fillTriangle(5.8, -9.8, 2.8, -11.8, 3.2, -8);
+    this.container.add(this.bandana);
+
+    // Occhio (di fianco se ne vede uno) e pupilla
+    this.container.add(scene.add.circle(9.6, -6.8, 1.4, 0xffffff));
+    this.container.add(scene.add.circle(10.1, -6.8, 0.75, 0x000000));
+
+    // Zampe del lato vicino (davanti al corpo)
+    this.nearLegs = scene.add.graphics();
+    this.container.add(this.nearLegs);
+    this.legs = [this.farLegs, this.nearLegs];
+
+    // Fase diversa per ogni scarafaggio, così le antenne non si muovono tutte insieme
+    this.idleSeed = (String(this.id).split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 17) * 0.37;
+    this.animTime = 0;
+
+    // Disegna zampe e antenne nella posizione iniziale (in piedi)
+    this.drawLegs(0);
+    this.drawAntennae(0);
 
     // Barra HP (sotto lo scarafaggio) - dimensioni adattate alla scala
     const hpBarHeight = 5;
@@ -183,58 +174,79 @@ export class BeetleView {
   }
 
   /**
-   * Disegna le zampe in una determinata fase di animazione
+   * Disegna le 6 zampe viste di fianco: 3 sul lato vicino e 3 sul lato
+   * lontano (più scure). Le zampe partono dalla pancia e i piedi poggiano
+   * sulla riga y = 0, così da fermo lo scarafaggio sta in piedi.
+   * @param {number} phase - fase della camminata (0 = fermo)
    */
   drawLegs(phase) {
-    if (!this.legs || this.legs.length < 6) return;
+    if (!this.nearLegs || !this.farLegs) return;
 
-    const legLength = 8; // Zampe più lunghe per visibilità
-    const bodyOffsetY = -6;
-    const legColor = 0x3d2817; // Marrone zampe (uguale per tutti)
-
-    // Posizioni base delle zampe sul corpo
-    const legPositions = [
-      { x: -4, y: bodyOffsetY - 3 },  // Zampa anteriore sinistra
-      { x: -4, y: bodyOffsetY + 3 },  // Zampa anteriore destra
-      { x: 0, y: bodyOffsetY - 4 },   // Zampa centrale sinistra
-      { x: 0, y: bodyOffsetY + 4 },   // Zampa centrale destra
-      { x: 4, y: bodyOffsetY - 3 },   // Zampa posteriore sinistra
-      { x: 4, y: bodyOffsetY + 3 },   // Zampa posteriore destra
+    const hipY = -4;
+    // Attacco sul corpo e appoggio del piede (anteriore, centrale, posteriore)
+    const legs = [
+      { hipX: 4, footX: 8 },
+      { hipX: 0, footX: 0.5 },
+      { hipX: -4, footX: -8 },
     ];
 
-    // Le zampe si muovono in due gruppi alternati (andatura a treppiede).
-    // La fase avanza con la distanza percorsa (vedi animate()), non coi fotogrammi.
-    const wave = Math.sin(phase * 0.8) * 5;
+    // Andatura a treppiede: anteriore e posteriore di un lato si muovono
+    // insieme alla centrale dell'altro lato. La fase avanza con la strada
+    // fatta (vedi animate()), non coi fotogrammi.
+    const draw = (gfx, color, shiftX, groupFlip) => {
+      gfx.clear();
+      gfx.lineStyle(1.6, color);
+      legs.forEach((leg, i) => {
+        const inGroupA = (i !== 1) !== groupFlip;
+        const p = phase * 0.8 + (inGroupA ? 0 : Math.PI);
+        const swing = phase === 0 ? 0 : Math.sin(p) * 2.5;
+        const lift = phase === 0 ? 0 : Math.max(0, Math.cos(p)) * 2;
 
-    this.legs.forEach((leg, i) => {
-      leg.clear();
-      leg.lineStyle(2, legColor); // Linea più spessa per visibilità
+        const hipX = leg.hipX + shiftX;
+        const footX = leg.footX + shiftX + swing;
+        const footY = -lift;
+        // Ginocchio sopra e in fuori, come nelle zampe degli insetti
+        const kneeX = hipX + (footX - hipX) * 0.55;
+        const kneeY = hipY - 3.2 - lift * 0.4;
 
-      const pos = legPositions[i];
-      const isLeftSide = i % 2 === 0;
+        gfx.beginPath();
+        gfx.moveTo(hipX, hipY);
+        gfx.lineTo(kneeX, kneeY);
+        gfx.lineTo(footX, footY);
+        gfx.strokePath();
+      });
+    };
 
-      // Schema di camminata alternato: gruppi 1-4 e 2-3-5-6 si alternano
-      // Simula il movimento reale di un insetto
-      const isGroupA = (i === 0 || i === 3 || i === 4);
-      const groupOffset = isGroupA ? wave : -wave;
+    draw(this.farLegs, 0x2a1a0e, 1.2, true);
+    draw(this.nearLegs, 0x3d2817, 0, false);
+  }
 
-      // Punto di partenza (sul corpo)
-      const startX = pos.x;
-      const startY = pos.y;
+  /**
+   * Antenne: da fermo ondeggiano piano, mentre cammina restano più tese
+   */
+  drawAntennae(time) {
+    if (!this.antennaeGfx) return;
+    const g = this.antennaeGfx;
+    const t = time + (this.idleSeed || 0);
+    const amp = this.isMoving ? 0.4 : 1.2;
+    const a1 = Math.sin(t * 2.1) * amp;
+    const a2 = Math.sin(t * 1.7 + 1.3) * amp;
 
-      // Punto finale (estremità zampa) con movimento verticale più pronunciato
-      const endX = startX + (isLeftSide ? -legLength : legLength);
-      const endY = startY + groupOffset * 0.6;
-
-      // Disegna zampa con ginocchio che si alza quando cammina
-      const kneeX = startX + (isLeftSide ? -4 : 4);
-      const kneeY = startY - 3 + groupOffset * 0.4;
-
-      leg.moveTo(startX, startY);
-      leg.lineTo(kneeX, kneeY);
-      leg.lineTo(endX, endY);
-      leg.strokePath();
-    });
+    g.clear();
+    g.lineStyle(1, 0x2a1a0e);
+    // Antenna lontana
+    g.beginPath();
+    g.moveTo(9.5, -8.5);
+    g.lineTo(12, -12 + a2 * 0.5);
+    g.lineTo(15.5 + a2 * 0.4, -13.5 + a2);
+    g.strokePath();
+    // Antenna vicina
+    g.lineStyle(1, 0x3d2817);
+    g.beginPath();
+    g.moveTo(10, -8);
+    g.lineTo(13, -11 + a1 * 0.5);
+    g.lineTo(16.5 + a1 * 0.4, -11.5 + a1);
+    g.strokePath();
   }
 
   /**
@@ -250,6 +262,7 @@ export class BeetleView {
     const grounded = !this.airborne;
     const dx = this.position.x - this.animPrevX;
     this.animPrevX = this.position.x;
+    this.animTime += dt;
 
     // Altezza: in aria segue la fisica; a terra insegue i gradini del terreno
     // invece di saltarci sopra di colpo
@@ -287,6 +300,7 @@ export class BeetleView {
       }
     }
 
+    this.drawAntennae(this.animTime);
     this.updateSprite();
   }
 
