@@ -50,9 +50,9 @@ export class CrateManager {
           content,
           revealed: false,
           collected: false,
-          falling: false,
           sprite: null,
-          floatTween: null
+          floatTween: null,
+          fallTween: null
         });
       }
     }
@@ -72,7 +72,7 @@ export class CrateManager {
         if (!this.terrain.isSolid(crate.x, crate.y)) {
           this.reveal(crate);
         }
-      } else if (!crate.falling && this.restY(crate) > crate.y + 1) {
+      } else if (this.restY(crate) > crate.y + 1) {
         this.fall(crate);
       }
     }
@@ -99,52 +99,50 @@ export class CrateManager {
       targets: crate.sprite,
       scale: 1,
       duration: 200,
-      ease: 'Back.easeOut',
-      onComplete: () => this.fall(crate)
+      ease: 'Back.easeOut'
     });
 
     console.log(`📦 Crate revealed at (${crate.x}, ${crate.y}) - ${crate.content.name}`);
+    this.fall(crate);
   }
 
   /**
-   * Fa cadere la cassa fino al terreno sottostante, poi la fa fluttuare
+   * Fa cadere la cassa fino al terreno sottostante, poi la fa fluttuare.
+   * La posizione logica (crate.y, usata per la raccolta) passa subito a terra:
+   * così non dipende dalla durata dell'animazione, che è solo grafica.
    */
   fall(crate) {
     if (!crate.sprite || crate.collected) return;
 
+    const targetY = this.restY(crate);
+    if (targetY <= crate.y + 1 && crate.floatTween) return; // già appoggiata
+
+    const sprite = crate.sprite;
     if (crate.floatTween) {
       crate.floatTween.stop();
       crate.floatTween = null;
-      crate.sprite.y = crate.y;
+    }
+    if (crate.fallTween) {
+      crate.fallTween.stop();
+      crate.fallTween = null;
     }
 
-    const targetY = this.restY(crate);
-    if (targetY <= crate.y) {
+    crate.y = Math.max(crate.y, targetY);
+    const fallDistance = Math.max(0, crate.y - sprite.y);
+    if (fallDistance < 1) {
+      sprite.y = crate.y;
       this.startFloating(crate);
       return;
     }
 
-    crate.falling = true;
-    const sprite = crate.sprite;
-    const fallDistance = targetY - crate.y;
-    this.scene.tweens.add({
+    crate.fallTween = this.scene.tweens.add({
       targets: sprite,
-      y: targetY,
+      y: crate.y,
       duration: Math.min(800, Math.max(200, fallDistance * 3)),
       ease: 'Bounce.easeOut',
-      onUpdate: () => {
-        crate.y = sprite.y;
-      },
       onComplete: () => {
-        crate.y = targetY;
-        crate.falling = false;
-        if (crate.collected) return;
-        // Il terreno può essere cambiato durante la caduta
-        if (this.restY(crate) > crate.y + 1) {
-          this.fall(crate);
-        } else {
-          this.startFloating(crate);
-        }
+        crate.fallTween = null;
+        this.startFloating(crate);
       }
     });
   }
@@ -188,6 +186,10 @@ export class CrateManager {
     if (crate.floatTween) {
       crate.floatTween.stop();
       crate.floatTween = null;
+    }
+    if (crate.fallTween) {
+      crate.fallTween.stop();
+      crate.fallTween = null;
     }
     if (crate.sprite) {
       const sprite = crate.sprite;
