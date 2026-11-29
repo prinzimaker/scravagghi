@@ -119,6 +119,9 @@ Tutto il game engine vive nel client usando **Phaser 3**.
 
 #### Moduli Principali
 
+> Struttura **prevista**. Il prototipo attuale ha un'organizzazione diversa e più semplice
+> (una sola scena, niente rete): vedi la sezione "Struttura del progetto" in `client/README.md`.
+
 ```javascript
 client/src/
 ├── game/

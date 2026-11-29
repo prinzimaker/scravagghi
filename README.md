@@ -10,6 +10,12 @@ Le formiche osservano.
 
 ---
 
+> **Nota:** questo documento descrive il gioco *come è progettato*. Oggi esiste un prototipo
+> giocabile nel browser (2 contro 2 sullo stesso computer): cosa fa davvero e come avviarlo è in
+> [client/README.md](client/README.md); cosa manca è in [Stato del Progetto](#-stato-del-progetto).
+
+---
+
 ## 🎮 Core Concept
 
 - **Genere:** Artillery Game / Turn-Based Strategy
@@ -332,6 +338,7 @@ Vedi **MONETIZATION.md** per dettagli.
 
 ## 📚 Documentazione Tecnica
 
+- **client/README.md** - Prototipo attuale: avvio, controlli, regole implementate, struttura del codice
 - **ARCHITECTURE.md** - Architettura client-server completa
 - **REGOLE.md** - Regole di gioco dettagliate
 - **TECH.md** - Stack tecnologico
@@ -345,7 +352,7 @@ Vedi **MONETIZATION.md** per dettagli.
 
 ## 🚧 Stato del Progetto
 
-**Fase:** Architettura Completa → Implementazione
+**Fase:** prototipo client giocabile; server, replay e monetizzazione solo progettati.
 
 ### Documentazione ✅
 - [x] Game design completo
@@ -358,11 +365,13 @@ Vedi **MONETIZATION.md** per dettagli.
 
 ### Milestone Implementazione
 - [ ] Client Phaser 3 MVP
-  - [ ] Movimento e salto degli scarabei
-  - [ ] Sistema di armi base
-  - [ ] Terreno deformabile
-  - [ ] Sistema audio
-- [ ] Server Node.js
+  - [x] Movimento e salto degli scarabei (camminata fluida, cadute, annegamento)
+  - [x] Sistema di armi base (5 armi, casse di armi nascoste)
+  - [x] Terreno deformabile
+  - [x] Sistema audio
+  - [ ] Punti azione, trappole, enhancing, vento
+  - [ ] Stato di gioco deterministico (necessario per replay e multiplayer)
+- [ ] Server Node.js (esiste solo una bozza in `server/src/api/replays.js`)
   - [ ] WebSocket relay
   - [ ] REST API
   - [ ] Database setup
@@ -372,7 +381,7 @@ Vedi **MONETIZATION.md** per dettagli.
 - [ ] Monetizzazione
   - [ ] Stripe integration
   - [ ] Tier system
-- [ ] Vertical Slice giocabile (2v2)
+- [ ] Vertical Slice giocabile (2v2) — oggi solo in locale sullo stesso computer
 - [ ] Closed Beta
 - [ ] Public Launch
 
