@@ -10,6 +10,14 @@ import { Noise } from '../utils/Noise.js';
 import { SoundManager } from '../managers/SoundManager.js';
 import { WeaponSelector, WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
 import { CrateManager } from '../managers/CrateManager.js';
+import { snapshotGameState, hashGameState } from '../state/GameState.js';
+
+// La simulazione avanza a passi fissi di 1/60 s, indipendentemente dagli FPS:
+// stessa sequenza di input → stesso risultato su qualunque computer
+export const SIM_HZ = 60;
+export const SIM_DT = 1 / SIM_HZ;
+const TURN_TIME_MS = 15000;
+const MAX_TICKS_PER_FRAME = 15;
 
 /**
  * Scena principale del gioco
@@ -58,7 +66,7 @@ export class GameScene extends Phaser.Scene {
     this.currentTeamId = 0; // 0 o 1
     this.team0CurrentElement = 1; // Element corrente per team 0
     this.team1CurrentElement = 1; // Element corrente per team 1
-    this.turnTimeLeft = 15000;
+    this.turnTimeLeft = TURN_TIME_MS;
     this.gamePhase = 'aiming';
     this.isTurnTransitioning = false; // Previene chiamate multiple a endTurn()
 
@@ -67,6 +75,11 @@ export class GameScene extends Phaser.Scene {
     const seedParam = Number(new URLSearchParams(window.location.search).get('seed'));
     this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
     this.turnSeed = this.gameSeed;
+
+    // Simulazione a passi fissi
+    this.simTick = 0;
+    this.simAccumulator = 0;
+    this.simTasks = [];
 
     // Inizializza terreno
     this.initTerrain();
@@ -490,8 +503,7 @@ export class GameScene extends Phaser.Scene {
     const currentElement = this.currentTeamId === 0 ? this.team0CurrentElement : this.team1CurrentElement;
 
     this.gamePhase = 'aiming';
-    this.turnTimeLeft = 15000;
-    this.turnStartTime = Date.now();
+    this.turnTimeLeft = TURN_TIME_MS;
     this.timerPaused = false;
 
     // Genera nuovo seed
@@ -754,8 +766,7 @@ export class GameScene extends Phaser.Scene {
     dynamite.setDepth(15);
 
     // Timer countdown visivo
-    let countdown = 5;
-    const countdownText = this.add.text(x, y - 45, `${countdown}`, {
+    const countdownText = this.add.text(x, y - 45, `${Math.ceil(weaponDef.explosionDelay / 1000)}`, {
       fontSize: '20px',
       fill: '#ff0000',
       fontStyle: 'bold'
@@ -766,27 +777,24 @@ export class GameScene extends Phaser.Scene {
     // Mostra istruzioni di fuga
     this.showEscapeMessage('SCAPPA! ← → per muoverti');
 
-    // Countdown timer
-    const countdownTimer = this.time.addEvent({
-      delay: 1000,
-      callback: () => {
-        countdown--;
-        countdownText.setText(`${countdown}`);
+    // Countdown a passi di simulazione (non a tempo reale)
+    const delayTicks = Math.round(weaponDef.explosionDelay / 1000 * SIM_HZ);
+    let tick = 0;
+    this.addSimTask(() => {
+      tick++;
+      countdownText.setText(`${Math.max(1, Math.ceil((delayTicks - tick) / SIM_HZ))}`);
+      if (tick < delayTicks) return false;
 
-        if (countdown <= 0) {
-          countdownTimer.remove();
-          dynamite.destroy();
-          countdownText.destroy();
-          this.hideEscapeMessage();
+      dynamite.destroy();
+      countdownText.destroy();
+      this.hideEscapeMessage();
 
-          // Esplosione!
-          this.handleDelayedExplosion(x, y, weaponDef);
+      // Esplosione!
+      this.handleDelayedExplosion(x, y, weaponDef);
 
-          // ORA termina il turno
-          this.endTurn();
-        }
-      },
-      loop: true
+      // ORA termina il turno
+      this.endTurn();
+      return true;
     });
   }
 
@@ -835,7 +843,7 @@ export class GameScene extends Phaser.Scene {
     this.processExplosionDamages(damages, x, y, weaponDef);
 
     // Applica gravità animata ai players
-    this.time.delayedCall(500, () => {
+    this.afterTicks(30, () => {
       this.applyAnimatedGravity(() => {
         // La gravità è stata applicata, il turno può continuare
         console.log('🪂 Gravity applied after delayed explosion');
@@ -852,8 +860,6 @@ export class GameScene extends Phaser.Scene {
 
     // Per granate con esplosione ritardata, il timer parte dal lancio
     const isTimedGrenade = weaponDef.delayedExplosion && !weaponDef.explodeOnImpact;
-    let grenadeExploded = false;
-    let grenadeTimer = null;
     let countdownText = null;
 
     // Crea il proiettile appropriato per il tipo di arma
@@ -923,118 +929,84 @@ export class GameScene extends Phaser.Scene {
 
     projectile.setDepth(5); // Sopra terreno, visibile durante volo
 
-    // Per granate: avvia timer dal lancio e entra in fase fuga
+    // Per granate: il conto alla rovescia parte dal lancio e si entra in fase fuga
+    const delayTicks = isTimedGrenade ? Math.round(weaponDef.explosionDelay / 1000 * SIM_HZ) : 0;
     if (isTimedGrenade) {
       this.gamePhase = 'escaping';
       this.aimController.stopAiming();
       this.showEscapeMessage('SCAPPA! ← → per muoverti');
 
-      let countdown = Math.ceil(weaponDef.explosionDelay / 1000);
-
-      // Countdown visivo che segue la granata
-      countdownText = this.add.text(0, 0, `${countdown}`, {
+      countdownText = this.add.text(startX, startY - 25, `${Math.ceil(weaponDef.explosionDelay / 1000)}`, {
         fontSize: '16px',
         fill: '#ff0000',
         fontStyle: 'bold'
       });
       countdownText.setOrigin(0.5);
       countdownText.setDepth(15);
-
-      // Timer che parte dal lancio
-      grenadeTimer = this.time.addEvent({
-        delay: 1000,
-        callback: () => {
-          countdown--;
-          if (countdownText) {
-            countdownText.setText(`${countdown}`);
-          }
-
-          if (countdown <= 0) {
-            grenadeExploded = true;
-          }
-        },
-        loop: true
-      });
     }
 
-    let currentPoint = 0;
-    const animSpeed = 0.9; // Punti per frame
+    // Il proiettile avanza di un punto della traiettoria per passo di simulazione
+    // (i punti sono calcolati a 1/60 s): il momento e il punto dell'esplosione
+    // non dipendono dagli FPS
+    const trajectory = result.trajectory;
+    const lastIndex = trajectory.length - 1;
+    let tick = 0;
 
-    // Timer per animazione
-    const timer = this.time.addEvent({
-      delay: 16, // ~60 FPS
-      callback: () => {
-        currentPoint += animSpeed;
+    this.addSimTask(() => {
+      tick++;
+      const pointIndex = Math.min(tick, lastIndex);
+      const point = trajectory[pointIndex];
+      const prevPoint = pointIndex > 0 ? trajectory[pointIndex - 1] : point;
+      const finished = tick >= lastIndex;
 
-        // Aggiorna posizione countdown se esiste
-        if (countdownText && projectile) {
-          countdownText.setPosition(projectile.x, projectile.y - 25);
-        }
+      if (isTimedGrenade) {
+        // Ferma sul punto d'impatto se ha finito la corsa
+        const restPoint = finished && result.impactPoint ? result.impactPoint : point;
+        projectile.setPosition(restPoint.x, restPoint.y);
+        countdownText.setPosition(restPoint.x, restPoint.y - 25);
+        countdownText.setText(`${Math.max(1, Math.ceil((delayTicks - tick) / SIM_HZ))}`);
 
-        // Se la granata è esplosa (timer scaduto), esplodi dove si trova
-        if (grenadeExploded) {
-          const explosionX = projectile.x;
-          const explosionY = projectile.y;
-
+        if (tick >= delayTicks && (!finished || result.impactPoint)) {
+          // Tempo scaduto: esplode dove si trova
           projectile.destroy();
-          timer.remove();
-          if (grenadeTimer) grenadeTimer.remove();
-          if (countdownText) countdownText.destroy();
+          countdownText.destroy();
           this.hideEscapeMessage();
-
-          // Esplosione!
-          this.handleDelayedExplosion(explosionX, explosionY, weaponDef);
+          this.handleDelayedExplosion(restPoint.x, restPoint.y, weaponDef);
           this.endTurn();
-          return;
+          return true;
         }
+        if (!finished || result.impactPoint) return false;
+      }
 
-        if (currentPoint >= result.trajectory.length) {
-          // Fine traiettoria
-          projectile.destroy();
-          timer.remove();
+      if (finished) {
+        projectile.destroy();
+        if (countdownText) countdownText.destroy();
 
-          if (result.impactPoint) {
-            // Per granate con timer, aspetta che il timer finisca
-            if (isTimedGrenade && !grenadeExploded) {
-              // La granata si è fermata ma il timer non è ancora scaduto
-              // Crea sprite granata ferma e aspetta
-              this.handleGrenadeWaiting(result.impactPoint.x, result.impactPoint.y, weaponDef, grenadeTimer, countdownText);
-            } else {
-              if (countdownText) countdownText.destroy();
-              this.handleImpact(result);
-            }
-          } else {
-            // Nessun impatto (fuori schermo) → Frustrazione!
-            console.log('😤 Shot went off-screen without hitting anything');
-            if (this.soundManager) {
-              this.soundManager.onOffTarget();
-            }
-            if (grenadeTimer) grenadeTimer.remove();
-            if (countdownText) countdownText.destroy();
-            this.hideEscapeMessage();
-            this.endTurn();
+        if (result.impactPoint) {
+          this.handleImpact(result);
+        } else {
+          // Nessun impatto (fuori schermo) → Frustrazione!
+          console.log('😤 Shot went off-screen without hitting anything');
+          if (this.soundManager) {
+            this.soundManager.onOffTarget();
           }
-
-          return;
+          this.hideEscapeMessage();
+          this.endTurn();
         }
+        return true;
+      }
 
-        const pointIndex = Math.floor(currentPoint);
-        const point = result.trajectory[pointIndex];
-        const prevPoint = pointIndex > 0 ? result.trajectory[pointIndex - 1] : point;
+      projectile.setPosition(point.x, point.y);
 
-        projectile.setPosition(point.x, point.y);
-
-        // Ruota il proiettile nella direzione del movimento (per razzo e proiettile)
-        if (weaponType === WeaponType.BAZOOKA || weaponType === WeaponType.PISTOL) {
-          const dx = point.x - prevPoint.x;
-          const dy = point.y - prevPoint.y;
-          if (dx !== 0 || dy !== 0) {
-            const angle = Math.atan2(dy, dx);
-            projectile.setRotation(angle);
-          }
+      // Ruota il proiettile nella direzione del movimento (per razzo e proiettile)
+      if (weaponType === WeaponType.BAZOOKA || weaponType === WeaponType.PISTOL) {
+        const dx = point.x - prevPoint.x;
+        const dy = point.y - prevPoint.y;
+        if (dx !== 0 || dy !== 0) {
+          projectile.setRotation(Math.atan2(dy, dx));
         }
-      },
-      loop: true
+      }
+      return false;
     });
   }
 
@@ -1076,62 +1048,6 @@ export class GameScene extends Phaser.Scene {
           trail.fillStyle(0xffff00, alpha);
           trail.fillCircle(pos.x, pos.y, size);
         });
-      },
-      loop: true
-    });
-  }
-
-  /**
-   * Gestisce la granata che si è fermata ma deve ancora esplodere
-   */
-  handleGrenadeWaiting(x, y, weaponDef, existingTimer, existingCountdown) {
-    console.log(`💣 Grenade waiting at (${x}, ${y})`);
-
-    // Ferma il timer esistente
-    if (existingTimer) {
-      existingTimer.remove();
-    }
-
-    // Crea sprite granata ferma
-    const grenade = this.add.text(x, y, weaponDef.icon, {
-      fontSize: '20px'
-    });
-    grenade.setOrigin(0.5);
-    grenade.setDepth(15);
-
-    // Prendi il countdown corrente
-    let countdown = existingCountdown ? parseInt(existingCountdown.text) : 1;
-
-    // Distruggi il vecchio countdown e creane uno nuovo sulla granata
-    if (existingCountdown) {
-      existingCountdown.destroy();
-    }
-
-    const countdownText = this.add.text(x, y - 25, `${countdown}`, {
-      fontSize: '16px',
-      fill: '#ff0000',
-      fontStyle: 'bold'
-    });
-    countdownText.setOrigin(0.5);
-    countdownText.setDepth(15);
-
-    // Nuovo timer per il countdown rimanente
-    const waitTimer = this.time.addEvent({
-      delay: 1000,
-      callback: () => {
-        countdown--;
-        countdownText.setText(`${countdown}`);
-
-        if (countdown <= 0) {
-          waitTimer.remove();
-          grenade.destroy();
-          countdownText.destroy();
-          this.hideEscapeMessage();
-
-          // Esplosione!
-          this.handleDelayedExplosion(x, y, weaponDef);
-          this.endTurn();
-        }
       },
       loop: true
     });
@@ -1196,7 +1112,7 @@ export class GameScene extends Phaser.Scene {
     this.processExplosionDamages(damages, impactPoint.x, impactPoint.y, weapon);
 
     // Applica gravità animata ai players, poi termina il turno
-    this.time.delayedCall(500, () => {
+    this.afterTicks(30, () => {
       this.applyAnimatedGravity(() => {
         this.endTurn();
       });
@@ -1352,7 +1268,7 @@ export class GameScene extends Phaser.Scene {
 
     if (team0Alive === 0 || team1Alive === 0) {
       console.log('🏁 GAME OVER! Starting end game sequence...');
-      this.time.delayedCall(1500, () => {
+      this.afterTicks(90, () => {
         this.endGame();
       });
       return;
@@ -1390,7 +1306,7 @@ export class GameScene extends Phaser.Scene {
     console.log(`⏭️ Next: Team ${this.currentTeamId}, Element ${nextElement}`);
 
     // Prossimo turno
-    this.time.delayedCall(1000, () => {
+    this.afterTicks(60, () => {
       this.startTurn();
     });
   }
@@ -1612,21 +1528,22 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * Aspetta che tutti gli scarabei abbiano finito di cadere o volare
-   * (la caduta vera la fa BeetlePhysics a ogni fotogramma), poi chiama onComplete.
+   * (la caduta vera la fa BeetlePhysics a ogni passo di simulazione), poi chiama onComplete.
    * @param {Function} onComplete
    */
   applyAnimatedGravity(onComplete) {
-    const startedAt = this.time.now;
+    let waited = 0;
     const check = () => {
       const stillMoving = this.beetlePhysics.anyAirborne(this.players);
       // Limite di sicurezza: non bloccare mai il turno per più di 5 secondi
-      if (!stillMoving || this.time.now - startedAt > 5000) {
+      if (!stillMoving || waited >= 5 * SIM_HZ) {
         if (onComplete) onComplete();
-        return;
+        return true;
       }
-      this.time.delayedCall(50, check);
+      waited++;
+      return false;
     };
-    check();
+    if (!check()) this.addSimTask(check);
   }
 
   /**
@@ -1744,11 +1661,9 @@ export class GameScene extends Phaser.Scene {
   /**
    * Avanza la fisica di tutti gli scarabei e gestisce atterraggi e annegamenti
    */
-  updateBeetlePhysics(delta) {
-    // Passi piccoli e limitati: niente salti di fisica se un fotogramma è lento
-    const totalDt = Math.min(delta, 100) / 1000;
-    const steps = Math.max(1, Math.ceil(totalDt / (1 / 60)));
-    const dt = totalDt / steps;
+  updateBeetlePhysics() {
+    const steps = 1;
+    const dt = SIM_DT;
 
     let anyDrowned = false;
 
@@ -1829,6 +1744,171 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Registra un compito eseguito a ogni passo di simulazione finché restituisce true
+   * (proiettili, micce di granate e dinamite)
+   */
+  addSimTask(task) {
+    this.simTasks.push(task);
+  }
+
+  /**
+   * Esegue fn dopo n passi di simulazione (invece di un ritardo a tempo reale)
+   */
+  afterTicks(n, fn) {
+    let left = n;
+    this.addSimTask(() => {
+      left--;
+      if (left > 0) return false;
+      fn();
+      return true;
+    });
+  }
+
+  /**
+   * Un passo di simulazione (1/60 s): input di movimento, timer del turno,
+   * proiettili e micce, fisica degli scarafaggi. Tutto ciò che cambia lo stato
+   * di gioco avanza qui, non a tempo reale.
+   */
+  simulationTick() {
+    this.simTick++;
+
+    // Input del passo: dalla tastiera, oppure da una sorgente esterna
+    // (test automatici, e in futuro replay e multiplayer)
+    const input = this.inputSource ? this.inputSource(this.simTick) : this.readKeyboardInput();
+    this.updateWalking(input, SIM_DT);
+    this.updateTurnTimer();
+
+    // I compiti possono aggiungerne altri: si eseguono quelli presenti a inizio passo
+    const tasks = this.simTasks;
+    this.simTasks = [];
+    const keep = tasks.filter(task => !task());
+    this.simTasks = keep.concat(this.simTasks);
+
+    // Fisica degli scarafaggi: cadute, salti, spinte, annegamento
+    this.updateBeetlePhysics();
+  }
+
+  /**
+   * Stato dei tasti di movimento in questo passo
+   */
+  readKeyboardInput() {
+    const cursors = this.aimController && this.aimController.cursors;
+    return {
+      left: !!(cursors && cursors.left.isDown),
+      right: !!(cursors && cursors.right.isDown)
+    };
+  }
+
+  /**
+   * Camminata dello scarafaggio attivo con ← →, con accelerazione e frenata
+   */
+  updateWalking(input, deltaSeconds) {
+    // Permesso sia in fase 'aiming' che in fase 'escaping' (fuga da esplosione)
+    const canMove = (this.gamePhase === 'aiming' || this.gamePhase === 'escaping') &&
+                    this.activePlayer && !this.isSelectingWeapon;
+    if (!canMove) return;
+
+    // Velocità maggiore durante la fuga!
+    const moveSpeed = this.gamePhase === 'escaping' ? 150 : 80;
+
+    let targetSpeed = 0;
+    if (input.left) {
+      targetSpeed = -moveSpeed;
+    } else if (input.right) {
+      targetSpeed = moveSpeed;
+    }
+
+    // Accelera e frena in ~0.15 s invece di partire e fermarsi di colpo
+    if (targetSpeed !== 0 && Math.sign(targetSpeed) !== Math.sign(this.walkSpeed || 0)) {
+      this.walkSpeed = 0; // cambio di direzione: riparte da fermo
+    }
+    this.walkSpeed = (this.walkSpeed || 0) + (targetSpeed - (this.walkSpeed || 0)) * Math.min(1, deltaSeconds * 14);
+    if (targetSpeed === 0 && Math.abs(this.walkSpeed) < 5) this.walkSpeed = 0;
+    const dx = this.walkSpeed * deltaSeconds;
+
+    if (dx !== 0 && !this.isJumping && !this.beetlePhysics.tryWalk(this.activePlayer, dx)) {
+      this.walkSpeed = 0; // contro un ostacolo
+    } else if (dx !== 0 && !this.isJumping) {
+      this.activePlayer.updateSprite();
+      // Perde 1 punto per movimento
+      this.activePlayer.addScore(-1);
+      // Controlla raccolta pacchi
+      this.crates.checkCollection(this.activePlayer);
+    }
+  }
+
+  /**
+   * Timer del turno: scende a passi di simulazione e si ferma mentre si carica
+   * il colpo o si sceglie l'arma
+   */
+  updateTurnTimer() {
+    if (this.gamePhase !== 'aiming' || !this.activePlayer) return;
+
+    this.timerPaused = (this.aimController && this.aimController.isCharging) || this.isSelectingWeapon;
+    if (this.timerPaused) return;
+
+    this.turnTimeLeft = Math.max(0, this.turnTimeLeft - SIM_DT * 1000);
+    if (this.turnTimeLeft === 0) {
+      this.handleTurnTimeout();
+    }
+  }
+
+  /**
+   * Tempo scaduto: penalità del 25% degli HP e fine turno
+   */
+  handleTurnTimeout() {
+    const penalty = Math.ceil(this.activePlayer.maxHealth * 0.25);
+    this.activePlayer.takeDamage(penalty);
+    this.activePlayer.updateSprite();
+
+    // EVENT: onTimeout - Frustrazione per tempo scaduto
+    if (this.soundManager) {
+      this.soundManager.onTimeout();
+    }
+
+    // Mostra penalità
+    const penaltyText = this.add.text(
+      this.activePlayer.position.x,
+      this.activePlayer.position.y - 60,
+      `⏱️ -${penalty} HP (Timeout!)`,
+      {
+        fontSize: '18px',
+        fill: '#ffaa00',
+        fontStyle: 'bold'
+      }
+    );
+    penaltyText.setOrigin(0.5);
+
+    this.tweens.add({
+      targets: penaltyText,
+      y: this.activePlayer.position.y - 100,
+      alpha: 0,
+      duration: 1500,
+      onComplete: () => penaltyText.destroy()
+    });
+
+    console.log(`⏱️ Timeout! ${this.activePlayer.name} loses ${penalty} HP`);
+
+    this.aimController.stopAiming();
+    this.endTurn();
+  }
+
+  /**
+   * Fotografia dello stato di gioco (posizioni, vita, munizioni, casse, terreno)
+   */
+  getStateSnapshot() {
+    return snapshotGameState(this);
+  }
+
+  /**
+   * Impronta dello stato di gioco: due partite con gli stessi input
+   * devono avere la stessa impronta
+   */
+  getStateHash() {
+    return hashGameState(this.getStateSnapshot());
+  }
+
   update(time, delta) {
     // === ANIMAZIONE NUVOLE (stile Worms) ===
     if (this.clouds && this.clouds.length > 0) {
@@ -1858,44 +1938,15 @@ export class GameScene extends Phaser.Scene {
       this.weaponSelector.update();
     }
 
-    // Movimento laterale del player attivo con LEFT/RIGHT
-    // Permesso sia in fase 'aiming' che in fase 'escaping' (fuga da esplosione)
-    const canMove = (this.gamePhase === 'aiming' || this.gamePhase === 'escaping') &&
-                    this.activePlayer && this.aimController.cursors && !this.isSelectingWeapon;
-
-    if (canMove) {
-      // Velocità maggiore durante la fuga!
-      const moveSpeed = this.gamePhase === 'escaping' ? 150 : 80;
-      const deltaSeconds = delta / 1000;
-
-      let targetSpeed = 0;
-      if (this.aimController.cursors.left.isDown) {
-        targetSpeed = -moveSpeed;
-      } else if (this.aimController.cursors.right.isDown) {
-        targetSpeed = moveSpeed;
-      }
-
-      // Accelera e frena in ~0.15 s invece di partire e fermarsi di colpo
-      if (targetSpeed !== 0 && Math.sign(targetSpeed) !== Math.sign(this.walkSpeed || 0)) {
-        this.walkSpeed = 0; // cambio di direzione: riparte da fermo
-      }
-      this.walkSpeed = (this.walkSpeed || 0) + (targetSpeed - (this.walkSpeed || 0)) * Math.min(1, deltaSeconds * 14);
-      if (targetSpeed === 0 && Math.abs(this.walkSpeed) < 5) this.walkSpeed = 0;
-      const dx = this.walkSpeed * deltaSeconds;
-
-      if (dx !== 0 && !this.isJumping && !this.beetlePhysics.tryWalk(this.activePlayer, dx)) {
-        this.walkSpeed = 0; // contro un ostacolo
-      } else if (dx !== 0 && !this.isJumping) {
-        this.activePlayer.updateSprite();
-        // Perde 1 punto per movimento
-        this.activePlayer.addScore(-1);
-        // Controlla raccolta pacchi
-        this.crates.checkCollection(this.activePlayer);
-      }
+    // Simulazione a passi fissi: quanti passi servono per il tempo trascorso
+    this.simAccumulator += Math.min(delta, 250) / 1000;
+    let ticks = 0;
+    while (this.simAccumulator >= SIM_DT && ticks < MAX_TICKS_PER_FRAME) {
+      this.simulationTick();
+      this.simAccumulator -= SIM_DT;
+      ticks++;
     }
-
-    // Fisica degli scarafaggi: cadute, salti, spinte, annegamento
-    this.updateBeetlePhysics(delta);
+    if (ticks === MAX_TICKS_PER_FRAME) this.simAccumulator = 0;
 
     // Animazione: altezza morbida, inclinazione sulla pendenza, zampe
     this.players.forEach(player => {
@@ -1910,68 +1961,7 @@ export class GameScene extends Phaser.Scene {
       this.aimController.shooterY = this.activePlayer.position.y - this.activePlayer.height;
     }
 
-    // Aggiorna timer turno (si ferma quando si carica il colpo O si seleziona arma)
     if (this.gamePhase === 'aiming') {
-      // Se si sta caricando O selezionando arma, pausa il timer
-      const shouldPause = (this.aimController && this.aimController.isCharging) || this.isSelectingWeapon;
-
-      if (shouldPause) {
-        if (!this.timerPaused) {
-          this.timerPaused = true;
-          this.pausedTimeLeft = this.turnTimeLeft;
-          console.log('⏸️ Timer paused');
-        }
-        // Mantieni il tempo congelato
-        this.turnTimeLeft = this.pausedTimeLeft;
-      } else {
-        // Timer normale
-        if (this.timerPaused) {
-          // Riprendi da dove eri rimasto
-          this.timerPaused = false;
-          this.turnStartTime = Date.now() - (15000 - this.pausedTimeLeft);
-        }
-        const elapsed = Date.now() - this.turnStartTime;
-        this.turnTimeLeft = Math.max(0, 15000 - elapsed);
-      }
-
-      if (this.turnTimeLeft === 0 && !this.timerPaused) {
-        // Tempo scaduto - penalità 25% HP
-        const penalty = Math.ceil(this.activePlayer.maxHealth * 0.25);
-        this.activePlayer.takeDamage(penalty);
-        this.activePlayer.updateSprite();
-
-        // EVENT: onTimeout - Frustrazione per tempo scaduto
-        if (this.soundManager) {
-          this.soundManager.onTimeout();
-        }
-
-        // Mostra penalità
-        const penaltyText = this.add.text(
-          this.activePlayer.position.x,
-          this.activePlayer.position.y - 60,
-          `⏱️ -${penalty} HP (Timeout!)`,
-          {
-            fontSize: '18px',
-            fill: '#ffaa00',
-            fontStyle: 'bold'
-          }
-        );
-        penaltyText.setOrigin(0.5);
-
-        this.tweens.add({
-          targets: penaltyText,
-          y: this.activePlayer.position.y - 100,
-          alpha: 0,
-          duration: 1500,
-          onComplete: () => penaltyText.destroy()
-        });
-
-        console.log(`⏱️ Timeout! ${this.activePlayer.name} loses ${penalty} HP`);
-
-        this.aimController.stopAiming();
-        this.endTurn();
-      }
-
       this.updateUI();
     }
 
