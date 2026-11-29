@@ -37,6 +37,9 @@ Senza seed si usa l'ora corrente, quindi ogni partita è diversa.
 | **SPAZIO** | Tieni premuto per caricare la potenza (2 s = massimo), rilascia per sparare |
 | **INVIO** | Apre il selettore armi; ← → per scegliere, INVIO per confermare, ESC per annullare |
 | **R** | Nuova partita (dopo la fine) |
+| **P** | Rivedi la partita appena finita (replay) |
+| **S** | Salva la registrazione della partita in un file `.json` (dopo la fine) |
+| **L** | Carica e rivedi una registrazione salvata (in qualunque momento) |
 
 ### Regole implementate
 
@@ -76,7 +79,8 @@ client/
 │   │   ├── GameSimulation.js      # Regole, turni, armi, esplosioni: avanza a passi di 1/60 s
 │   │   ├── Beetle.js              # Stato di uno scarafaggio (vita, posizione, munizioni)
 │   │   ├── CrateField.js          # Casse di armi nascoste
-│   │   └── GameState.js           # Fotografia dello stato e impronta (hash)
+│   │   ├── GameState.js           # Fotografia dello stato e impronta (hash)
+│   │   └── Replay.js              # Registrazione e riproduzione delle partite
 │   ├── scenes/
 │   │   └── GameScene.js           # Disegna la partita, legge i tasti, suoni e interfaccia
 │   ├── views/
@@ -133,11 +137,16 @@ Stesso seed + stessi input e azioni per passo = stessa partita, a qualunque FPS 
 npm test   # test della simulazione, senza browser
 ```
 
-Manca ancora il registro degli input per rigiocare una partita (replay).
+### Replay
+
+Ogni partita viene registrata (`src/sim/Replay.js`): seed, e per ogni passo in cui cambia
+qualcosa i tasti di movimento e le azioni, più un'impronta dello stato ogni 5 secondi di gioco.
+Una partita intera occupa pochi KB. Rivedendola, la simulazione deve ripassare per le stesse
+impronte: alla fine il gioco dice se il replay è identico alla partita originale.
 
 ### Cosa manca rispetto al design
 
-- Server, multiplayer in rete, account, replay
+- Server, multiplayer in rete, account (i replay esistono solo in locale, come file)
 - Punti azione, trappole, enhancing, vento, superfici diverse (fango, sabbia)
 - Scarafaggi che si capovolgono
 - Menu e scelta della mappa

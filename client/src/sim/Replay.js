@@ -1,0 +1,171 @@
+import { GameSimulation, NO_INPUT } from './GameSimulation.js';
+
+/**
+ * Registrazione e riproduzione di una partita.
+ *
+ * Una partita è definita interamente da: seed, dimensioni del campo e,
+ * per ogni passo, input di movimento e azioni. Il registro salva solo i passi
+ * in cui qualcosa cambia, più alcune impronte di controllo dello stato:
+ * rigiocandolo, la simulazione deve passare per le stesse impronte.
+ *
+ * Formato (JSON):
+ * {
+ *   format: 'scravagghi-replay', version: 1,
+ *   seed, width, height,
+ *   frames: [[tick, inputBits | null, actions | null], ...],
+ *   checkpoints: { "<tick>": "<hash>" },
+ *   endTick, finalHash
+ * }
+ * inputBits: 1 = sinistra, 2 = destra, 4 = timer in pausa.
+ */
+export const REPLAY_FORMAT = 'scravagghi-replay';
+export const REPLAY_VERSION = 1;
+const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
+
+export function encodeInput(input) {
+  return (input.left ? 1 : 0) | (input.right ? 2 : 0) | (input.pauseTimer ? 4 : 0);
+}
+
+export function decodeInput(bits) {
+  return { left: !!(bits & 1), right: !!(bits & 2), pauseTimer: !!(bits & 4) };
+}
+
+/**
+ * Registra una partita mentre si gioca
+ */
+export class ReplayRecorder {
+  /**
+   * @param {GameSimulation} sim - appena creata (prima di start())
+   */
+  constructor(sim) {
+    this.sim = sim;
+    this.seed = sim.seed;
+    this.width = sim.width;
+    this.height = sim.height;
+    this.frames = [];
+    this.checkpoints = {};
+    this.lastBits = 0;
+  }
+
+  /**
+   * Da chiamare dopo ogni sim.step(input), con le azioni che step ha applicato
+   */
+  record(tick, input, actions) {
+    const bits = encodeInput(input);
+    const inputChanged = bits !== this.lastBits;
+    const hasActions = actions && actions.length > 0;
+    if (inputChanged || hasActions) {
+      this.frames.push([
+        tick,
+        inputChanged ? bits : null,
+        hasActions ? actions.map(a => ({ ...a })) : null
+      ]);
+      this.lastBits = bits;
+    }
+    if (tick % CHECKPOINT_EVERY === 0) {
+      this.checkpoints[tick] = this.sim.hash();
+    }
+  }
+
+  /**
+   * Il registro completo, pronto per JSON
+   */
+  toJSON() {
+    return {
+      format: REPLAY_FORMAT,
+      version: REPLAY_VERSION,
+      seed: this.seed,
+      width: this.width,
+      height: this.height,
+      frames: this.frames,
+      checkpoints: { ...this.checkpoints },
+      endTick: this.sim.tick,
+      finalHash: this.sim.hash()
+    };
+  }
+}
+
+/**
+ * Controlla che un oggetto sia un registro leggibile
+ */
+export function validateReplay(replay) {
+  if (!replay || replay.format !== REPLAY_FORMAT) return 'Non è un registro di Scravagghi';
+  if (replay.version !== REPLAY_VERSION) return `Versione del registro non supportata: ${replay.version}`;
+  if (!Number.isFinite(replay.seed) || !Array.isArray(replay.frames)) return 'Registro incompleto';
+  return null;
+}
+
+/**
+ * Fornisce input e azioni di un registro, passo per passo
+ */
+export class ReplayPlayer {
+  constructor(replay) {
+    const error = validateReplay(replay);
+    if (error) throw new Error(error);
+    this.replay = replay;
+    this.frameIndex = 0;
+    this.input = { ...NO_INPUT };
+    this.mismatches = [];
+  }
+
+  /**
+   * Nuova simulazione con lo stesso seed e lo stesso campo
+   */
+  createSimulation() {
+    const { seed, width, height } = this.replay;
+    return new GameSimulation({ seed, width, height });
+  }
+
+  /**
+   * Input del passo `tick`; accoda nella simulazione le azioni di quel passo
+   */
+  inputFor(tick, sim) {
+    const frames = this.replay.frames;
+    while (this.frameIndex < frames.length && frames[this.frameIndex][0] === tick) {
+      const [, bits, actions] = frames[this.frameIndex];
+      if (bits !== null) this.input = decodeInput(bits);
+      if (actions) actions.forEach(action => sim.queueAction({ ...action }));
+      this.frameIndex++;
+    }
+    return this.input;
+  }
+
+  /**
+   * Da chiamare dopo ogni passo: confronta l'impronta con quella registrata
+   */
+  check(tick, sim) {
+    const expected = this.replay.checkpoints[tick];
+    if (expected !== undefined) {
+      const actual = sim.hash();
+      if (actual !== expected) this.mismatches.push({ tick, expected, actual });
+    }
+    if (tick === this.replay.endTick && this.replay.finalHash) {
+      const actual = sim.hash();
+      if (actual !== this.replay.finalHash) {
+        this.mismatches.push({ tick, expected: this.replay.finalHash, actual, final: true });
+      }
+    }
+  }
+
+  isFinished(tick) {
+    return tick >= this.replay.endTick;
+  }
+}
+
+/**
+ * Rigioca un registro dall'inizio alla fine, senza grafica.
+ * @returns {{ sim: GameSimulation, ok: boolean, mismatches: Array }}
+ */
+export function runReplay(replay) {
+  const player = new ReplayPlayer(replay);
+  const sim = player.createSimulation();
+  sim.start();
+  sim.drainEvents();
+  while (!player.isFinished(sim.tick)) {
+    const tick = sim.tick + 1;
+    sim.step(player.inputFor(tick, sim));
+    sim.drainEvents();
+    player.check(tick, sim);
+  }
+  return { sim, ok: player.mismatches.length === 0, mismatches: player.mismatches };
+}
