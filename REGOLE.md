@@ -46,8 +46,8 @@ Questo permette al giocatore di:
 
 Ogni turno segue questa struttura:
 
-> Nel prototipo attuale il timer è di **15 secondi** e si ferma mentre si carica il colpo
-> o si sceglie l'arma (vedi `client/README.md`). Quale dei due valori tenere è da decidere.
+> Nel prototipo il timer è di **10 secondi** e si ferma mentre si carica il colpo
+> o si sceglie l'arma (vedi `client/README.md`).
 
 1. **Inizio turno**
    - viene selezionato uno scarabeo di una squadra che diventa attiva
