@@ -909,6 +909,7 @@ export class GameScene extends Phaser.Scene {
       this.finishJump();
     }
     this.isJumping = false;
+    this.walkSpeed = 0;
 
     // Usa l'element corrente per questo team
     const currentElement = this.currentTeamId === 0 ? this.team0CurrentElement : this.team1CurrentElement;
@@ -2156,6 +2157,22 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
+   * Pendenza del terreno sotto uno scarabeo (radianti, positiva = sale a destra
+   * verso il basso), 0 se è in aria o se sotto le zampe il terreno è irregolare
+   */
+  getSlopeAngle(player) {
+    if (player.airborne) return 0;
+    const span = 8;
+    const x = player.position.x;
+    const y = player.position.y;
+    const left = this.beetlePhysics.surfaceBelow(x - span, y - 12);
+    const right = this.beetlePhysics.surfaceBelow(x + span, y - 12);
+    if (Math.abs(left - y) > 16 || Math.abs(right - y) > 16) return 0;
+    const angle = Math.atan2(right - left, span * 2);
+    return Math.max(-0.6, Math.min(0.6, angle));
+  }
+
+  /**
    * Avanza la fisica di tutti gli scarabei e gestisce atterraggi e annegamenti
    */
   updateBeetlePhysics(delta) {
@@ -2282,14 +2299,24 @@ export class GameScene extends Phaser.Scene {
       const moveSpeed = this.gamePhase === 'escaping' ? 150 : 80;
       const deltaSeconds = delta / 1000;
 
-      let dx = 0;
+      let targetSpeed = 0;
       if (this.aimController.cursors.left.isDown) {
-        dx = -moveSpeed * deltaSeconds;
+        targetSpeed = -moveSpeed;
       } else if (this.aimController.cursors.right.isDown) {
-        dx = moveSpeed * deltaSeconds;
+        targetSpeed = moveSpeed;
       }
 
-      if (dx !== 0 && !this.isJumping && this.beetlePhysics.tryWalk(this.activePlayer, dx)) {
+      // Accelera e frena in ~0.15 s invece di partire e fermarsi di colpo
+      if (targetSpeed !== 0 && Math.sign(targetSpeed) !== Math.sign(this.walkSpeed || 0)) {
+        this.walkSpeed = 0; // cambio di direzione: riparte da fermo
+      }
+      this.walkSpeed = (this.walkSpeed || 0) + (targetSpeed - (this.walkSpeed || 0)) * Math.min(1, deltaSeconds * 14);
+      if (targetSpeed === 0 && Math.abs(this.walkSpeed) < 5) this.walkSpeed = 0;
+      const dx = this.walkSpeed * deltaSeconds;
+
+      if (dx !== 0 && !this.isJumping && !this.beetlePhysics.tryWalk(this.activePlayer, dx)) {
+        this.walkSpeed = 0; // contro un ostacolo
+      } else if (dx !== 0 && !this.isJumping) {
         this.activePlayer.updateSprite();
         // Perde 1 punto per movimento
         this.activePlayer.addScore(-1);
@@ -2300,6 +2327,13 @@ export class GameScene extends Phaser.Scene {
 
     // Fisica degli scarafaggi: cadute, salti, spinte, annegamento
     this.updateBeetlePhysics(delta);
+
+    // Animazione: altezza morbida, inclinazione sulla pendenza, zampe
+    this.players.forEach(player => {
+      if (player.isAlive()) {
+        player.animate(delta, this.getSlopeAngle(player));
+      }
+    });
 
     // Il mirino segue lo scarafaggio attivo
     if (this.activePlayer && this.gamePhase === 'aiming') {
