@@ -1,0 +1,114 @@
+import { Noise } from '../utils/Noise.js';
+
+/**
+ * Sfondo del giardino visto da uno scarafaggio: cielo, colline lontane,
+ * siepe, fili d'erba e soffioni giganti, acqua in basso.
+ * Disegnato una sola volta su una CanvasTexture (prima erano centinaia di
+ * rettangoli di un Graphics ridisegnati a ogni fotogramma).
+ */
+export function renderGardenBackground(scene, width, height, waterLevel, seed, textureKey = 'background') {
+  if (scene.textures.exists(textureKey)) {
+    scene.textures.remove(textureKey);
+  }
+  const texture = scene.textures.createCanvas(textureKey, width, height);
+  const ctx = texture.getContext();
+  const noise = new Noise(seed + 303);
+
+  // === CIELO ===
+  const sky = ctx.createLinearGradient(0, 0, 0, waterLevel);
+  sky.addColorStop(0, '#7cc4f2');
+  sky.addColorStop(0.6, '#b4e0f5');
+  sky.addColorStop(1, '#e6f3e4');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, waterLevel);
+
+  // === COLLINE LONTANE (due strati, più chiari = più lontani) ===
+  const ridge = (baseY, amplitude, scale, offset, color) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, waterLevel);
+    for (let x = 0; x <= width; x += 4) {
+      const y = baseY - noise.fbm1(x / scale + offset, 4) * amplitude;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(width, waterLevel);
+    ctx.closePath();
+    ctx.fill();
+  };
+  ridge(height * 0.52, 140, 260, 10, 'rgba(150, 190, 185, 0.75)');
+  ridge(height * 0.62, 110, 180, 40, 'rgba(118, 168, 140, 0.8)');
+
+  // === SIEPE: cespugli tondi ===
+  ctx.fillStyle = 'rgba(92, 140, 100, 0.85)';
+  for (let x = -20; x < width + 40; x += 26) {
+    const r = 22 + noise.value1(x / 40) * 26;
+    const y = height * 0.66 - noise.fbm1(x / 150 + 70, 3) * 50;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillRect(0, height * 0.66, width, waterLevel - height * 0.66);
+
+  // === FILI D'ERBA GIGANTI (siamo scarafaggi: l'erba è alta come alberi) ===
+  for (let i = 0; i < 46; i++) {
+    const x = noise.hash(i, 11) * width;
+    const bladeH = 120 + noise.hash(i, 12) * 220;
+    const bend = (noise.hash(i, 13) - 0.5) * 120;
+    const w = 6 + noise.hash(i, 14) * 8;
+    const shade = 90 + Math.floor(noise.hash(i, 15) * 50);
+    ctx.fillStyle = `rgba(${shade - 30}, ${shade + 40}, ${shade - 40}, 0.55)`;
+    ctx.beginPath();
+    ctx.moveTo(x - w / 2, waterLevel);
+    ctx.quadraticCurveTo(x - w / 4 + bend * 0.3, waterLevel - bladeH * 0.6, x + bend, waterLevel - bladeH);
+    ctx.quadraticCurveTo(x + w / 4 + bend * 0.3, waterLevel - bladeH * 0.6, x + w / 2, waterLevel);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // === SOFFIONI (stelo + pallina di semi) ===
+  for (let i = 0; i < 5; i++) {
+    const x = 60 + noise.hash(i, 21) * (width - 120);
+    const topY = 120 + noise.hash(i, 22) * 140;
+    const lean = (noise.hash(i, 23) - 0.5) * 60;
+    ctx.strokeStyle = 'rgba(110, 150, 100, 0.6)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, waterLevel);
+    ctx.quadraticCurveTo(x + lean * 0.2, (waterLevel + topY) / 2, x + lean, topY);
+    ctx.stroke();
+
+    const r = 18 + noise.hash(i, 24) * 10;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.beginPath();
+    ctx.arc(x + lean, topY, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 1;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(x + lean, topY);
+      ctx.lineTo(x + lean + Math.cos(a) * r, topY + Math.sin(a) * r);
+      ctx.stroke();
+    }
+  }
+
+  // === ACQUA ===
+  const water = ctx.createLinearGradient(0, waterLevel, 0, height);
+  water.addColorStop(0, '#3a8fd0');
+  water.addColorStop(1, '#123e74');
+  ctx.fillStyle = water;
+  ctx.fillRect(0, waterLevel, width, height - waterLevel);
+  ctx.fillStyle = 'rgba(200, 230, 255, 0.55)';
+  for (let x = 0; x < width; x += 10) {
+    const y = waterLevel + 3 + Math.sin(x * 0.05) * 2;
+    ctx.fillRect(x, y, 6, 1);
+  }
+
+  texture.refresh();
+
+  const image = scene.add.image(0, 0, textureKey);
+  image.setOrigin(0, 0);
+  image.setDepth(-10);
+  return image;
+}
