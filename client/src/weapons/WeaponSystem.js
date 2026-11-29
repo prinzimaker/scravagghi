@@ -12,7 +12,8 @@ export const WeaponType = {
 };
 
 /**
- * Tipi di contenuto delle casse di armi
+ * Tipi di contenuto delle casse: armi (type + amount) oppure kit medico
+ * (healPercent = percentuale della vita massima restituita, senza superarla)
  */
 export const CrateContents = [
   { type: WeaponType.GRENADE, amount: 2, icon: '💣', name: '+2 Bombe' },
@@ -22,7 +23,9 @@ export const CrateContents = [
   { type: WeaponType.BAZOOKA, amount: 1, icon: '🚀', name: '+1 Razzo' },
   { type: WeaponType.BAZOOKA, amount: 2, icon: '🚀', name: '+2 Razzi' },
   { type: WeaponType.PISTOL, amount: 5, icon: '🔫', name: '+5 Proiettili' },
-  { type: WeaponType.PISTOL, amount: 10, icon: '🔫', name: '+10 Proiettili' }
+  { type: WeaponType.PISTOL, amount: 10, icon: '🔫', name: '+10 Proiettili' },
+  { healPercent: 30, icon: '🩹', name: 'Kit medico +30%' },
+  { healPercent: 50, icon: '💊', name: 'Kit medico +50%' }
 ];
 
 /**

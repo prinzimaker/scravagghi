@@ -2,13 +2,14 @@ import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 import { CrateContents } from '../weapons/WeaponSystem.js';
 
 /**
- * Casse di armi nascoste nel terreno (solo logica, niente grafica).
+ * Casse (armi o kit medico) nascoste nel terreno (solo logica, niente grafica).
  * Si scoprono scavando, cadono sul terreno sottostante, si raccolgono
  * passandoci sopra. La grafica è in views/CrateView.js.
  */
 export class CrateField {
-  static PICKUP_RADIUS = 30;   // px
-  static REST_OFFSET = 12;     // il centro della cassa (24 px) sta 12 px sopra il terreno
+  static SIZE = 40;            // lato della cassa in px (prima 24)
+  static PICKUP_RADIUS = 36;   // px
+  static REST_OFFSET = CrateField.SIZE / 2; // il centro della cassa sta mezzo lato sopra il terreno
 
   /**
    * @param {TerrainMask} terrain
@@ -96,8 +97,17 @@ export class CrateField {
       const dy = beetle.position.y - crate.y;
       if (Math.sqrt(dx * dx + dy * dy) < CrateField.PICKUP_RADIUS) {
         crate.collected = true;
-        beetle.weaponInventory.addAmmo(crate.content.type, crate.content.amount);
-        this.emit('crateCollected', { index: crate.index, beetleId: beetle.id, content: crate.content });
+        const content = crate.content;
+        let healed = 0;
+        if (content.healPercent) {
+          // Kit medico: percentuale della vita MASSIMA, senza superarla
+          const before = beetle.health;
+          beetle.heal(Math.round(beetle.maxHealth * content.healPercent / 100));
+          healed = beetle.health - before;
+        } else {
+          beetle.weaponInventory.addAmmo(content.type, content.amount);
+        }
+        this.emit('crateCollected', { index: crate.index, beetleId: beetle.id, content, healed });
         collected = true;
       }
     }

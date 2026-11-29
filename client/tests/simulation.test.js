@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameSimulation, SIM_HZ, TURN_TIME_MS, NO_INPUT } from '../src/sim/GameSimulation.js';
-import { WeaponType } from '../src/weapons/WeaponSystem.js';
+import { WeaponType, CrateContents } from '../src/weapons/WeaponSystem.js';
+import { CrateField } from '../src/sim/CrateField.js';
 
 // Zittisce i log della simulazione/armi durante i test
 console.log = () => {};
@@ -150,9 +151,10 @@ test('casse: si scoprono scavando, cadono a terra, si raccolgono', () => {
   sim.terrain.excavate(crate.x, crate.y, 30);
   sim.crates.onTerrainChanged();
   assert.ok(crate.revealed);
-  assert.equal(sim.physics.surfaceBelow(crate.x, crate.y) - crate.y, 12);
+  assert.equal(sim.physics.surfaceBelow(crate.x, crate.y) - crate.y, CrateField.REST_OFFSET);
 
   const beetle = sim.activeBeetle;
+  crate.content = CrateContents.find(c => c.type === WeaponType.GRENADE);
   const type = crate.content.type;
   beetle.weaponInventory.ammo[type] = 0;
   beetle.position.x = crate.x;
@@ -160,6 +162,36 @@ test('casse: si scoprono scavando, cadono a terra, si raccolgono', () => {
   assert.ok(sim.crates.checkCollection(beetle));
   assert.equal(beetle.weaponInventory.getAmmo(type), crate.content.amount);
   assert.ok(sim.drainEvents().some(e => e.type === 'crateCollected'));
+});
+
+test('casse: il kit medico restituisce il 30% o il 50% della vita massima, senza superarla', () => {
+  const sim = new GameSimulation({ seed: 777 });
+  sim.start();
+  const medkits = CrateContents.filter(c => c.healPercent);
+  assert.deepEqual(medkits.map(c => c.healPercent).sort(), [30, 50]);
+
+  const beetle = sim.activeBeetle;
+  const crate = sim.crates.crates[0];
+  sim.terrain.excavate(crate.x, crate.y, 30);
+  sim.crates.onTerrainChanged();
+  sim.drainEvents();
+
+  const cases = [
+    { percent: 30, start: 40, expected: 70 },
+    { percent: 50, start: 40, expected: 90 },
+    { percent: 50, start: 80, expected: 100 } // non supera il massimo
+  ];
+  for (const { percent, start, expected } of cases) {
+    crate.collected = false;
+    crate.content = medkits.find(c => c.healPercent === percent);
+    beetle.health = start;
+    beetle.position.x = crate.x;
+    beetle.position.y = crate.y + 5;
+    assert.ok(sim.crates.checkCollection(beetle));
+    assert.equal(beetle.health, expected);
+    const event = sim.drainEvents().find(e => e.type === 'crateCollected');
+    assert.equal(event.healed, expected - start);
+  }
 });
 
 test('annegamento', () => {

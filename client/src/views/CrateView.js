@@ -1,3 +1,5 @@
+import { CrateField } from '../sim/CrateField.js';
+
 /**
  * Disegno delle casse di armi: reagisce agli eventi della simulazione
  * (crateRevealed, crateFell, crateCollected). La logica è in sim/CrateField.js.
@@ -9,7 +11,7 @@ export class CrateView {
   }
 
   onRevealed({ index, x, y }) {
-    const sprite = this.scene.add.text(x, y, '📦', { fontSize: '24px' });
+    const sprite = this.scene.add.text(x, y, '📦', { fontSize: `${CrateField.SIZE}px` });
     sprite.setOrigin(0.5);
     sprite.setDepth(8);
     sprite.setScale(0);
@@ -37,7 +39,7 @@ export class CrateView {
     });
   }
 
-  onCollected({ index, content }, beetlePosition) {
+  onCollected({ index, content, healed }, beetlePosition) {
     const entry = this.sprites.get(index);
     if (entry) {
       this.stopTweens(entry);
@@ -56,8 +58,10 @@ export class CrateView {
     const text = this.scene.add.text(
       beetlePosition.x,
       beetlePosition.y - 50,
-      `${content.icon} ${content.name}`,
-      { fontSize: '20px', fill: '#00ff00', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }
+      content.healPercent
+        ? (healed > 0 ? `${content.icon} +${healed} vita` : `${content.icon} Vita già piena`)
+        : `${content.icon} ${content.name}`,
+      { fontSize: '20px', fill: content.healPercent ? '#ff6b9d' : '#00ff00', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }
     );
     text.setOrigin(0.5);
     text.setDepth(25);
