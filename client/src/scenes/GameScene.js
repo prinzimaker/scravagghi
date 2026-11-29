@@ -1,4 +1,5 @@
 import { TerrainMask } from '../terrain/TerrainMask.js';
+import { TerrainRenderer } from '../terrain/TerrainRenderer.js';
 import { Player } from '../entities/Player.js';
 import { Physics } from '../physics/Physics.js';
 import { AimController } from '../input/AimController.js';
@@ -752,224 +753,17 @@ export class GameScene extends Phaser.Scene {
    * Renderizza il terreno come texture (stile Worms classico)
    */
   renderTerrain() {
-    // Crea texture per il terreno
-    const graphics = this.add.graphics();
-    graphics.setDepth(0); // Terreno sopra sfondo ma sotto i giocatori
-
-    // Trova la superficie per ogni colonna (per disegnare l'erba)
-    const surfaceY = [];
-    for (let x = 0; x < this.gameWidth; x++) {
-      surfaceY[x] = this.terrain.getGroundY(x);
+    if (this.terrainRenderer) {
+      this.terrainRenderer.destroy();
     }
-
-    // === PRIMO PASSAGGIO: Disegna il bordo scuro (outline stile Worms) ===
-    const outlineGraphics = this.add.graphics();
-    outlineGraphics.setDepth(-1); // Sotto il terreno principale
-
-    for (let x = 0; x < this.gameWidth; x++) {
-      for (let y = 0; y < this.gameHeight; y++) {
-        if (this.terrain.isSolid(x, y)) {
-          // Controlla se è un pixel di bordo (ha un vicino vuoto)
-          const isEdge = !this.terrain.isSolid(x - 1, y) ||
-                         !this.terrain.isSolid(x + 1, y) ||
-                         !this.terrain.isSolid(x, y - 1) ||
-                         !this.terrain.isSolid(x, y + 1);
-
-          if (isEdge) {
-            // Bordo scuro marrone
-            outlineGraphics.fillStyle(0x2a1a0a, 1);
-            outlineGraphics.fillRect(x - 1, y - 1, 3, 3);
-          }
-        }
-      }
-    }
-
-    // === SECONDO PASSAGGIO: Disegna il terreno colorato ===
-    for (let x = 0; x < this.gameWidth; x++) {
-      for (let y = 0; y < this.gameHeight; y++) {
-        if (this.terrain.isSolid(x, y)) {
-          // Calcola profondità dalla superficie
-          const depth = y - surfaceY[x];
-
-          // Noise per variazione naturale (stile Worms pixelato)
-          const noise = ((x * 7 + y * 13) % 20) / 20;
-          const noise2 = ((x * 11 + y * 3) % 15) / 15;
-          const dither = ((x + y) % 2) * 0.1; // Effetto dithering
-
-          let r, g, b;
-
-          if (depth < 3) {
-            // ERBA - superficie (verde brillante stile Worms)
-            const grassShade = 15 + noise * 25 + dither * 20;
-            r = 40 + grassShade * 0.3;
-            g = 150 + grassShade;
-            b = 30 + grassShade * 0.2;
-          } else if (depth < 8) {
-            // RADICI/TERRA SUPERFICIALE (marrone chiaro con verde)
-            const soilShade = noise * 20 + dither * 15;
-            r = 110 + soilShade;
-            g = 85 + soilShade * 0.7 + (8 - depth) * 6;
-            b = 45 + soilShade * 0.3;
-          } else if (depth < 30) {
-            // TERRA (marrone medio con pattern)
-            const earthShade = noise * 25 + noise2 * 15 + dither * 10;
-            r = 130 + earthShade;
-            g = 90 + earthShade * 0.5;
-            b = 50 + earthShade * 0.2;
-          } else {
-            // TERRA PROFONDA/ROCCIA (marrone scuro)
-            const rockShade = noise * 20 + dither * 10;
-            r = 100 + rockShade;
-            g = 75 + rockShade * 0.5;
-            b = 45 + rockShade * 0.3;
-          }
-
-          const color = Phaser.Display.Color.GetColor(
-            Math.floor(r),
-            Math.floor(g),
-            Math.floor(b)
-          );
-          graphics.fillStyle(color, 1);
-          graphics.fillRect(x, y, 1, 1);
-        }
-      }
-    }
-
-    // === TERZO PASSAGGIO: Aggiungi fili d'erba sulla superficie ===
-    for (let x = 0; x < this.gameWidth; x += 2) {
-      const groundY = surfaceY[x];
-      if (groundY < this.gameHeight && groundY > 0) {
-        // Altezza variabile dell'erba
-        const grassHeight = 4 + Math.floor(((x * 7) % 5));
-        const grassShade = ((x * 3) % 40);
-        const grassColor = Phaser.Display.Color.GetColor(
-          25 + grassShade * 0.5,
-          130 + grassShade,
-          15 + grassShade * 0.3
-        );
-
-        graphics.fillStyle(grassColor, 0.9);
-        for (let i = 0; i < grassHeight; i++) {
-          const offsetX = Math.floor(Math.sin(x * 0.15 + i * 0.5) * 1.5);
-          graphics.fillRect(x + offsetX, groundY - i - 1, 1, 1);
-        }
-      }
-    }
-
-    this.terrainGraphics = graphics;
-    this.outlineGraphics = outlineGraphics;
+    this.terrainRenderer = new TerrainRenderer(this, this.terrain);
   }
 
   /**
    * Aggiorna il rendering del terreno dopo una modifica (esplosione)
    */
   updateTerrainGraphics(x, y, radius) {
-    // Ridisegna un'area più ampia per includere l'outline
-    const minX = Math.max(0, x - radius - 8);
-    const maxX = Math.min(this.gameWidth, x + radius + 8);
-    const minY = Math.max(0, y - radius - 8);
-    const maxY = Math.min(this.gameHeight, y + radius + 8);
-
-    const waterLevel = this.gameHeight - 40;
-
-    // Colori dello sfondo per riempire i buchi
-    const skyTop = { r: 135, g: 206, b: 250 };
-    const skyBottom = { r: 70, g: 130, b: 180 };
-    const waterTop = { r: 30, g: 100, b: 180 };
-    const waterBottom = { r: 10, g: 40, b: 100 };
-
-    for (let px = minX; px < maxX; px++) {
-      // Trova la nuova superficie per questa colonna
-      const surfaceY = this.terrain.getGroundY(px);
-
-      for (let py = minY; py < maxY; py++) {
-        if (!this.terrain.isSolid(px, py)) {
-          // Calcola il colore dello sfondo per questa posizione
-          let bgR, bgG, bgB;
-
-          if (py < waterLevel) {
-            // Cielo
-            const ratio = py / waterLevel;
-            bgR = Math.floor(skyTop.r + (skyBottom.r - skyTop.r) * ratio);
-            bgG = Math.floor(skyTop.g + (skyBottom.g - skyTop.g) * ratio);
-            bgB = Math.floor(skyTop.b + (skyBottom.b - skyTop.b) * ratio);
-          } else {
-            // Acqua
-            const ratio = (py - waterLevel) / (this.gameHeight - waterLevel);
-            bgR = Math.floor(waterTop.r + (waterBottom.r - waterTop.r) * ratio);
-            bgG = Math.floor(waterTop.g + (waterBottom.g - waterTop.g) * ratio);
-            bgB = Math.floor(waterTop.b + (waterBottom.b - waterTop.b) * ratio);
-          }
-
-          const bgColor = Phaser.Display.Color.GetColor(bgR, bgG, bgB);
-
-          // Disegna lo sfondo dove c'era il terreno
-          this.terrainGraphics.fillStyle(bgColor, 1);
-          this.terrainGraphics.fillRect(px, py, 1, 1);
-
-          // Cancella anche l'outline in quest'area
-          if (this.outlineGraphics) {
-            this.outlineGraphics.fillStyle(bgColor, 1);
-            this.outlineGraphics.fillRect(px - 1, py - 1, 3, 3);
-          }
-        } else {
-          // Controlla se è un bordo e disegna outline
-          if (this.outlineGraphics) {
-            const isEdge = !this.terrain.isSolid(px - 1, py) ||
-                           !this.terrain.isSolid(px + 1, py) ||
-                           !this.terrain.isSolid(px, py - 1) ||
-                           !this.terrain.isSolid(px, py + 1);
-
-            if (isEdge) {
-              this.outlineGraphics.fillStyle(0x2a1a0a, 1);
-              this.outlineGraphics.fillRect(px - 1, py - 1, 3, 3);
-            }
-          }
-
-          // Ridisegna con colori stile Worms
-          const depth = py - surfaceY;
-          const noise = ((px * 7 + py * 13) % 20) / 20;
-          const noise2 = ((px * 11 + py * 3) % 15) / 15;
-          const dither = ((px + py) % 2) * 0.1;
-
-          let r, g, b;
-
-          if (depth < 3) {
-            // ERBA
-            const grassShade = 15 + noise * 25 + dither * 20;
-            r = 40 + grassShade * 0.3;
-            g = 150 + grassShade;
-            b = 30 + grassShade * 0.2;
-          } else if (depth < 8) {
-            // RADICI/TERRA SUPERFICIALE
-            const soilShade = noise * 20 + dither * 15;
-            r = 110 + soilShade;
-            g = 85 + soilShade * 0.7 + (8 - depth) * 6;
-            b = 45 + soilShade * 0.3;
-          } else if (depth < 30) {
-            // TERRA
-            const earthShade = noise * 25 + noise2 * 15 + dither * 10;
-            r = 130 + earthShade;
-            g = 90 + earthShade * 0.5;
-            b = 50 + earthShade * 0.2;
-          } else {
-            // TERRA PROFONDA
-            const rockShade = noise * 20 + dither * 10;
-            r = 100 + rockShade;
-            g = 75 + rockShade * 0.5;
-            b = 45 + rockShade * 0.3;
-          }
-
-          const color = Phaser.Display.Color.GetColor(
-            Math.floor(r),
-            Math.floor(g),
-            Math.floor(b)
-          );
-          this.terrainGraphics.fillStyle(color, 1);
-          this.terrainGraphics.fillRect(px, py, 1, 1);
-        }
-      }
-    }
+    this.terrainRenderer.onExcavate(x, y, radius);
 
     // Controlla se qualche cassa nascosta è stata rivelata
     this.checkRevealedCrates();
@@ -1671,10 +1465,12 @@ export class GameScene extends Phaser.Scene {
     let prevPositions = [];
     const maxTrailLength = 5;
 
-    this.time.addEvent({
+    const trailTimer = this.time.addEvent({
       delay: 16,
       callback: () => {
         if (!projectile || !projectile.active) {
+          // Ferma il timer: prima restava attivo per sempre, uno in più per ogni colpo
+          trailTimer.remove();
           trail.destroy();
           return;
         }
