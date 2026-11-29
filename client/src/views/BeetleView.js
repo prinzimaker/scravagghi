@@ -1,117 +1,62 @@
-import { WeaponInventory } from '../weapons/WeaponSystem.js';
-
 /**
- * Rappresenta un giocatore (scarafaggio) nella partita
+ * Disegno di uno scarafaggio: legge lo stato da un Beetle della simulazione
+ * (posizione, vita, direzione) e lo anima. Non cambia mai lo stato di gioco.
  */
-export class Player {
-  constructor(id, name, team_id, team_element, x, y) {
-    // Identificazione
-    this.id = id;
-    this.name = name;
-    this.team_id = team_id; // 0 o 1
-    this.team_element = team_element; // 1, 2, 3, 4...
+export class BeetleView {
+  constructor(scene, beetle) {
+    this.beetle = beetle;
 
-    // Stats
-    this.health = 100;
-    this.maxHealth = 100;
-
-    // Punteggio
-    this.score = 0;
-
-    // Inventario armi
-    this.weaponInventory = new WeaponInventory();
-
-    // Posizione
-    this.position = { x, y };
-    this.lastX = x; // Per rilevare movimento
-
-    // Stato
-    this.isActive = false; // true quando è il suo turno
-    this.hasFadedOut = false; // true quando l'animazione di fade è stata avviata
+    this.hasFadedOut = false;
     this.isMoving = false;
-    this.legAnimPhase = 0; // Fase animazione zampe
-    this.animPrevX = x; // Posizione x all'ultimo fotogramma animato
-    this.idleTime = 0; // Da quanto è fermo (s)
-    this.displayY = y; // Altezza disegnata: insegue position.y in modo morbido
-    this.displayAngle = 0; // Inclinazione disegnata (radianti)
+    this.legAnimPhase = 0;
+    this.animPrevX = beetle.position.x;
+    this.idleTime = 0;
+    this.displayY = beetle.position.y;
+    this.displayAngle = 0;
+    this.action = null; // 'jump' | 'strain' | null: zampe animate a parte
 
-    // Dimensioni scarafaggio (raddoppiate)
-    this.width = 40;
-    this.height = 24;
-    this.spriteScale = 2; // Scala dello sprite
+    this.spriteScale = 2;
 
-    // Rendering (Phaser sprites)
     this.container = null;
     this.body = null;
     this.head = null;
-    this.bandana = null; // Bandana colorata per il team
-    this.legs = []; // Array di zampe
+    this.bandana = null;
+    this.legs = [];
     this.antennae = [];
     this.hpBar = null;
     this.hpBarBg = null;
     this.nameText = null;
+
+    this.createSprite(scene);
   }
 
-  /**
-   * Aggiunge/sottrae punteggio
-   */
-  addScore(points) {
-    this.score += points;
-    // Score può andare in negativo
-    return this.score;
-  }
+  // Dati letti dalla simulazione
+  get id() { return this.beetle.id; }
+  get name() { return this.beetle.name; }
+  get team_id() { return this.beetle.team_id; }
+  get position() { return this.beetle.position; }
+  get health() { return this.beetle.health; }
+  get maxHealth() { return this.beetle.maxHealth; }
+  get isActive() { return this.beetle.isActive; }
+  get airborne() { return this.beetle.airborne; }
+  get width() { return this.beetle.width; }
+  get height() { return this.beetle.height; }
+  isDead() { return this.beetle.isDead(); }
+  isAlive() { return this.beetle.isAlive(); }
 
   /**
-   * Ottiene il punteggio
+   * Animazioni speciali delle zampe: 'jump' (salto), 'strain' (sforzo
+   * mentre fa la pallina), null per tornare alla camminata normale
    */
-  getScore() {
-    return this.score;
-  }
-
-  /**
-   * Applica danno al giocatore
-   */
-  takeDamage(damage) {
-    this.health = Math.max(0, this.health - damage);
-    return this.health;
-  }
-
-  /**
-   * Cura il giocatore
-   */
-  heal(amount) {
-    this.health = Math.min(this.maxHealth, this.health + amount);
-    return this.health;
-  }
-
-  /**
-   * Controlla se il giocatore è vivo
-   */
-  isAlive() {
-    return this.health > 0;
-  }
-
-  /**
-   * Controlla se il giocatore è morto
-   */
-  isDead() {
-    return this.health <= 0;
-  }
-
-  /**
-   * Muove il giocatore
-   */
-  moveTo(x, y) {
-    this.lastX = this.position.x;
-    this.position.x = x;
-    this.position.y = y;
+  setAction(action) {
+    this.action = action;
+    if (!action) this.drawLegs(0);
   }
 
   /**
    * Crea lo sprite scarafaggio in Phaser
    */
   createSprite(scene) {
-    this.scene = scene;
 
     // Colori UGUALI per tutti gli scarafaggi (marrone naturale)
     const bodyColor = 0x4a3728;      // Marrone scuro corpo
@@ -125,7 +70,7 @@ export class Player {
     // Container per tutto lo scarafaggio
     this.container = scene.add.container(this.position.x, this.position.y);
     this.container.setDepth(10);
-    this.container.setScale(this.spriteScale); // Scala raddoppiata
+    this.container.setScale(this.beetle.facing * this.spriteScale, this.spriteScale);
 
     // Corpo principale (ellisse)
     this.body = scene.add.ellipse(0, -6, 16, 10, shellColor);
@@ -319,15 +264,19 @@ export class Player {
     const targetAngle = grounded ? slopeAngle : 0;
     this.displayAngle += (targetAngle - this.displayAngle) * Math.min(1, dt * 10);
 
-    // Zampe e direzione: solo quando cammina
-    if (grounded && Math.abs(dx) > 0.01) {
+    // Direzione: quella decisa dalla simulazione
+    this.container.setScale(this.beetle.facing * this.spriteScale, this.spriteScale);
+
+    // Zampe: veloci durante salto e sforzo, altrimenti in base alla strada fatta
+    if (this.action) {
+      this.legAnimPhase += dt * (this.action === 'jump' ? 50 : 20);
+      this.drawLegs(this.legAnimPhase);
+    } else if (grounded && Math.abs(dx) > 0.01) {
       this.legAnimPhase += Math.abs(dx) * 0.35;
       this.drawLegs(this.legAnimPhase);
       this.isMoving = true;
       this.idleTime = 0;
 
-      const direction = dx > 0 ? 1 : -1;
-      this.container.setScale(direction * this.spriteScale, this.spriteScale);
     } else if (grounded && this.isMoving) {
       // Aspetta un attimo prima di fermare le zampe: evita il tremolio
       // quando un fotogramma non registra movimento
@@ -347,15 +296,14 @@ export class Player {
   updateSprite() {
     if (!this.container) return;
 
-    this.lastX = this.position.x;
-
     // Mentre cammina il corpo ondeggia appena, al ritmo delle zampe
     const bob = this.isMoving ? -Math.abs(Math.sin(this.legAnimPhase * 0.8)) * 0.6 : 0;
     const baseY = this.airborne ? this.position.y : this.displayY;
     const drawY = baseY + bob;
 
     // Aggiorna posizione container
-    this.container.setPosition(this.position.x, drawY);
+    const shake = this.action === 'strain' ? Math.sin(this.legAnimPhase * 3) * 0.8 : 0;
+    this.container.setPosition(this.position.x + shake, drawY);
     this.container.setRotation(this.displayAngle);
 
     // Evidenzia se è attivo (bordo giallo)

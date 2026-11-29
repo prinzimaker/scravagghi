@@ -1,0 +1,193 @@
+// Test della simulazione senza browser: `npm test` (Node 20+)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { GameSimulation, SIM_HZ, TURN_TIME_MS, NO_INPUT } from '../src/sim/GameSimulation.js';
+import { WeaponType } from '../src/weapons/WeaponSystem.js';
+
+// Zittisce i log della simulazione/armi durante i test
+console.log = () => {};
+
+/**
+ * Fa girare una partita con un copione: { tick: azione | input }
+ */
+function play(seed, script, ticks) {
+  const sim = new GameSimulation({ seed });
+  sim.start();
+  const events = [...sim.drainEvents()];
+  let input = { ...NO_INPUT };
+  const hashes = {};
+  for (let t = 1; t <= ticks; t++) {
+    const entry = script[t];
+    if (entry) {
+      if (entry.input) input = { ...input, ...entry.input };
+      if (entry.action) sim.queueAction(entry.action);
+    }
+    sim.step(input);
+    events.push(...sim.drainEvents());
+    if (t % 300 === 0) hashes[t] = sim.hash();
+  }
+  return { sim, events, hashes };
+}
+
+const SCRIPT = {
+  1: { input: { right: true } },
+  80: { input: { right: false } },
+  100: { action: { type: 'jump' } },
+  200: { action: { type: 'shoot', weapon: WeaponType.GRENADE, angle: 70, power: 0.55 } },
+  230: { input: { left: true } },
+  320: { input: { left: false } },
+  900: { action: { type: 'shoot', weapon: WeaponType.BAZOOKA, angle: 150, power: 0.6 } },
+  1500: { action: { type: 'selectWeapon', weapon: WeaponType.PISTOL } },
+  1510: { action: { type: 'shoot', weapon: WeaponType.PISTOL, angle: 20, power: 0.8 } }
+};
+
+test('stessi input, stessa partita (impronte identiche)', () => {
+  for (const seed of [777, 4242, 1]) {
+    const a = play(seed, SCRIPT, 2400);
+    const b = play(seed, SCRIPT, 2400);
+    assert.deepEqual(a.hashes, b.hashes, `seed ${seed}`);
+    assert.deepEqual(a.sim.snapshot(), b.sim.snapshot(), `seed ${seed}`);
+  }
+});
+
+test('seed diversi, mappe diverse', () => {
+  const a = new GameSimulation({ seed: 1 });
+  const b = new GameSimulation({ seed: 2 });
+  assert.notEqual(a.snapshot().terrainHash, b.snapshot().terrainHash);
+});
+
+test('input diversi cambiano la partita', () => {
+  const a = play(777, SCRIPT, 600);
+  const b = play(777, { ...SCRIPT, 80: { input: { right: false } }, 60: { input: { right: false } } }, 600);
+  assert.notEqual(a.hashes[600], b.hashes[600]);
+});
+
+test('camminata e salto', () => {
+  const sim = new GameSimulation({ seed: 777 });
+  sim.start();
+  const beetle = sim.activeBeetle;
+  const x0 = beetle.position.x;
+  for (let i = 0; i < 60; i++) sim.step({ ...NO_INPUT, right: true });
+  assert.ok(beetle.position.x > x0 + 20, 'si è mosso a destra');
+  assert.equal(beetle.facing, 1);
+
+  for (let i = 0; i < 30; i++) sim.step(NO_INPUT);
+  sim.queueAction({ type: 'jump' });
+  sim.step(NO_INPUT);
+  assert.ok(beetle.airborne, 'in aria dopo il salto');
+  let landed = false;
+  for (let i = 0; i < 120 && !landed; i++) {
+    sim.step(NO_INPUT);
+    landed = sim.drainEvents().some(e => e.type === 'landed' && e.beetleId === beetle.id);
+  }
+  assert.ok(landed, 'atterrato');
+  assert.ok(!sim.isJumping);
+});
+
+for (const weapon of [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE, WeaponType.DYNAMITE, WeaponType.BAZOOKA]) {
+  test(`arma ${weapon}: colpo, esplosione o mancato, turno all'altra squadra`, () => {
+    const sim = new GameSimulation({ seed: 4242 });
+    sim.start();
+    const shooter = sim.activeBeetle;
+    const ammoBefore = shooter.weaponInventory.getAmmo(weapon);
+    sim.queueAction({ type: 'shoot', weapon, angle: 45, power: 0.5 });
+
+    const types = [];
+    for (let i = 0; i < 12 * SIM_HZ && sim.teamId === 0; i++) {
+      sim.step(NO_INPUT);
+      types.push(...sim.drainEvents().map(e => e.type));
+    }
+    assert.ok(types.includes('shot'));
+    assert.ok(types.includes('explosion') || types.includes('shotMissed'), types.join(','));
+    assert.equal(sim.teamId, 1, 'tocca alla squadra rossa');
+    if (ammoBefore !== Infinity) {
+      assert.equal(shooter.weaponInventory.getAmmo(weapon), ammoBefore - 1);
+    }
+  });
+}
+
+test('granata e dinamite esplodono dopo 5 secondi di gioco', () => {
+  for (const weapon of [WeaponType.GRENADE, WeaponType.DYNAMITE]) {
+    const sim = new GameSimulation({ seed: 4242 });
+    sim.start();
+    sim.queueAction({ type: 'shoot', weapon, angle: 80, power: 0.3 });
+    let explodedAt = null;
+    for (let t = 1; t <= 8 * SIM_HZ && explodedAt === null; t++) {
+      sim.step(NO_INPUT);
+      if (sim.drainEvents().some(e => e.type === 'explosion')) explodedAt = t;
+    }
+    // azione applicata al passo 1, che è anche il primo dei 300 passi della miccia
+    assert.equal(explodedAt, 5 * SIM_HZ, weapon);
+  }
+});
+
+test('tempo scaduto: penalità del 25% e cambio turno', () => {
+  const sim = new GameSimulation({ seed: 777 });
+  sim.start();
+  const beetle = sim.activeBeetle;
+  let timeout = null;
+  for (let i = 0; i < TURN_TIME_MS / 1000 * SIM_HZ + 5 && !timeout; i++) {
+    sim.step(NO_INPUT);
+    timeout = sim.drainEvents().find(e => e.type === 'timeout');
+  }
+  assert.ok(timeout);
+  assert.equal(beetle.health, 75);
+  for (let i = 0; i < 70; i++) sim.step(NO_INPUT);
+  assert.equal(sim.teamId, 1);
+});
+
+test('il timer si ferma con pauseTimer', () => {
+  const sim = new GameSimulation({ seed: 777 });
+  sim.start();
+  for (let i = 0; i < 120; i++) sim.step({ ...NO_INPUT, pauseTimer: true });
+  assert.equal(sim.turnTimeLeft, TURN_TIME_MS);
+});
+
+test('casse: si scoprono scavando, cadono a terra, si raccolgono', () => {
+  const sim = new GameSimulation({ seed: 777 });
+  sim.start();
+  const crate = sim.crates.crates[0];
+  sim.terrain.excavate(crate.x, crate.y, 30);
+  sim.crates.onTerrainChanged();
+  assert.ok(crate.revealed);
+  assert.equal(sim.physics.surfaceBelow(crate.x, crate.y) - crate.y, 12);
+
+  const beetle = sim.activeBeetle;
+  const type = crate.content.type;
+  beetle.weaponInventory.ammo[type] = 0;
+  beetle.position.x = crate.x;
+  beetle.position.y = crate.y + 5;
+  assert.ok(sim.crates.checkCollection(beetle));
+  assert.equal(beetle.weaponInventory.getAmmo(type), crate.content.amount);
+  assert.ok(sim.drainEvents().some(e => e.type === 'crateCollected'));
+});
+
+test('annegamento', () => {
+  const sim = new GameSimulation({ seed: 777 });
+  sim.start();
+  const beetle = sim.beetles[1];
+  // Scava un pozzo fino all'acqua sotto lo scarafaggio
+  for (let y = beetle.position.y; y < sim.height; y += 20) sim.terrain.excavate(beetle.position.x, y, 25);
+  let drowned = false;
+  for (let i = 0; i < 3 * SIM_HZ && !drowned; i++) {
+    sim.step(NO_INPUT);
+    drowned = sim.drainEvents().some(e => e.type === 'drowned' && e.beetleId === beetle.id);
+  }
+  assert.ok(drowned);
+  assert.ok(beetle.isDead());
+});
+
+test('fine partita quando una squadra è eliminata', () => {
+  const sim = new GameSimulation({ seed: 777 });
+  sim.start();
+  sim.beetles.filter(b => b.team_id === 1).forEach(b => b.takeDamage(999));
+  sim.endTurn();
+  let over = null;
+  for (let i = 0; i < 200 && !over; i++) {
+    sim.step(NO_INPUT);
+    over = sim.drainEvents().find(e => e.type === 'gameOver');
+  }
+  assert.ok(over);
+  assert.equal(over.winnerTeam, 0);
+  assert.equal(sim.phase, 'gameOver');
+});
