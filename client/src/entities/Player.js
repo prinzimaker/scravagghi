@@ -30,6 +30,10 @@ export class Player {
     this.hasFadedOut = false; // true quando l'animazione di fade è stata avviata
     this.isMoving = false;
     this.legAnimPhase = 0; // Fase animazione zampe
+    this.animPrevX = x; // Posizione x all'ultimo fotogramma animato
+    this.idleTime = 0; // Da quanto è fermo (s)
+    this.displayY = y; // Altezza disegnata: insegue position.y in modo morbido
+    this.displayAngle = 0; // Inclinazione disegnata (radianti)
 
     // Dimensioni scarafaggio (raddoppiate)
     this.width = 40;
@@ -253,9 +257,9 @@ export class Player {
       { x: 4, y: bodyOffsetY + 3 },   // Zampa posteriore destra
     ];
 
-    // Animazione: le zampe si muovono in gruppi alternati con maggiore ampiezza
-    // Frequenza più alta (0.8 invece di 0.3) e ampiezza maggiore (8 invece di 4)
-    const wave = Math.sin(phase * 0.8) * 8;
+    // Le zampe si muovono in due gruppi alternati (andatura a treppiede).
+    // La fase avanza con la distanza percorsa (vedi animate()), non coi fotogrammi.
+    const wave = Math.sin(phase * 0.8) * 5;
 
     this.legs.forEach((leg, i) => {
       leg.clear();
@@ -289,35 +293,70 @@ export class Player {
   }
 
   /**
-   * Aggiorna lo sprite
+   * Animazione di ogni fotogramma: altezza morbida, inclinazione sulla
+   * pendenza, zampe che si muovono in base alla strada fatta.
+   * @param {number} delta - ms dall'ultimo fotogramma
+   * @param {number} slopeAngle - pendenza del terreno sotto lo scarafaggio (radianti)
    */
-  updateSprite() {
-    if (!this.container) return;
+  animate(delta, slopeAngle = 0) {
+    if (!this.container || this.isDead()) return;
 
-    // Rileva movimento
-    const moved = Math.abs(this.position.x - this.lastX) > 0.5;
+    const dt = Math.min(delta, 100) / 1000;
+    const grounded = !this.airborne;
+    const dx = this.position.x - this.animPrevX;
+    this.animPrevX = this.position.x;
 
-    if (moved) {
-      this.isMoving = true;
-      // Animazione zampe più veloce per visibilità
-      this.legAnimPhase += 1.2;
-      this.drawLegs(this.legAnimPhase);
-
-      // Direzione (flip orizzontale) - mantieni la scala base
-      const direction = this.position.x > this.lastX ? 1 : -1;
-      this.container.setScale(direction * this.spriteScale, this.spriteScale);
+    // Altezza: in aria segue la fisica; a terra insegue i gradini del terreno
+    // invece di saltarci sopra di colpo
+    const dy = this.position.y - this.displayY;
+    if (!grounded || Math.abs(dy) > 24) {
+      this.displayY = this.position.y;
     } else {
-      if (this.isMoving) {
-        // Appena fermato, resetta zampe
+      this.displayY += dy * Math.min(1, dt * 18);
+    }
+
+    // Inclinazione: segue la pendenza a terra, torna dritto in aria
+    const targetAngle = grounded ? slopeAngle : 0;
+    this.displayAngle += (targetAngle - this.displayAngle) * Math.min(1, dt * 10);
+
+    // Zampe e direzione: solo quando cammina
+    if (grounded && Math.abs(dx) > 0.01) {
+      this.legAnimPhase += Math.abs(dx) * 0.35;
+      this.drawLegs(this.legAnimPhase);
+      this.isMoving = true;
+      this.idleTime = 0;
+
+      const direction = dx > 0 ? 1 : -1;
+      this.container.setScale(direction * this.spriteScale, this.spriteScale);
+    } else if (grounded && this.isMoving) {
+      // Aspetta un attimo prima di fermare le zampe: evita il tremolio
+      // quando un fotogramma non registra movimento
+      this.idleTime += dt;
+      if (this.idleTime > 0.08) {
         this.drawLegs(0);
         this.isMoving = false;
       }
     }
 
+    this.updateSprite();
+  }
+
+  /**
+   * Aggiorna posizione e decorazioni dello sprite
+   */
+  updateSprite() {
+    if (!this.container) return;
+
     this.lastX = this.position.x;
 
+    // Mentre cammina il corpo ondeggia appena, al ritmo delle zampe
+    const bob = this.isMoving ? -Math.abs(Math.sin(this.legAnimPhase * 0.8)) * 0.6 : 0;
+    const baseY = this.airborne ? this.position.y : this.displayY;
+    const drawY = baseY + bob;
+
     // Aggiorna posizione container
-    this.container.setPosition(this.position.x, this.position.y);
+    this.container.setPosition(this.position.x, drawY);
+    this.container.setRotation(this.displayAngle);
 
     // Evidenzia se è attivo (bordo giallo)
     if (this.body) {
@@ -331,7 +370,7 @@ export class Player {
     // Aggiorna barra HP
     if (this.hpBar && this.hpBarBg) {
       const hpBarHeight = 5;
-      const hpBarY = this.position.y + 10;
+      const hpBarY = baseY + 10;
       const hpWidth = this.width * (this.health / this.maxHealth);
 
       this.hpBar.setSize(hpWidth, hpBarHeight);
@@ -350,7 +389,7 @@ export class Player {
 
     // Aggiorna nome
     if (this.nameText) {
-      this.nameText.setPosition(this.position.x, this.position.y - this.height - 15);
+      this.nameText.setPosition(this.position.x, baseY - this.height - 15);
       this.nameText.setVisible(true);
     }
 
