@@ -45,7 +45,7 @@ Senza seed si usa l'ora corrente, quindi ogni partita è diversa.
 
 1. **Squadre**: Verde (Giuseppe, Giorgio) contro Rossa (Aldus, Giovanna). Le squadre si alternano,
    e in ogni squadra gli scarafaggi vivi giocano a rotazione.
-2. **Timer**: 15 secondi per turno. Il tempo si ferma mentre carichi il colpo o scegli l'arma.
+2. **Timer**: 10 secondi per turno, come in `REGOLE.md`. Il tempo si ferma mentre carichi il colpo o scegli l'arma.
 3. **Vita**: 100 HP per scarafaggio. Il danno di un'arma è una percentuale degli HP massimi
    e diminuisce con la distanza dal centro dell'esplosione. Le esplosioni spingono via gli scarafaggi.
 4. **Terreno distruttibile**: le esplosioni scavano crateri. Gli scarafaggi e le casse che restano

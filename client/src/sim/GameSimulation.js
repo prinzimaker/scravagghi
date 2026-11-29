@@ -23,7 +23,7 @@ import { snapshotGameState, hashGameState } from './GameState.js';
 export const SIM_HZ = 60;
 export const SIM_DT = 1 / SIM_HZ;
 
-export const TURN_TIME_MS = 15000;
+export const TURN_TIME_MS = 10000;
 const POOP_CHARGE_TICKS = 42;      // la pallina di cacca "cresce" prima del lancio (~0,7 s)
 const EXPLOSION_SETTLE_TICKS = 30; // pausa dopo un'esplosione prima di aspettare le cadute
 const MAX_SETTLE_TICKS = 5 * SIM_HZ;
