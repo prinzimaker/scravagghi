@@ -2,6 +2,7 @@ import { TerrainMask } from '../terrain/TerrainMask.js';
 import { TerrainRenderer } from '../terrain/TerrainRenderer.js';
 import { Player } from '../entities/Player.js';
 import { Physics } from '../physics/Physics.js';
+import { BeetlePhysics } from '../physics/BeetlePhysics.js';
 import { AimController } from '../input/AimController.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 import { SoundManager } from '../managers/SoundManager.js';
@@ -59,11 +60,17 @@ export class GameScene extends Phaser.Scene {
     this.isTurnTransitioning = false; // Previene chiamate multiple a endTurn()
 
     // Seed per deterministico
-    this.gameSeed = Date.now();
+    // ?seed=123 nell'URL ripete la stessa mappa (utile per i test)
+    const seedParam = Number(new URLSearchParams(window.location.search).get('seed'));
+    this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
     this.turnSeed = this.gameSeed;
 
     // Inizializza terreno
     this.initTerrain();
+
+    // Fisica degli scarafaggi (appoggio, caduta, salto, annegamento)
+    this.waterLevel = this.gameHeight - 40;
+    this.beetlePhysics = new BeetlePhysics(this.terrain, this.waterLevel);
 
     // Inizializza casse di armi nascoste nel terreno
     this.initWeaponCrates();
@@ -409,6 +416,8 @@ export class GameScene extends Phaser.Scene {
         y
       );
       player.createSprite(this);
+      // La squadra rossa parte rivolta a sinistra, verso gli avversari
+      player.container.setScale(-player.spriteScale, player.spriteScale);
       this.players.push(player);
     }
 
@@ -895,7 +904,10 @@ export class GameScene extends Phaser.Scene {
    * Inizia un nuovo turno (NUOVO SISTEMA SEMPLICE)
    */
   startTurn() {
-    // Reset stato salto
+    // Reset stato salto (ferma anche l'animazione delle zampe se era in corso)
+    if (this.isJumping) {
+      this.finishJump();
+    }
     this.isJumping = false;
 
     // Usa l'element corrente per questo team
@@ -1693,19 +1705,11 @@ export class GameScene extends Phaser.Scene {
           const baseKnockback = 50;
           const knockbackForce = (percent / 100) * baseKnockback * (knockbackMultiplier || 1.0);
 
-          // Calcola nuova posizione
-          const newX = Math.max(20, Math.min(this.gameWidth - 20, player.position.x + dirX * knockbackForce));
-          const newY = Math.max(player.height, Math.min(this.gameHeight, player.position.y + dirY * knockbackForce));
-
-          // Anima lo spostamento
-          this.tweens.add({
-            targets: player.position,
-            x: newX,
-            y: newY,
-            duration: 300,
-            ease: 'Cubic.easeOut',
-            onUpdate: () => player.updateSprite()
-          });
+          // Spinta: lo scarafaggio vola e atterra con la fisica, senza
+          // poter finire dentro la terra (prima era un tween libero)
+          const vx = dirX * knockbackForce * 4;
+          const vy = Math.min(dirY * knockbackForce * 4, 0) - knockbackForce * 2;
+          this.beetlePhysics.launch(player, vx, vy);
         }
       }
 
@@ -1984,210 +1988,37 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * Controlla se il terreno è troppo ripido per essere scalato
-   * @param {number} fromX - Posizione X di partenza
-   * @param {number} toX - Posizione X di destinazione
-   * @returns {boolean} True se si può camminare, false se troppo ripido
-   */
-  canWalkTo(fromX, toX) {
-    const fromGroundY = this.terrain.getGroundY(Math.floor(fromX));
-    const toGroundY = this.terrain.getGroundY(Math.floor(toX));
-
-    // Calcola la differenza di altezza
-    const heightDiff = fromGroundY - toGroundY; // Positivo = salita, Negativo = discesa
-
-    // Se stiamo scendendo o restiamo allo stesso livello, sempre permesso
-    if (heightDiff <= 0) {
-      return true;
-    }
-
-    // Per salite piccole (≤ 3 pixel), permettiamo sempre
-    // Questo include l'erba e le piccole irregolarità del terreno
-    if (heightDiff <= 3) {
-      return true;
-    }
-
-    // Per salite più grandi, usa la pendenza su un campione più largo
-    // Invece di usare il movimento corrente, campiona su 10 pixel
-    const sampleDist = 10;
-    const direction = toX > fromX ? 1 : -1;
-    const sampleToX = Math.floor(fromX) + (sampleDist * direction);
-    const sampleToGroundY = this.terrain.getGroundY(sampleToX);
-    const sampleHeightDiff = fromGroundY - sampleToGroundY;
-
-    // Se stiamo scendendo nel campione, permesso
-    if (sampleHeightDiff <= 0) {
-      return true;
-    }
-
-    // Calcola la pendenza sul campione più largo
-    const slope = sampleHeightDiff / sampleDist;
-
-    // Pendenza massima permessa (circa 60 gradi = tan(60°) ≈ 1.73)
-    const maxSlope = 1.73;
-
-    // Se la pendenza è troppo ripida, non si può salire
-    if (slope > maxSlope) {
-      return false;
-    }
-
-    // Controlla se c'è un soffitto (overhang) sopra la destinazione
-    // Usa l'altezza effettiva del cockroach scalato
-    const cockroachHeight = this.activePlayer ? this.activePlayer.height : 24;
-    for (let y = toGroundY - cockroachHeight; y < toGroundY; y++) {
-      if (this.terrain.isSolid(Math.floor(toX), Math.floor(y))) {
-        // C'è un ostacolo sopra, non possiamo passare
-        return false;
-      }
-    }
-
-    return true;
-  }
 
   /**
-   * Esegue un salto (50px avanti, 30px altezza) con traiettoria ad arco e collisioni
+   * Salto: lancia lo scarafaggio in avanti; atterraggio e collisioni
+   * sono gestiti da BeetlePhysics a ogni fotogramma.
    */
   performJump() {
-    if (!this.activePlayer || this.isJumping) return;
+    const player = this.activePlayer;
+    if (!player || this.isJumping || player.airborne) return;
 
     this.isJumping = true;
 
-    const startX = this.activePlayer.position.x;
-    const startY = this.activePlayer.position.y;
-
     // Direzione del salto basata sulla direzione dello scarafaggio
-    const direction = this.activePlayer.container.scaleX > 0 ? 1 : -1;
-    const jumpDistanceX = 50 * direction;
-    const jumpHeight = 30;
+    const direction = player.container.scaleX > 0 ? 1 : -1;
 
     // Perde punti per il salto
-    this.activePlayer.addScore(-5);
+    player.addScore(-5);
 
-    // Calcola la traiettoria parabolica
-    const numSteps = 30;
-    const trajectory = [];
-
-    for (let i = 0; i <= numSteps; i++) {
-      const t = i / numSteps;
-      // Posizione X: movimento lineare
-      const x = startX + jumpDistanceX * t;
-      // Posizione Y: parabola (4*h*t*(1-t) per arco perfetto)
-      const y = startY - 4 * jumpHeight * t * (1 - t);
-      trajectory.push({ x, y, t });
-    }
-
-    // Verifica collisioni lungo la traiettoria
-    let collisionPoint = null;
-    let collisionIndex = -1;
-
-    for (let i = 1; i < trajectory.length; i++) {
-      const point = trajectory[i];
-
-      // Controlla se il punto è dentro il terreno
-      if (this.terrain.isSolid(Math.floor(point.x), Math.floor(point.y))) {
-        collisionPoint = trajectory[i - 1]; // Usa il punto precedente
-        collisionIndex = i - 1;
-        break;
-      }
-
-      // Controlla se il punto è fuori dai limiti
-      if (point.x < 10 || point.x > this.gameWidth - 10) {
-        collisionPoint = trajectory[i - 1];
-        collisionIndex = i - 1;
-        break;
-      }
-    }
-
-    // Se c'è collisione, tronca la traiettoria
-    const finalTrajectory = collisionPoint
-      ? trajectory.slice(0, collisionIndex + 1)
-      : trajectory;
-
-    // Punto finale
-    let landingX, landingY;
-    const lastPoint = finalTrajectory[finalTrajectory.length - 1];
-
-    if (collisionPoint) {
-      // Sbatte contro un ostacolo - cade verticalmente dal punto di collisione
-      landingX = collisionPoint.x;
-      landingY = this.terrain.getGroundY(Math.floor(landingX));
-    } else {
-      // Atterraggio normale
-      landingX = startX + jumpDistanceX;
-      landingX = Math.max(20, Math.min(this.gameWidth - 20, landingX));
-      landingY = this.terrain.getGroundY(Math.floor(landingX));
-    }
+    // ~30 px di altezza e ~50 px in avanti
+    const jumpHeight = 30;
+    const vy = -Math.sqrt(2 * BeetlePhysics.GRAVITY * jumpHeight);
+    const flightTime = 2 * -vy / BeetlePhysics.GRAVITY;
+    const vx = direction * 50 / flightTime;
+    this.beetlePhysics.launch(player, vx, vy);
 
     // Anima le zampe durante il salto
     let legPhase = 0;
-    const legTimer = this.time.addEvent({
+    this.jumpLegTimer = this.time.addEvent({
       delay: 30,
       callback: () => {
         legPhase += 1.5;
-        this.activePlayer.drawLegs(legPhase);
-      },
-      repeat: 30
-    });
-
-    // Anima lungo la traiettoria
-    let currentStep = 0;
-    const jumpDuration = collisionPoint ? 300 : 400;
-    const stepDelay = jumpDuration / finalTrajectory.length;
-
-    const jumpTimer = this.time.addEvent({
-      delay: stepDelay,
-      callback: () => {
-        currentStep++;
-
-        if (currentStep >= finalTrajectory.length) {
-          // Fine della traiettoria - gestisci atterraggio o caduta
-          jumpTimer.remove();
-
-          if (collisionPoint) {
-            // Sbattuto! Mostra effetto impatto
-            const impactText = this.add.text(collisionPoint.x, collisionPoint.y - 20, '💫', {
-              fontSize: '20px'
-            });
-            impactText.setOrigin(0.5);
-            impactText.setDepth(25);
-
-            this.tweens.add({
-              targets: impactText,
-              alpha: 0,
-              y: collisionPoint.y - 50,
-              duration: 500,
-              onComplete: () => impactText.destroy()
-            });
-
-            // Cade giù dal punto di collisione
-            this.tweens.add({
-              targets: this.activePlayer.position,
-              y: landingY,
-              duration: 200,
-              ease: 'Bounce.easeOut',
-              onUpdate: () => this.activePlayer.updateSprite(),
-              onComplete: () => this.finishJump(legTimer, landingX, landingY)
-            });
-          } else {
-            // Atterraggio normale
-            this.tweens.add({
-              targets: this.activePlayer.position,
-              y: landingY,
-              duration: 100,
-              ease: 'Quad.easeIn',
-              onUpdate: () => this.activePlayer.updateSprite(),
-              onComplete: () => this.finishJump(legTimer, landingX, landingY)
-            });
-          }
-          return;
-        }
-
-        // Muovi allo step corrente
-        const point = finalTrajectory[currentStep];
-        this.activePlayer.position.x = point.x;
-        this.activePlayer.position.y = point.y;
-        this.activePlayer.updateSprite();
+        player.drawLegs(legPhase);
       },
       loop: true
     });
@@ -2196,80 +2027,36 @@ export class GameScene extends Phaser.Scene {
   /**
    * Completa il salto e resetta lo stato
    */
-  finishJump(legTimer, landingX, landingY) {
-    legTimer.remove();
-    this.activePlayer.drawLegs(0);
-    this.isJumping = false;
-
-    // Controlla raccolta pacchi
-    this.checkCrateCollection(this.activePlayer);
-
-    // Aggiorna posizione mira se in fase aiming
-    if (this.gamePhase === 'aiming') {
-      this.aimController.shooterX = landingX;
-      this.aimController.shooterY = landingY - this.activePlayer.height;
+  finishJump() {
+    if (this.jumpLegTimer) {
+      this.jumpLegTimer.remove();
+      this.jumpLegTimer = null;
     }
+    if (this.activePlayer) {
+      this.activePlayer.drawLegs(0);
+      // Controlla raccolta pacchi
+      this.checkCrateCollection(this.activePlayer);
+    }
+    this.isJumping = false;
   }
 
   /**
-   * Applica gravità animata a tutti i giocatori dopo un'esplosione
-   * @param {Function} onComplete - Callback da chiamare quando tutti hanno finito di cadere
+   * Aspetta che tutti gli scarabei abbiano finito di cadere o volare
+   * (la caduta vera la fa BeetlePhysics a ogni fotogramma), poi chiama onComplete.
+   * @param {Function} onComplete
    */
   applyAnimatedGravity(onComplete) {
-    const fallingPlayers = [];
-
-    // Controlla quali giocatori devono cadere
-    this.players.forEach(player => {
-      if (!player.isAlive()) return;
-
-      const currentY = player.position.y;
-      const groundY = this.terrain.getGroundY(Math.floor(player.position.x));
-
-      // Se il giocatore è sopra il terreno (con margine), deve cadere
-      if (currentY < groundY - 2) {
-        fallingPlayers.push({
-          player,
-          startY: currentY,
-          endY: groundY
-        });
+    const startedAt = this.time.now;
+    const check = () => {
+      const stillMoving = this.beetlePhysics.anyAirborne(this.players);
+      // Limite di sicurezza: non bloccare mai il turno per più di 5 secondi
+      if (!stillMoving || this.time.now - startedAt > 5000) {
+        if (onComplete) onComplete();
+        return;
       }
-    });
-
-    if (fallingPlayers.length === 0) {
-      // Nessuno deve cadere
-      if (onComplete) onComplete();
-      return;
-    }
-
-    console.log(`🪂 ${fallingPlayers.length} cockroaches falling...`);
-
-    let completedCount = 0;
-
-    fallingPlayers.forEach(({ player, startY, endY }) => {
-      const fallDistance = endY - startY;
-      // Durata proporzionale alla distanza (minimo 200ms, massimo 800ms)
-      const duration = Math.min(800, Math.max(200, fallDistance * 3));
-
-      // Anima la caduta
-      this.tweens.add({
-        targets: player.position,
-        y: endY,
-        duration: duration,
-        ease: 'Bounce.easeOut', // Rimbalzo quando atterra
-        onUpdate: () => {
-          player.updateSprite();
-        },
-        onComplete: () => {
-          player.updateSprite();
-          completedCount++;
-
-          // Quando tutti hanno finito di cadere
-          if (completedCount >= fallingPlayers.length && onComplete) {
-            onComplete();
-          }
-        }
-      });
-    });
+      this.time.delayedCall(50, check);
+    };
+    check();
   }
 
   /**
@@ -2368,6 +2155,94 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Avanza la fisica di tutti gli scarabei e gestisce atterraggi e annegamenti
+   */
+  updateBeetlePhysics(delta) {
+    // Passi piccoli e limitati: niente salti di fisica se un fotogramma è lento
+    const totalDt = Math.min(delta, 100) / 1000;
+    const steps = Math.max(1, Math.ceil(totalDt / (1 / 60)));
+    const dt = totalDt / steps;
+
+    let anyDrowned = false;
+
+    this.players.forEach(player => {
+      if (!player.isAlive()) return;
+
+      const wasAirborne = player.airborne;
+      let event = null;
+      for (let i = 0; i < steps && !event; i++) {
+        event = this.beetlePhysics.step(player, dt);
+      }
+      if (wasAirborne || player.airborne || event) {
+        player.updateSprite();
+      }
+
+      if (event === 'landed' && player === this.activePlayer) {
+        if (this.isJumping) {
+          this.finishJump();
+        } else {
+          this.checkCrateCollection(player);
+        }
+      }
+
+      if (event === 'drowned') {
+        anyDrowned = true;
+        this.killByDrowning(player);
+      }
+    });
+
+    // AUDIO EVENT: un solo suono anche se ne annegano più di uno
+    if (anyDrowned && this.soundManager) {
+      this.soundManager.onDeath();
+    }
+  }
+
+  /**
+   * Uno scarabeo è finito in acqua (o fuori dal fondo della mappa)
+   */
+  killByDrowning(player) {
+    console.log(`💀 ${player.name} è finito in acqua!`);
+
+    player.takeDamage(9999);
+    player.airborne = false;
+    player.updateSprite();
+    player.fadeOut(this);
+
+    if (player === this.activePlayer && this.isJumping) {
+      this.finishJump();
+    }
+
+    const text = this.add.text(
+      player.position.x,
+      this.waterLevel - 10,
+      `${player.name} 💀 ANNEGATO!`,
+      {
+        fontSize: '20px',
+        fill: '#ff0000',
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 3
+      }
+    );
+    text.setOrigin(0.5);
+    text.setDepth(20);
+
+    this.tweens.add({
+      targets: text,
+      y: this.waterLevel - 60,
+      alpha: 0,
+      duration: 2000,
+      onComplete: () => text.destroy()
+    });
+
+    // Se annega lo scarabeo di turno mentre mira, il turno finisce
+    if (player === this.activePlayer && this.gamePhase === 'aiming') {
+      this.aimController.stopAiming();
+      this.endTurn();
+    }
+  }
+
   update(time, delta) {
     // === ANIMAZIONE NUVOLE (stile Worms) ===
     if (this.clouds && this.clouds.length > 0) {
@@ -2406,39 +2281,30 @@ export class GameScene extends Phaser.Scene {
       // Velocità maggiore durante la fuga!
       const moveSpeed = this.gamePhase === 'escaping' ? 150 : 80;
       const deltaSeconds = delta / 1000;
-      let playerMoved = false;
 
+      let dx = 0;
       if (this.aimController.cursors.left.isDown) {
-        const newX = this.activePlayer.position.x - (moveSpeed * deltaSeconds);
-        if (newX > 20 && this.canWalkTo(this.activePlayer.position.x, newX)) {
-          const groundY = this.terrain.getGroundY(Math.floor(newX));
-          this.activePlayer.moveTo(newX, groundY);
-          this.activePlayer.updateSprite();
-          // Perde 1 punto per movimento
-          this.activePlayer.addScore(-1);
-          // Controlla raccolta pacchi
-          this.checkCrateCollection(this.activePlayer);
-          if (this.gamePhase === 'aiming') {
-            this.aimController.shooterX = newX;
-            this.aimController.shooterY = groundY - this.activePlayer.height;
-          }
-        }
+        dx = -moveSpeed * deltaSeconds;
       } else if (this.aimController.cursors.right.isDown) {
-        const newX = this.activePlayer.position.x + (moveSpeed * deltaSeconds);
-        if (newX < this.gameWidth - 20 && this.canWalkTo(this.activePlayer.position.x, newX)) {
-          const groundY = this.terrain.getGroundY(Math.floor(newX));
-          this.activePlayer.moveTo(newX, groundY);
-          this.activePlayer.updateSprite();
-          // Perde 1 punto per movimento
-          this.activePlayer.addScore(-1);
-          // Controlla raccolta pacchi
-          this.checkCrateCollection(this.activePlayer);
-          if (this.gamePhase === 'aiming') {
-            this.aimController.shooterX = newX;
-            this.aimController.shooterY = groundY - this.activePlayer.height;
-          }
-        }
+        dx = moveSpeed * deltaSeconds;
       }
+
+      if (dx !== 0 && !this.isJumping && this.beetlePhysics.tryWalk(this.activePlayer, dx)) {
+        this.activePlayer.updateSprite();
+        // Perde 1 punto per movimento
+        this.activePlayer.addScore(-1);
+        // Controlla raccolta pacchi
+        this.checkCrateCollection(this.activePlayer);
+      }
+    }
+
+    // Fisica degli scarafaggi: cadute, salti, spinte, annegamento
+    this.updateBeetlePhysics(delta);
+
+    // Il mirino segue lo scarafaggio attivo
+    if (this.activePlayer && this.gamePhase === 'aiming') {
+      this.aimController.shooterX = this.activePlayer.position.x;
+      this.aimController.shooterY = this.activePlayer.position.y - this.activePlayer.height;
     }
 
     // Aggiorna timer turno (si ferma quando si carica il colpo O si seleziona arma)
@@ -2504,53 +2370,6 @@ export class GameScene extends Phaser.Scene {
       }
 
       this.updateUI();
-    }
-
-    // Controllo morte per caduta nei burroni
-    let anyFallDeath = false;
-    this.players.forEach(player => {
-      if (player.isAlive() && player.position.y > this.gameHeight + 50) {
-        console.log(`💀 ${player.name} è caduto in un burrone!`);
-
-        // Uccidi il player
-        player.takeDamage(9999);
-        player.updateSprite();
-
-        // Traccia che c'è stata almeno una morte per caduta
-        anyFallDeath = true;
-
-        // Avvia fade out animato
-        player.fadeOut(this);
-
-        // Mostra messaggio di morte
-        const fallText = this.add.text(
-          player.position.x,
-          this.gameHeight - 50,
-          `${player.name} 💀 CADUTO!`,
-          {
-            fontSize: '20px',
-            fill: '#ff0000',
-            fontStyle: 'bold',
-            stroke: '#000000',
-            strokeThickness: 3
-          }
-        );
-        fallText.setOrigin(0.5);
-        fallText.setDepth(20);
-
-        this.tweens.add({
-          targets: fallText,
-          y: this.gameHeight - 100,
-          alpha: 0,
-          duration: 2000,
-          onComplete: () => fallText.destroy()
-        });
-      }
-    });
-
-    // AUDIO EVENT: Suona UN SOLO suono se c'è stata almeno una morte per caduta
-    if (anyFallDeath && this.soundManager) {
-      this.soundManager.onDeath();
     }
 
     // Aggiorna debug info
