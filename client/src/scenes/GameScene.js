@@ -8,8 +8,16 @@ import { GameSimulation, SIM_DT, SIM_HZ } from '../sim/GameSimulation.js';
 import { BeetleView } from '../views/BeetleView.js';
 import { CrateView } from '../views/CrateView.js';
 import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
+import { ComputerPlayer, Difficulty, DIFFICULTY_SETTINGS } from '../sim/ComputerPlayer.js';
 
 const MAX_TICKS_PER_FRAME = 15;
+
+// Modalità di gioco: due giocatori sullo stesso PC, oppure contro il computer
+export const GameMode = {
+  TWO_PLAYERS: 'due',
+  ...Difficulty // 'facile' | 'medio' | 'difficile' = contro il computer
+};
+const COMPUTER_TEAM = 1; // il computer gioca con il Team Rosso
 
 /**
  * Scena principale: disegna la partita e raccoglie l'input.
@@ -20,6 +28,9 @@ const MAX_TICKS_PER_FRAME = 15;
  *   passandole lo stato dei tasti;
  * - traduce i tasti in azioni (salto, colpo, scelta arma) per la simulazione;
  * - legge gli eventi della simulazione per effetti, suoni e interfaccia.
+ *
+ * Contro il computer, nei turni del Team Rosso l'input arriva da
+ * sim/ComputerPlayer.js invece che dalla tastiera.
  */
 export class GameScene extends Phaser.Scene {
   constructor() {
@@ -51,6 +62,7 @@ export class GameScene extends Phaser.Scene {
   /**
    * @param {object} [data]
    * @param {object} [data.replay] - registro da rivedere invece di una partita nuova
+   * @param {string} [data.mode] - modalità (GameMode); senza, si mostra il menu
    */
   create(data = {}) {
     console.log('🎮 GameScene created');
@@ -80,6 +92,11 @@ export class GameScene extends Phaser.Scene {
     }
     this.simAccumulator = 0;
 
+    // Modalità: dal menu, da una partita precedente (R) o da ?cpu=facile|medio|difficile
+    this.mode = data.mode || GameScene.modeFromUrl();
+    this.computer = null;
+    this.menu = null;
+
     // Grafica
     this.renderWormsBackground();
     this.terrainRenderer = new TerrainRenderer(this, this.sim.terrain, this.gameSeed);
@@ -108,7 +125,7 @@ export class GameScene extends Phaser.Scene {
 
     // INVIO: selettore armi
     this.keys.enter.on('down', () => {
-      if (this.replayPlayer) return;
+      if (!this.isHumanTurn()) return;
       if (this.sim.phase === 'aiming' && !this.isSelectingWeapon && this.sim.activeBeetle) {
         this.openWeaponSelector();
       }
@@ -116,7 +133,7 @@ export class GameScene extends Phaser.Scene {
 
     // C: salto
     this.keys.jump.on('down', () => {
-      if (this.replayPlayer) return;
+      if (!this.isHumanTurn()) return;
       if (this.sim.canMove() && !this.isSelectingWeapon) {
         this.sendAction({ type: 'jump' });
       }
@@ -137,7 +154,7 @@ export class GameScene extends Phaser.Scene {
     this.createUI();
 
     // Tasti della schermata finale: via quelli di una partita precedente
-    ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-L'].forEach(evt => this.input.keyboard.off(evt));
+    ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-L', 'keydown-M', 'keydown'].forEach(evt => this.input.keyboard.off(evt));
 
     // L: carica una registrazione salvata
     this.input.keyboard.on('keydown-L', () => this.loadReplayFile());
@@ -154,9 +171,101 @@ export class GameScene extends Phaser.Scene {
       this.replayLabel.setDepth(150);
     }
 
+    if (this.replayPlayer || this.mode) {
+      this.startMatch();
+    } else {
+      this.showModeMenu();
+    }
+    this.updateDebugInfo();
+  }
+
+  /**
+   * ?cpu=facile|medio|difficile nell'URL: salta il menu (utile per i test)
+   */
+  static modeFromUrl() {
+    const cpu = new URLSearchParams(window.location.search).get('cpu');
+    return cpu && DIFFICULTY_SETTINGS[cpu] ? cpu : null;
+  }
+
+  /**
+   * Avvia la partita nella modalità scelta
+   */
+  startMatch() {
+    if (this.menu) {
+      this.menu.destroy(true);
+      this.menu = null;
+    }
+    this.input.keyboard.off('keydown');
+    // In un replay gli input del computer sono già nel registro: niente IA
+    if (!this.replayPlayer && DIFFICULTY_SETTINGS[this.mode]) {
+      this.computer = new ComputerPlayer({ teamId: COMPUTER_TEAM, difficulty: this.mode });
+    }
     this.sim.start();
     this.processSimEvents();
-    this.updateDebugInfo();
+  }
+
+  /**
+   * Menu iniziale: due giocatori o contro il computer (con difficoltà)
+   */
+  showModeMenu() {
+    const cx = this.gameWidth / 2;
+    const cy = this.gameHeight / 2;
+    const menu = this.add.container(0, 0);
+    menu.setDepth(260);
+
+    menu.add(this.add.rectangle(cx, cy, this.gameWidth, this.gameHeight, 0x000000, 0.7));
+    menu.add(this.add.rectangle(cx, cy + 10, 520, 330, 0x1a1a2e, 0.95).setStrokeStyle(3, 0xffd700));
+    menu.add(this.add.text(cx, cy - 120, 'Come vuoi giocare?', {
+      fontSize: '30px', fill: '#ffd700', fontStyle: 'bold'
+    }).setOrigin(0.5));
+
+    const options = [
+      { key: '1', mode: GameMode.TWO_PLAYERS, text: '1  Due giocatori (stesso PC)' },
+      { key: '2', mode: GameMode.EASY, text: '2  Contro il computer: facile' },
+      { key: '3', mode: GameMode.MEDIUM, text: '3  Contro il computer: medio' },
+      { key: '4', mode: GameMode.HARD, text: '4  Contro il computer: difficile' }
+    ];
+    options.forEach((option, i) => {
+      const label = this.add.text(cx - 200, cy - 60 + i * 48, option.text, {
+        fontSize: '22px', fill: '#ffffff', fontStyle: 'bold'
+      });
+      label.setInteractive({ useHandCursor: true });
+      label.on('pointerover', () => label.setColor('#ffd700'));
+      label.on('pointerout', () => label.setColor('#ffffff'));
+      label.on('pointerdown', () => this.chooseMode(option.mode));
+      menu.add(label);
+    });
+    menu.add(this.add.text(cx, cy + 150, 'Contro il computer giochi tu con il Team Verde', {
+      fontSize: '14px', fill: '#aaaaaa'
+    }).setOrigin(0.5));
+
+    this.menu = menu;
+    this.input.keyboard.on('keydown', (event) => {
+      const option = options.find(o => o.key === event.key);
+      if (option) this.chooseMode(option.mode);
+    });
+  }
+
+  chooseMode(mode) {
+    if (!this.menu) return;
+    this.mode = mode;
+    this.startMatch();
+  }
+
+  /**
+   * Il turno è di una persona alla tastiera? (no durante replay e turni del computer)
+   */
+  isHumanTurn() {
+    if (this.replayPlayer || this.menu) return false;
+    return !(this.computer && this.computer.controls(this.sim));
+  }
+
+  /**
+   * Nome della squadra per l'interfaccia
+   */
+  teamLabel(teamId) {
+    const name = teamId === 0 ? 'Verde' : 'Rosso';
+    return DIFFICULTY_SETTINGS[this.mode] && teamId === COMPUTER_TEAM ? `${name} (computer)` : name;
   }
 
   // Comodità (e compatibilità con i test): lo stato sta nella simulazione
@@ -179,7 +288,7 @@ export class GameScene extends Phaser.Scene {
    * Il mirino ha sparato: diventa un'azione per la simulazione
    */
   handleShot(shotData) {
-    if (this.replayPlayer) return;
+    if (!this.isHumanTurn()) return;
     this.sendAction({
       type: 'shoot',
       weapon: shotData.weaponType || WeaponType.POOP_BALL,
@@ -218,12 +327,18 @@ export class GameScene extends Phaser.Scene {
           this.beetleViews.forEach(v => v.updateSprite());
           if (!this.replayPlayer) {
             this.aimController.startAiming(beetle.position.x, beetle.position.y - beetle.height, beetle.team_id === 1);
+            // Nel turno del computer il mirino si vede ma la tastiera non spara
+            this.aimController.locked = !this.isHumanTurn();
           }
           const inventory = beetle.weaponInventory;
           this.aimController.setWeapon(inventory.getCurrentWeapon(), inventory.getCurrentWeaponDef());
           console.log(`🎯 Turno ${event.turn} - ${beetle.name}`);
           break;
         }
+        case 'shot':
+          // Il mirino del giocatore si chiude da solo; quello del computer qui
+          if (this.aimController.isAiming) this.aimController.stopAiming();
+          break;
         case 'weaponSelected':
           this.aimController.setWeapon(event.weapon, WeaponDefinitions[event.weapon]);
           break;
@@ -829,7 +944,7 @@ export class GameScene extends Phaser.Scene {
    */
   showGameOver(winnerTeam, title = null) {
     const winnerText = title ||
-      (winnerTeam === 0 ? 'Team Verde vince!' : winnerTeam === 1 ? 'Team Rosso vince!' : 'Pareggio!');
+      (winnerTeam === 0 || winnerTeam === 1 ? `Team ${this.teamLabel(winnerTeam)} vince!` : 'Pareggio!');
 
     // Ordina i giocatori per punteggio (dal più alto al più basso)
     const sortedPlayers = [...this.players].sort((a, b) => b.score - a.score);
@@ -923,7 +1038,7 @@ export class GameScene extends Phaser.Scene {
     const restartText = this.add.text(
       this.gameWidth / 2,
       this.gameHeight - 50,
-      'R nuova partita  ·  P rivedi  ·  S salva registrazione  ·  L carica',
+      'R nuova partita  ·  M menu  ·  P rivedi  ·  S salva registrazione  ·  L carica',
       {
         fontSize: '20px',
         fill: '#ffffff',
@@ -937,9 +1052,11 @@ export class GameScene extends Phaser.Scene {
     // Registro di questa partita (o quello che si sta rivedendo)
     const replay = this.replayPlayer ? this.replayPlayer.replay : this.recorder.toJSON();
     const keyboard = this.input.keyboard;
-    ['keydown-R', 'keydown-P', 'keydown-S'].forEach(evt => keyboard.off(evt));
-    keyboard.once('keydown-R', () => this.scene.restart({ replay: null }));
-    keyboard.once('keydown-P', () => this.scene.restart({ replay }));
+    ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-M'].forEach(evt => keyboard.off(evt));
+    // R ricomincia nella stessa modalità, M torna al menu
+    keyboard.once('keydown-R', () => this.scene.restart({ replay: null, mode: this.mode }));
+    keyboard.once('keydown-M', () => this.scene.restart({ replay: null, mode: null }));
+    keyboard.once('keydown-P', () => this.scene.restart({ replay, mode: this.mode }));
     keyboard.on('keydown-S', () => this.downloadReplay(replay));
   }
 
@@ -980,7 +1097,7 @@ export class GameScene extends Phaser.Scene {
           this.showMessage(`⚠️ ${error}`);
           return;
         }
-        this.scene.restart({ replay });
+        this.scene.restart({ replay, mode: this.mode });
       });
     };
     picker.click();
@@ -1025,8 +1142,8 @@ export class GameScene extends Phaser.Scene {
    */
   updateUI() {
     const sim = this.sim;
-    const teamName = sim.teamId === 0 ? 'Verde' : 'Rosso';
-    this.turnText.setText(`Turno ${sim.turn} - Team ${teamName}`);
+    this.turnText.setText(`Turno ${sim.turn} - Team ${this.teamLabel(sim.teamId)}`);
+    this.timerText.setX(this.turnText.x + this.turnText.width + 10);
 
     const seconds = Math.ceil(sim.turnTimeLeft / 1000);
     this.timerText.setText(`${seconds}s`);
@@ -1114,18 +1231,19 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    if (this.aimController && !this.isSelectingWeapon) {
+    if (this.aimController && !this.isSelectingWeapon && !this.aimController.locked) {
       this.aimController.update(delta);
     }
 
     // Simulazione a passi fissi: quanti passi servono per il tempo trascorso
     this.simAccumulator += Math.min(delta, 250) / 1000;
     let ticks = 0;
-    while (this.simAccumulator >= SIM_DT && ticks < MAX_TICKS_PER_FRAME && !this.replayEnded) {
+    while (this.simAccumulator >= SIM_DT && ticks < MAX_TICKS_PER_FRAME && !this.replayEnded && !this.menu) {
       const tick = this.sim.tick + 1;
       let input;
       if (this.replayPlayer) input = this.replayPlayer.inputFor(tick, this.sim);
       else if (this.inputSource) input = this.inputSource(tick);
+      else if (this.computer && this.computer.controls(this.sim)) input = this.computer.nextInput(this.sim);
       else input = this.readInput();
 
       const actions = this.sim.step(input);
@@ -1151,9 +1269,19 @@ export class GameScene extends Phaser.Scene {
     if (beetle && this.sim.phase === 'aiming') {
       this.aimController.shooterX = beetle.position.x;
       this.aimController.shooterY = beetle.position.y - beetle.height;
+
+      // Il computer "prende la mira": il mirino si muove verso il suo colpo
+      if (this.aimController.locked && this.aimController.isAiming && this.computer) {
+        const preview = this.computer.aimPreview();
+        if (preview) {
+          this.aimController.angle = preview.angle;
+          this.aimController.power = preview.power;
+        }
+        this.aimController.updateGraphics();
+      }
     }
 
-    if (this.sim.phase === 'escaping') {
+    if (this.sim.phase === 'escaping' && this.isHumanTurn()) {
       if (!this.escapeMessage) this.showEscapeMessage('SCAPPA! ← → per muoverti');
     } else if (this.escapeMessage) {
       this.hideEscapeMessage();

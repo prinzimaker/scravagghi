@@ -1,0 +1,318 @@
+import { Physics } from '../physics/Physics.js';
+import { DeterministicRandom } from '../utils/DeterministicRandom.js';
+import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
+import { SIM_HZ, NO_INPUT } from './GameSimulation.js';
+
+/**
+ * Avversario controllato dal computer.
+ *
+ * Non tocca lo stato della partita: a ogni passo guarda la simulazione e
+ * risponde come un giocatore umano, cioè con un input di movimento
+ * ({left, right, pauseTimer}) e, quando serve, con azioni accodate
+ * (selectWeapon, shoot). Così la partita resta deterministica e il registro
+ * dei replay la contiene già tutta: per rivederla non serve l'IA.
+ *
+ * Il "caso" (errori di mira) viene da un generatore con seed preso dallo
+ * stato della simulazione (turnSeed), quindi è ripetibile.
+ */
+
+export const Difficulty = {
+  EASY: 'facile',
+  MEDIUM: 'medio',
+  HARD: 'difficile'
+};
+
+/**
+ * Parametri per livello:
+ * - weapons: armi che sa usare (mai la dinamite: andrebbe posata e poi scappare)
+ * - angleError / powerError: errore massimo di mira (gradi / frazione di potenza)
+ * - thinkTicks: quanto "pensa" prima di sparare (il mirino si muove intanto)
+ */
+export const DIFFICULTY_SETTINGS = {
+  [Difficulty.EASY]: {
+    label: 'Facile',
+    weapons: [WeaponType.POOP_BALL],
+    angleError: 7,
+    powerError: 0.08,
+    thinkTicks: 100
+  },
+  [Difficulty.MEDIUM]: {
+    label: 'Medio',
+    weapons: [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE],
+    angleError: 3,
+    powerError: 0.035,
+    thinkTicks: 75
+  },
+  [Difficulty.HARD]: {
+    label: 'Difficile',
+    weapons: [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE, WeaponType.BAZOOKA],
+    angleError: 1,
+    powerError: 0.01,
+    thinkTicks: 55
+  }
+};
+
+// Stessi limiti del mirino umano (AimController)
+const MIN_ANGLE = 5;
+const MAX_ANGLE = 175;
+const ANGLE_STEP = 2;
+const POWER_STEPS = [];
+for (let p = 0.2; p <= 1.0001; p += 0.025) POWER_STEPS.push(Math.round(p * 1000) / 1000);
+
+const WALK_TICKS = 50;        // quanto cammina se non trova un colpo buono
+const MAX_WALKS = 3;
+const GOOD_SHOT_SCORE = 8;    // sotto questo punteggio prova ad avvicinarsi
+const AMMO_COST = 6;          // "prezzo" di un colpo con munizioni limitate
+const PROXIMITY_RANGE = 400;  // px
+const PROXIMITY_BONUS = 5;    // < GOOD_SHOT_SCORE: avvicinarsi non basta per dirsi soddisfatti
+const ROBUST_CANDIDATES = 40;
+
+/**
+ * Dove esploderebbe un colpo, con le stesse regole di GameSimulation.fireProjectile.
+ * @returns {{x:number, y:number} | null} null = fuori dallo schermo
+ */
+export function predictExplosion(sim, beetle, weaponType, angle, power, targets = sim.physicsTargets()) {
+  const weaponDef = WeaponDefinitions[weaponType];
+  const startX = beetle.position.x;
+  const startY = beetle.position.y - beetle.height;
+  const result = Physics.simulateShot(
+    startX, startY, angle, power, weaponDef.maxVelocity,
+    sim.terrain, targets, null, weaponDef
+  );
+
+  const isTimed = weaponDef.delayedExplosion && !weaponDef.explodeOnImpact;
+  if (isTimed) {
+    const delayTicks = Math.round(weaponDef.explosionDelay / 1000 * SIM_HZ);
+    const lastIndex = result.trajectory.length - 1;
+    if (delayTicks < lastIndex) {
+      const p = result.trajectory[delayTicks];
+      return { x: p.x, y: p.y };
+    }
+  }
+  return result.impactPoint ? { x: result.impactPoint.x, y: result.impactPoint.y } : null;
+}
+
+/**
+ * Quanto è buona un'esplosione in un punto per la squadra `teamId`:
+ * + danni (e uccisioni) agli avversari, − danni ai propri scarafaggi,
+ * più un piccolo premio se cade vicino a un avversario (così, quando
+ * nessun colpo arriva, almeno "scava" nella sua direzione).
+ * Stessa formula dei danni di Physics.applyExplosionDamage.
+ */
+export function scoreExplosion(sim, teamId, point, weaponType) {
+  if (!point) return -1;
+  const weaponDef = WeaponDefinitions[weaponType];
+  const radius = weaponDef.explosionRadius;
+  let score = 0;
+  let nearestEnemy = Infinity;
+
+  for (const b of sim.beetles) {
+    if (!b.isAlive()) continue;
+    const dx = b.position.x - point.x;
+    const dy = b.position.y - point.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+    if (b.team_id !== teamId) nearestEnemy = Math.min(nearestEnemy, distance);
+    if (distance >= radius) continue;
+
+    const percent = weaponDef.damage * Physics.calculateDamagePercent(distance, radius) / 100;
+    const damage = Math.min(b.health, Math.ceil(b.maxHealth * percent / 100));
+    const kills = damage >= b.health;
+    if (b.team_id === teamId) score -= damage * 1.5 + (kills ? 100 : 0);
+    else score += damage + (kills ? 60 : 0);
+  }
+  if (nearestEnemy < PROXIMITY_RANGE) score += PROXIMITY_BONUS * (1 - nearestEnemy / PROXIMITY_RANGE);
+  return score;
+}
+
+/**
+ * Cerca il colpo migliore per lo scarafaggio di turno.
+ * Prima prova tutti gli angoli e le potenze, poi tra i colpi migliori sceglie
+ * quello che resta buono anche sbagliando un po' la mira (`spread`).
+ * @param {{angle:number, power:number}} [spread] - errore di mira da tollerare
+ * @returns {{weapon, angle, power, score}}
+ */
+export function findBestShot(sim, teamId, weapons, spread = { angle: 1, power: 0.01 }) {
+  const beetle = sim.activeBeetle;
+  const inventory = beetle.weaponInventory;
+  const targets = sim.physicsTargets();
+  const evaluate = (weaponType, angle, power) => {
+    const point = predictExplosion(sim, beetle, weaponType, angle, power, targets);
+    return scoreExplosion(sim, teamId, point, weaponType);
+  };
+
+  const candidates = [];
+  for (const weaponType of weapons) {
+    if (!inventory.canUse(weaponType)) continue;
+    const weaponDef = WeaponDefinitions[weaponType];
+    // Le armi a grilletto sparano sempre a piena potenza, come per il giocatore
+    const powers = weaponDef.instantFire ? [1] : POWER_STEPS;
+    // Le munizioni limitate si usano solo se ne vale la pena
+    const ammoCost = inventory.getAmmo(weaponType) === Infinity ? 0 : AMMO_COST;
+
+    for (let angle = MIN_ANGLE; angle <= MAX_ANGLE; angle += ANGLE_STEP) {
+      for (const power of powers) {
+        const score = evaluate(weaponType, angle, power) - ammoCost;
+        candidates.push({ weapon: weaponType, angle, power, score, ammoCost });
+      }
+    }
+  }
+  if (candidates.length === 0) {
+    return { weapon: WeaponType.POOP_BALL, angle: beetle.facing === 1 ? 45 : 135, power: 0.5, score: -Infinity };
+  }
+
+  // Ordine stabile: a parità di punteggio vince il primo trovato
+  candidates.forEach((c, i) => { c.index = i; });
+  candidates.sort((a, b) => b.score - a.score || a.index - b.index);
+
+  // Robustezza: media del punteggio con piccoli errori di angolo e potenza
+  let best = null;
+  for (const c of candidates.slice(0, ROBUST_CANDIDATES)) {
+    const instant = WeaponDefinitions[c.weapon].instantFire;
+    const samples = [[0, 0], [-spread.angle, 0], [spread.angle, 0]];
+    if (!instant) samples.push([0, -spread.power], [0, spread.power]);
+    let total = 0;
+    for (const [da, dp] of samples) {
+      const angle = clamp(c.angle + da, MIN_ANGLE, MAX_ANGLE);
+      const power = instant ? 1 : clamp(c.power + dp, 0.05, 1);
+      total += evaluate(c.weapon, angle, power);
+    }
+    const robust = total / samples.length - c.ammoCost;
+    if (!best || robust > best.score) {
+      best = { weapon: c.weapon, angle: c.angle, power: c.power, score: robust };
+    }
+  }
+  return best;
+}
+
+export class ComputerPlayer {
+  /**
+   * @param {object} options
+   * @param {number} options.teamId - squadra controllata (0 o 1)
+   * @param {string} [options.difficulty='medio']
+   */
+  constructor({ teamId, difficulty = Difficulty.MEDIUM }) {
+    this.teamId = teamId;
+    this.difficulty = DIFFICULTY_SETTINGS[difficulty] ? difficulty : Difficulty.MEDIUM;
+    this.settings = DIFFICULTY_SETTINGS[this.difficulty];
+    this.turnKey = null;
+    this.plan = null;
+  }
+
+  /**
+   * È il turno di questa squadra?
+   */
+  controls(sim) {
+    return !!sim.activeBeetle && sim.teamId === this.teamId && sim.phase !== 'gameOver';
+  }
+
+  /**
+   * Input del prossimo passo. Può accodare azioni nella simulazione.
+   */
+  nextInput(sim) {
+    if (!this.controls(sim) || sim.phase !== 'aiming') return NO_INPUT;
+
+    const key = `${sim.turn}:${sim.teamId}`;
+    if (key !== this.turnKey) {
+      this.turnKey = key;
+      this.walks = 0;
+      this.plan = this.makePlan(sim);
+    }
+    const plan = this.plan;
+    plan.elapsed++;
+
+    // Prima si avvicina, poi ripensa al colpo
+    if (plan.walkTicks > 0) {
+      plan.walkTicks--;
+      if (plan.walkTicks === 0) this.plan = this.makePlan(sim);
+      return { left: plan.walkDir < 0, right: plan.walkDir > 0, pauseTimer: false };
+    }
+
+    if (plan.elapsed === 1 && plan.weapon !== sim.activeBeetle.weaponInventory.getCurrentWeapon()) {
+      sim.queueAction({ type: 'selectWeapon', weapon: plan.weapon });
+    }
+    if (!plan.fired && plan.elapsed >= plan.thinkTicks) {
+      sim.queueAction({ type: 'shoot', weapon: plan.weapon, angle: plan.angle, power: plan.power });
+      plan.fired = true;
+    }
+    return NO_INPUT;
+  }
+
+  /**
+   * Angolo e potenza da mostrare sul mirino mentre "pensa"
+   */
+  aimPreview() {
+    const plan = this.plan;
+    if (!plan || plan.walkTicks > 0) return null;
+    const t = Math.min(1, plan.elapsed / Math.max(1, plan.thinkTicks * 0.7));
+    return {
+      angle: plan.startAngle + (plan.angle - plan.startAngle) * t,
+      power: plan.power * t
+    };
+  }
+
+  makePlan(sim) {
+    const beetle = sim.activeBeetle;
+    const settings = this.settings;
+    const rng = new DeterministicRandom(sim.turnSeed + 7919 * (this.teamId + 1) + 104729 * (this.walks || 0));
+    const best = findBestShot(sim, this.teamId, settings.weapons, {
+      angle: Math.max(1, settings.angleError / 2),
+      power: Math.max(0.01, settings.powerError / 2)
+    });
+
+    // Nessun colpo utile: fa qualche passo verso il nemico più vicino e riprova
+    if (best.score < GOOD_SHOT_SCORE && this.walks < MAX_WALKS) {
+      const dir = this.safeWalkDirection(sim, beetle);
+      if (dir !== 0) {
+        this.walks++;
+        return { walkTicks: WALK_TICKS, walkDir: dir, elapsed: 0 };
+      }
+    }
+
+    // Errore di mira, diverso per livello
+    const weaponDef = WeaponDefinitions[best.weapon];
+    const angle = clamp(best.angle + rng.nextFloat(-1, 1) * settings.angleError, MIN_ANGLE, MAX_ANGLE);
+    const power = weaponDef.instantFire
+      ? 1
+      : clamp(best.power + rng.nextFloat(-1, 1) * settings.powerError, 0.05, 1);
+
+    return {
+      walkTicks: 0,
+      weapon: best.weapon,
+      angle: Math.round(angle * 10) / 10,
+      power: Math.round(power * 1000) / 1000,
+      startAngle: beetle.facing === 1 ? 45 : 135,
+      thinkTicks: settings.thinkTicks,
+      elapsed: 0,
+      fired: false
+    };
+  }
+
+  /**
+   * Direzione verso il nemico più vicino, se davanti c'è terra (non acqua)
+   * @returns {-1|0|1}
+   */
+  safeWalkDirection(sim, beetle) {
+    let target = null;
+    let bestDist = Infinity;
+    for (const b of sim.beetles) {
+      if (!b.isAlive() || b.team_id === this.teamId) continue;
+      const d = Math.abs(b.position.x - beetle.position.x);
+      if (d < bestDist) { bestDist = d; target = b; }
+    }
+    if (!target || bestDist < 60) return 0;
+
+    const dir = target.position.x > beetle.position.x ? 1 : -1;
+    // Controlla il terreno nel tratto che percorrerà (~70 px)
+    for (let dx = 10; dx <= 70; dx += 10) {
+      const x = Math.round(beetle.position.x + dir * dx);
+      if (x < 5 || x > sim.width - 5) return 0;
+      const ground = sim.physics.surfaceBelow(x, beetle.position.y - 30);
+      if (ground >= sim.waterLevel - 5 || ground > beetle.position.y + 40) return 0;
+    }
+    return dir;
+  }
+}
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
