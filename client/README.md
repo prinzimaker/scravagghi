@@ -1,146 +1,127 @@
 # Scravagghi Client - Prototipo Standalone
 
-Prototipo client standalone per testare le meccaniche base del gioco senza connessione al server.
+Prototipo giocabile nel browser: partita 2 contro 2 sullo stesso computer (a turni, senza server).
+
+> Questo file descrive **quello che il codice fa oggi**. Il design completo del gioco
+> (punti azione, trappole, enhancing, server, replay) è in `../README.md`, `../REGOLE.md`
+> e `../ARCHITECTURE.md`, ma in gran parte non è ancora implementato.
 
 ## 🚀 Requisiti
 
-- **Node.js** (v16 o superiore)
-- **npm** o **yarn**
+- **Node.js** 20.19 o superiore (oppure 22.12+), richiesto da Vite 7
+- **npm**
 
-## 📦 Installazione
+## 📦 Installazione e avvio
 
 ```bash
 cd client
 npm install
-```
-
-## 🎮 Avvio in Sviluppo
-
-```bash
 npm run dev
 ```
 
-Il gioco si aprirà automaticamente nel browser su `http://localhost:3000`
+Il gioco si apre nel browser su `http://localhost:3000`.
 
-## 🎯 Come Giocare
+Aggiungendo `?seed=NUMERO` all'indirizzo (es. `http://localhost:3000/?seed=777`) la mappa,
+le casse e il resto della generazione sono sempre gli stessi: utile per provare e confrontare.
+Senza seed si usa l'ora corrente, quindi ogni partita è diversa.
 
-### Controlli:
+## 🎯 Come si gioca
 
-- **↑ (Freccia Su)**: Aumenta l'angolo di tiro
-- **↓ (Freccia Giù)**: Diminuisci l'angolo di tiro
-- **SPAZIO**: Tieni premuto per caricare la potenza, rilascia per sparare
-- **R**: Ricomincia la partita (dopo game over)
+### Controlli
 
-### Meccaniche:
+| Tasto | Azione |
+|-------|--------|
+| **← →** | Cammina (anche durante la fuga dopo granata o dinamite) |
+| **↑ ↓** | Cambia l'angolo di tiro |
+| **C** | Salta |
+| **SPAZIO** | Tieni premuto per caricare la potenza (2 s = massimo), rilascia per sparare |
+| **INVIO** | Apre il selettore armi; ← → per scegliere, INVIO per confermare, ESC per annullare |
+| **R** | Nuova partita (dopo la fine) |
 
-1. **Turni alternati**: Team 1 (verde) e Team 2 (rosso) giocano a turni
-2. **Timer**: Hai 10 secondi per sparare, altrimenti il turno passa
-3. **Mira**: Usa le frecce per regolare l'angolo (da -85° a +85°)
-4. **Potenza**: Tieni premuto SPAZIO per 2 secondi = potenza massima
-5. **Danno**: L'esplosione fa danno in area (max 35 HP al centro, diminuisce con la distanza)
-6. **Terreno distruttibile**: Le esplosioni scavano crateri
-7. **Gravità**: Gli scarabei cadono se il terreno sotto viene distrutto
-8. **Vittoria**: Elimina tutti gli scarabei avversari
+### Regole implementate
 
-## 🏗️ Struttura del Progetto
+1. **Squadre**: Verde (Giuseppe, Giorgio) contro Rossa (Aldus, Giovanna). Le squadre si alternano,
+   e in ogni squadra gli scarafaggi vivi giocano a rotazione.
+2. **Timer**: 15 secondi per turno. Il tempo si ferma mentre carichi il colpo o scegli l'arma.
+3. **Vita**: 100 HP per scarafaggio. Il danno di un'arma è una percentuale degli HP massimi
+   e diminuisce con la distanza dal centro dell'esplosione. Le esplosioni spingono via gli scarafaggi.
+4. **Terreno distruttibile**: le esplosioni scavano crateri. Gli scarafaggi e le casse che restano
+   senza terreno sotto cadono.
+5. **Acqua**: in fondo allo schermo c'è l'acqua. Chi ci finisce dentro annega.
+6. **Casse di armi**: 5-7 casse nascoste sotto terra. Si scoprono scavando con le esplosioni
+   e si raccolgono passandoci sopra.
+7. **Punteggio**: chi spara guadagna punti per i danni fatti agli avversari (percentuale di danno × 100).
+8. **Vittoria**: vince la squadra che elimina tutti gli scarafaggi avversari.
+
+### Armi
+
+| Arma | Munizioni iniziali / max | Comportamento |
+|------|------------------------|---------------|
+| 💩 Pallina di Cacca | infinite | Arco parabolico, esplode all'impatto |
+| 🔫 Pistola | 10 / 20 | Arco molto teso e lungo, cratere minimo |
+| 💣 Bomba a Mano | 3 / 3 | Rimbalza, esplode dopo 5 s; intanto si può scappare |
+| 🧨 Dinamite | 5 / 5 | Si posa dove sei, esplode dopo 5 s; intanto si può scappare |
+| 🚀 Bazooka | 3 / 3 | Molto veloce, gittata lunga, esplosione grande |
+
+Danni, raggi, velocità e spinta sono in `src/weapons/WeaponSystem.js` (`WeaponDefinitions`);
+il contenuto possibile delle casse è in `CrateContents`, nello stesso file.
+
+## 🏗️ Struttura del progetto
 
 ```
 client/
 ├── src/
-│   ├── main.js                 # Entry point Phaser
+│   ├── main.js                    # Avvio di Phaser
 │   ├── scenes/
-│   │   └── GameScene.js        # Scena principale del gioco
+│   │   └── GameScene.js           # Scena di gioco: turni, armi, esplosioni, UI
 │   ├── entities/
-│   │   └── Beetle.js           # Classe scarabeo
-│   ├── terrain/
-│   │   └── TerrainMask.js      # Gestione terreno distruttibile
+│   │   └── Player.js              # Scarafaggio: vita, sprite, animazione delle zampe
 │   ├── physics/
-│   │   └── Physics.js          # Sistema fisica balistica
+│   │   ├── BeetlePhysics.js       # Appoggio, camminata, salto, caduta, annegamento
+│   │   └── Physics.js             # Traiettorie dei proiettili e danni delle esplosioni
+│   ├── terrain/
+│   │   ├── TerrainMask.js         # Terreno distruttibile (maschera di pixel)
+│   │   ├── TerrainRenderer.js     # Disegno del terreno su una texture, aggiornata solo dove si scava
+│   │   └── BackgroundRenderer.js  # Sfondo (cielo, colline, erba e soffioni giganti, acqua)
+│   ├── managers/
+│   │   ├── CrateManager.js        # Casse di armi nascoste
+│   │   └── SoundManager.js        # Suoni (scelti in base all'entità del danno)
+│   ├── weapons/
+│   │   └── WeaponSystem.js        # Definizioni armi, inventario, selettore
 │   ├── input/
-│   │   └── AimController.js    # Controller mirino e input
+│   │   └── AimController.js       # Mirino, angolo, carica della potenza
 │   └── utils/
-│       └── DeterministicRandom.js  # RNG deterministico
+│       ├── DeterministicRandom.js # Generatore casuale deterministico (LCG)
+│       └── Noise.js               # Rumore deterministico per terreno e grafica
+├── public/sounds/                 # File audio (vedi public/sounds/README.md)
 ├── index.html
 ├── package.json
 └── vite.config.js
 ```
 
-## 🧪 Cosa Testare
-
-### Fisica e Traiettorie:
-- [ ] I proiettili seguono archi balistici realistici
-- [ ] Angoli diversi producono traiettorie diverse
-- [ ] La potenza influenza la distanza del colpo
-
-### Terreno:
-- [ ] Il terreno è generato proceduralmente (ricarica per vedere variazioni)
-- [ ] Le esplosioni scavano crateri circolari
-- [ ] Gli scarabei cadono quando il terreno sotto viene distrutto
-
-### Danni:
-- [ ] Gli scarabei perdono HP quando colpiti
-- [ ] Il danno diminuisce con la distanza dall'esplosione
-- [ ] Le barre HP cambiano colore (verde > giallo > rosso)
-- [ ] Gli scarabei morti diventano trasparenti
-
-### UI/UX:
-- [ ] Il mirino mostra direzione e angolo
-- [ ] La barra di potenza si riempie tenendo premuto SPAZIO
-- [ ] Il timer del turno diminuisce e diventa rosso sotto i 3 secondi
-- [ ] I popup di danno appaiono sugli scarabei colpiti
-
-### Determinismo:
-- [ ] Ogni partita con lo stesso seed produce gli stessi risultati
-- [ ] Il terreno è sempre lo stesso ad ogni reload (stesso seed temporale)
-
 ## 🐛 Debug
 
-Informazioni di debug sono visibili in alto a sinistra:
-- **FPS**: Frame rate corrente
-- **Mode**: Fase di gioco corrente (aiming/shooting/animating)
-- **Angle**: Angolo corrente di mira
-- **Power**: Potenza corrente di carica
+In alto a sinistra ci sono FPS, fase di gioco (`aiming`, `shooting`, `escaping`, `animating`), angolo e potenza.
 
-## 🔧 Build per Produzione
+## 🔧 Build per produzione
 
 ```bash
 npm run build
 ```
 
-I file ottimizzati saranno in `dist/`
+I file ottimizzati finiscono in `dist/`.
 
-## 📝 Note Tecniche
+## 📝 Note tecniche
 
-### Fisica Deterministica
-Il gioco usa un generatore di numeri casuali deterministico (LCG) per garantire che:
-- Lo stesso seed produce sempre lo stesso terreno
-- Gli stessi input producono sempre gli stessi risultati
-- Le partite possono essere rigiocate perfettamente dai replay
+### Determinismo
 
-### Limitazioni del Prototipo
-Questo è un **prototipo standalone** per testare le meccaniche. NON include:
-- ❌ Connessione al server
-- ❌ Multiplayer reale
-- ❌ Sistema di account
-- ❌ Armi multiple (per ora solo esplosivo base)
-- ❌ Potenziamenti
-- ❌ Audio/SFX
-- ❌ Animazioni sprite (usa rettangoli colorati)
+Terreno, casse e sfondo dipendono solo dal seed: stesso seed, stessa mappa.
+La partita intera però **non** è ancora deterministica: animazioni, timer e parte della fisica
+dipendono dal tempo reale del browser, quindi non si può ancora rigiocare una partita da un replay.
 
-### Prossimi Step
-1. Aggiungere armi multiple (granata, missile, laser)
-2. Implementare sistema di vento
-3. Aggiungere sprite e animazioni reali
-4. Integrare audio e SFX
-5. Connettere al server via WebSocket
-6. Implementare sistema di replay
+### Cosa manca rispetto al design
 
-## 🤝 Testing Feedback
-
-Dopo aver testato, annota:
-- ✅ Cosa funziona bene
-- ⚠️ Cosa si sente strano o innaturale
-- 🐛 Bug riscontrati
-- 💡 Idee per miglioramenti
-
-Questo feedback sarà essenziale per raffinare le meccaniche prima dell'integrazione server!
+- Server, multiplayer in rete, account, replay
+- Punti azione, trappole, enhancing, vento, superfici diverse (fango, sabbia)
+- Scarafaggi che si capovolgono
+- Menu e scelta della mappa
