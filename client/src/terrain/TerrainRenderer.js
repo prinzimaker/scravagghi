@@ -7,15 +7,19 @@
  * una sola immagine: un'esplosione riscrive solo i pixel dell'area colpita e
  * il costo per fotogramma resta quello di disegnare una texture.
  */
+import { Noise } from '../utils/Noise.js';
+
 export class TerrainRenderer {
   static OUTLINE_COLOR = [0x2a, 0x1a, 0x0a];
 
   /**
    * @param {Phaser.Scene} scene
    * @param {TerrainMask} terrain
+   * @param {number} seed - per il rumore dei colori (stesso seed, stessa mappa)
    * @param {string} textureKey
    */
-  constructor(scene, terrain, textureKey = 'terrain') {
+  constructor(scene, terrain, seed = 1, textureKey = 'terrain') {
+    this.noise = new Noise(seed + 101);
     this.scene = scene;
     this.terrain = terrain;
     this.width = terrain.width;
@@ -47,42 +51,55 @@ export class TerrainRenderer {
   }
 
   /**
-   * Colori del terreno (stessa palette del vecchio renderer)
+   * Colori del terreno: erba, terriccio con radici, strati di terra ondulati,
+   * sassi e roccia in profondità. Tutto da rumore deterministico.
    */
   computeBaseColors() {
+    const n = this.noise;
     for (let x = 0; x < this.width; x++) {
       const surfaceY = this.terrain.getGroundY(x);
+      // Spessore dell'erba variabile lungo la superficie
+      const grassDepth = 3 + Math.floor(n.value1(x / 9) * 3);
+
       for (let y = surfaceY; y < this.height; y++) {
         const depth = y - surfaceY;
-        const noise = ((x * 7 + y * 13) % 20) / 20;
-        const noise2 = ((x * 11 + y * 3) % 15) / 15;
-        const dither = ((x + y) % 2) * 0.1;
-
+        const grain = n.hash(x, y);              // grana fine
+        const blotch = n.fbm2(x / 24, y / 24, 3); // macchie larghe
         let r, g, b;
-        if (depth < 3) {
-          // ERBA - superficie
-          const grassShade = 15 + noise * 25 + dither * 20;
-          r = 40 + grassShade * 0.3;
-          g = 150 + grassShade;
-          b = 30 + grassShade * 0.2;
-        } else if (depth < 8) {
-          // RADICI/TERRA SUPERFICIALE
-          const soilShade = noise * 20 + dither * 15;
-          r = 110 + soilShade;
-          g = 85 + soilShade * 0.7 + (8 - depth) * 6;
-          b = 45 + soilShade * 0.3;
-        } else if (depth < 30) {
-          // TERRA
-          const earthShade = noise * 25 + noise2 * 15 + dither * 10;
-          r = 130 + earthShade;
-          g = 90 + earthShade * 0.5;
-          b = 50 + earthShade * 0.2;
+
+        if (depth < grassDepth) {
+          // ERBA: verde con riflessi più chiari in alto
+          const light = 1 - depth / grassDepth;
+          r = 52 + light * 30 + grain * 18;
+          g = 128 + light * 45 + grain * 22 + blotch * 15;
+          b = 32 + light * 10 + grain * 10;
+        } else if (depth < grassDepth + 9) {
+          // TERRICCIO scuro e umido, con radici
+          r = 88 + grain * 18 + blotch * 14;
+          g = 60 + grain * 12 + blotch * 10;
+          b = 38 + grain * 8;
         } else {
-          // TERRA PROFONDA/ROCCIA
-          const rockShade = noise * 20 + dither * 10;
-          r = 100 + rockShade;
-          g = 75 + rockShade * 0.5;
-          b = 45 + rockShade * 0.3;
+          // TERRA a strati ondulati, sempre più scura in profondità
+          const wave = n.fbm2(x / 90, y / 40, 2) * 22;
+          const strata = Math.sin((y + wave) / 7.5) * 0.5 + 0.5;
+          const dark = Math.max(0.62, 1 - depth / 420);
+          r = (118 + strata * 22 + blotch * 26 + grain * 14) * dark;
+          g = (80 + strata * 14 + blotch * 18 + grain * 10) * dark;
+          b = (50 + strata * 8 + blotch * 10 + grain * 8) * dark;
+
+          // SASSI: macchie di rumore sopra soglia
+          const stone = n.fbm2(x / 11 + 300, y / 9 + 300, 3);
+          if (stone > 0.7 && depth > 14) {
+            const shade = (stone - 0.7) / 0.3; // 0 bordo, 1 centro
+            const top = n.fbm2(x / 11 + 300, (y - 2) / 9 + 300, 3) < stone ? 14 : 0; // luce dall'alto
+            const grey = (96 + shade * 40 + grain * 12 + top) * dark;
+            r = grey * 1.02;
+            g = grey;
+            b = grey * 0.95;
+          } else if (grain > 0.993) {
+            // Sassolini chiari
+            r = 170 * dark; g = 155 * dark; b = 130 * dark;
+          }
         }
 
         const i = (y * this.width + x) * 3;
@@ -91,32 +108,85 @@ export class TerrainRenderer {
         this.baseColors[i + 2] = b;
       }
     }
+    this.drawRoots();
   }
 
   /**
-   * Fili d'erba sopra la superficie (stessa forma del vecchio renderer)
+   * Radici sottili che scendono dalla superficie nel terriccio
+   */
+  drawRoots() {
+    const n = this.noise;
+    for (let x = 6; x < this.width - 6; x += 7) {
+      if (n.hash(x, 7) < 0.45) continue;
+      let rx = x + n.hash(x, 8) * 4;
+      let ry = this.terrain.getGroundY(x) + 3;
+      const length = 8 + Math.floor(n.hash(x, 9) * 18);
+      for (let k = 0; k < length; k++) {
+        rx += (n.value1(x * 3.1 + k / 5) - 0.5) * 1.4;
+        ry += 1;
+        const px = Math.floor(rx);
+        if (px < 0 || px >= this.width || ry >= this.height) break;
+        if (!this.terrain.isSolid(px, ry)) break;
+        const i = (ry * this.width + px) * 3;
+        this.baseColors[i] = 140;
+        this.baseColors[i + 1] = 110;
+        this.baseColors[i + 2] = 72;
+      }
+    }
+  }
+
+  /**
+   * Fili d'erba sopra la superficie, con qualche fiorellino
    */
   computeGrass() {
-    for (let x = 0; x < this.width; x += 2) {
+    const n = this.noise;
+    const flowerColors = [[250, 240, 120], [255, 255, 255], [235, 90, 90], [200, 150, 240]];
+
+    for (let x = 0; x < this.width; x++) {
       const groundY = this.terrain.getGroundY(x);
       if (groundY >= this.height || groundY <= 0) continue;
+      if (n.hash(x, 1) < 0.35) continue; // non tutti i pixel hanno un filo
 
-      const grassHeight = 4 + ((x * 7) % 5);
-      const grassShade = (x * 3) % 40;
-      const r = 25 + grassShade * 0.5;
-      const g = 130 + grassShade;
-      const b = 15 + grassShade * 0.3;
+      // Ciuffi: l'altezza segue un rumore lento, più qualche filo lungo
+      const tuft = n.value1(x / 14);
+      const grassHeight = Math.floor(2 + tuft * 7 + (n.hash(x, 2) > 0.9 ? 5 : 0));
+      const lean = (n.value1(x / 30 + 50) - 0.5) * 0.25; // piega col "vento"
+      const shade = n.hash(x, 3);
+      const r = 40 + shade * 30;
+      const g = 120 + shade * 60;
+      const b = 25 + shade * 20;
 
+      let topX = x;
+      let topY = groundY - 1;
       for (let i = 0; i < grassHeight; i++) {
-        const px = x + Math.floor(Math.sin(x * 0.15 + i * 0.5) * 1.5);
+        const px = Math.round(x + lean * i * i * 0.5);
         const py = groundY - i - 1;
-        if (px < 0 || px >= this.width || py < 0) continue;
-        if (this.terrain.isSolid(px, py)) continue;
+        if (px < 0 || px >= this.width || py < 0) break;
+        if (this.terrain.isSolid(px, py)) break;
         const d = (py * this.width + px) * 4;
-        this.decoration[d] = r;
-        this.decoration[d + 1] = g;
-        this.decoration[d + 2] = b;
-        this.decoration[d + 3] = 230; // ~0.9 di opacità
+        const tip = i / grassHeight; // la punta è più chiara
+        this.decoration[d] = r + tip * 25;
+        this.decoration[d + 1] = g + tip * 30;
+        this.decoration[d + 2] = b + tip * 10;
+        this.decoration[d + 3] = 255;
+        topX = px;
+        topY = py;
+      }
+
+      // Fiorellini rari sulle punte più alte
+      if (grassHeight >= 7 && n.hash(x, 4) > 0.93) {
+        const c = flowerColors[Math.floor(n.hash(x, 5) * flowerColors.length)];
+        for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 0]]) {
+          const px = topX + dx;
+          const py = topY + dy - 1;
+          if (px < 0 || px >= this.width || py < 0) continue;
+          const d = (py * this.width + px) * 4;
+          const center = dx === 0 && dy === 0;
+          this.decoration[d] = center ? 240 : c[0];
+          this.decoration[d + 1] = center ? 200 : c[1];
+          this.decoration[d + 2] = center ? 60 : c[2];
+          this.decoration[d + 3] = 255;
+        }
       }
     }
   }
@@ -141,16 +211,22 @@ export class TerrainRenderer {
 
         if (this.terrain.isSolid(x, y)) {
           const c = p * 3;
-          data[o] = this.baseColors[c];
-          data[o + 1] = this.baseColors[c + 1];
-          data[o + 2] = this.baseColors[c + 2];
+          // Luce dall'alto: bordo superiore più chiaro, pareti e soffitti
+          // dei crateri più scuri (dà profondità ai buchi)
+          let light = 1;
+          if (!this.terrain.isSolid(x, y - 1)) light = 1.12;
+          else if (!this.terrain.isSolid(x, y + 1) || !this.terrain.isSolid(x, y + 2)) light = 0.7;
+          else if (!this.terrain.isSolid(x - 1, y) || !this.terrain.isSolid(x + 1, y)) light = 0.85;
+          data[o] = this.baseColors[c] * light;
+          data[o + 1] = this.baseColors[c + 1] * light;
+          data[o + 2] = this.baseColors[c + 2] * light;
           data[o + 3] = 255;
-        } else if (this.touchesSolid(x, y)) {
-          // Bordo scuro di un pixel attorno al terreno (stile Worms)
+        } else if (this.decoration[o + 3] === 0 && this.touchesSolid(x, y)) {
+          // Bordo scuro semitrasparente attorno al terreno (l'erba ci passa sopra)
           data[o] = or;
           data[o + 1] = og;
           data[o + 2] = ob;
-          data[o + 3] = 255;
+          data[o + 3] = 170;
         } else {
           data[o] = this.decoration[o];
           data[o + 1] = this.decoration[o + 1];

@@ -1,10 +1,12 @@
 import { TerrainMask } from '../terrain/TerrainMask.js';
 import { TerrainRenderer } from '../terrain/TerrainRenderer.js';
+import { renderGardenBackground } from '../terrain/BackgroundRenderer.js';
 import { Player } from '../entities/Player.js';
 import { Physics } from '../physics/Physics.js';
 import { BeetlePhysics } from '../physics/BeetlePhysics.js';
 import { AimController } from '../input/AimController.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
+import { Noise } from '../utils/Noise.js';
 import { SoundManager } from '../managers/SoundManager.js';
 import { WeaponSelector, WeaponDefinitions, WeaponType, CrateContents } from '../weapons/WeaponSystem.js';
 
@@ -158,8 +160,9 @@ export class GameScene extends Phaser.Scene {
   initTerrain() {
     this.terrain = new TerrainMask(this.gameWidth, this.gameHeight);
 
-    // Genera terreno procedurale
+    // Genera terreno procedurale: colline morbide + rumore per un profilo naturale
     const rng = new DeterministicRandom(this.gameSeed);
+    const noise = new Noise(this.gameSeed + 7);
     const numHills = rng.nextInt(3, 6);
     const hills = [];
 
@@ -171,17 +174,27 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // Riempie il terreno
+    const minGround = this.gameHeight * 0.3;
+    const maxGround = this.gameHeight - 70; // sempre sopra l'acqua
+
     for (let x = 0; x < this.gameWidth; x++) {
       let groundY = this.gameHeight * 0.7;
 
       for (const hill of hills) {
         const dist = Math.abs(x - hill.x);
         if (dist < hill.width) {
-          const factor = Math.cos((dist / hill.width) * Math.PI);
+          // Campana morbida da 1 (centro) a 0 (bordo): prima il coseno andava
+          // fino a -1 e al bordo creava una parete verticale
+          const factor = (1 + Math.cos((dist / hill.width) * Math.PI)) / 2;
           groundY -= hill.height * factor;
         }
       }
+
+      // Ondulazioni larghe e piccole irregolarità
+      groundY -= (noise.fbm1(x / 220, 3) - 0.5) * 80;
+      groundY -= (noise.fbm1(x / 35, 2) - 0.5) * 10;
+
+      groundY = Math.max(minGround, Math.min(maxGround, groundY));
 
       for (let y = Math.floor(groundY); y < this.gameHeight; y++) {
         this.terrain.setPixel(x, y, true);
@@ -645,51 +658,9 @@ export class GameScene extends Phaser.Scene {
    * - Acqua in fondo
    */
   renderWormsBackground() {
-    const bgGraphics = this.add.graphics();
-    bgGraphics.setDepth(-10); // Sfondo dietro tutto
-
-    // === CIELO SFUMATO ===
-    // Gradiente dal celeste chiaro (top) al blu più scuro (bottom)
-    const skyTop = { r: 135, g: 206, b: 250 };     // Celeste chiaro
-    const skyBottom = { r: 70, g: 130, b: 180 };   // Blu acciaio
-
-    // Altezza del cielo (dove inizia l'acqua)
+    // Cielo, colline, siepe, erba gigante, soffioni e acqua (una sola texture)
     const waterLevel = this.gameHeight - 40;
-
-    for (let y = 0; y < waterLevel; y++) {
-      const ratio = y / waterLevel;
-      const r = Math.floor(skyTop.r + (skyBottom.r - skyTop.r) * ratio);
-      const g = Math.floor(skyTop.g + (skyBottom.g - skyTop.g) * ratio);
-      const b = Math.floor(skyTop.b + (skyBottom.b - skyTop.b) * ratio);
-
-      const color = Phaser.Display.Color.GetColor(r, g, b);
-      bgGraphics.fillStyle(color, 1);
-      bgGraphics.fillRect(0, y, this.gameWidth, 1);
-    }
-
-    // === ACQUA ===
-    // L'acqua è nella parte inferiore, sotto il terreno
-    // Gradiente dal blu chiaro (superficie) al blu scuro (fondo)
-    const waterTop = { r: 30, g: 100, b: 180 };
-    const waterBottom = { r: 10, g: 40, b: 100 };
-
-    for (let y = waterLevel; y < this.gameHeight; y++) {
-      const ratio = (y - waterLevel) / (this.gameHeight - waterLevel);
-      const r = Math.floor(waterTop.r + (waterBottom.r - waterTop.r) * ratio);
-      const g = Math.floor(waterTop.g + (waterBottom.g - waterTop.g) * ratio);
-      const b = Math.floor(waterTop.b + (waterBottom.b - waterTop.b) * ratio);
-
-      const color = Phaser.Display.Color.GetColor(r, g, b);
-      bgGraphics.fillStyle(color, 1);
-      bgGraphics.fillRect(0, y, this.gameWidth, 1);
-    }
-
-    // === ONDE DELL'ACQUA (effetto superficie) ===
-    bgGraphics.fillStyle(0x4080c0, 0.6);
-    for (let x = 0; x < this.gameWidth; x += 8) {
-      const waveOffset = Math.sin(x * 0.05) * 2;
-      bgGraphics.fillRect(x, waterLevel + waveOffset, 6, 2);
-    }
+    const bgGraphics = renderGardenBackground(this, this.gameWidth, this.gameHeight, waterLevel, this.gameSeed);
 
     // === NUVOLE ===
     this.clouds = [];
@@ -765,7 +736,7 @@ export class GameScene extends Phaser.Scene {
     if (this.terrainRenderer) {
       this.terrainRenderer.destroy();
     }
-    this.terrainRenderer = new TerrainRenderer(this, this.terrain);
+    this.terrainRenderer = new TerrainRenderer(this, this.terrain, this.gameSeed);
   }
 
   /**
