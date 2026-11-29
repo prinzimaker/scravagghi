@@ -30,6 +30,7 @@ export class AimController {
     this.isCharging = false;
     this.chargeStartTime = 0;
     this.maxChargeTime = 2000; // 2 secondi per carica massima
+    this.locked = false; // true nel turno del computer: la tastiera non spara
   }
 
   /**
@@ -135,7 +136,7 @@ export class AimController {
    * Inizia la carica del colpo
    */
   startCharging() {
-    if (!this.isAiming) return;
+    if (!this.isAiming || this.locked) return;
 
     // Armi con instantFire sparano immediatamente a potenza massima (grilletto)
     if (this.currentWeaponDef && this.currentWeaponDef.instantFire) {

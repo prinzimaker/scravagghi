@@ -27,6 +27,21 @@ Senza seed si usa l'ora corrente, quindi ogni partita è diversa.
 
 ## 🎯 Come si gioca
 
+### Modalità
+
+All'avvio un menu chiede come giocare (tasti **1-4** o clic):
+
+| Tasto | Modalità |
+|-------|----------|
+| **1** | Due giocatori sullo stesso PC (Verde contro Rosso, a turno sulla stessa tastiera) |
+| **2** | Contro il computer, facile: usa solo la pallina di cacca e sbaglia spesso la mira |
+| **3** | Contro il computer, medio: usa anche pistola e bomba a mano, sbaglia meno |
+| **4** | Contro il computer, difficile: usa anche il bazooka, mira quasi perfetta |
+
+Contro il computer tu giochi con il Team Verde e il computer con il Team Rosso.
+Nei turni del computer la tastiera non fa nulla: si vede il mirino che prende la mira e poi il colpo.
+Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio` o `?cpu=difficile` nell'URL.
+
 ### Controlli
 
 | Tasto | Azione |
@@ -36,7 +51,8 @@ Senza seed si usa l'ora corrente, quindi ogni partita è diversa.
 | **C** | Salta |
 | **SPAZIO** | Tieni premuto per caricare la potenza (2 s = massimo), rilascia per sparare |
 | **INVIO** | Apre il selettore armi; ← → per scegliere, INVIO per confermare, ESC per annullare |
-| **R** | Nuova partita (dopo la fine) |
+| **R** | Nuova partita nella stessa modalità (dopo la fine) |
+| **M** | Torna al menu delle modalità (dopo la fine) |
 | **P** | Rivedi la partita appena finita (replay) |
 | **S** | Salva la registrazione della partita in un file `.json` (dopo la fine) |
 | **L** | Carica e rivedi una registrazione salvata (in qualunque momento) |
@@ -69,6 +85,20 @@ Senza seed si usa l'ora corrente, quindi ogni partita è diversa.
 Danni, raggi, velocità e spinta sono in `src/weapons/WeaponSystem.js` (`WeaponDefinitions`);
 il contenuto possibile delle casse è in `CrateContents`, nello stesso file.
 
+### Come gioca il computer
+
+`src/sim/ComputerPlayer.js` non cambia lo stato della partita: a ogni passo guarda la simulazione
+e risponde come un giocatore, con i tasti di movimento e le stesse azioni (`selectWeapon`, `shoot`).
+Per scegliere il colpo prova tutti gli angoli (e le potenze) delle armi che conosce, calcola con
+le stesse regole del gioco dove esploderebbe ciascuno e sceglie quello che fa più danni agli avversari
+senza colpire la propria squadra, preferendo i colpi che restano buoni anche sbagliando un po'.
+Se nessun colpo arriva, fa qualche passo verso il nemico più vicino (mai verso l'acqua) e riprova.
+Poi aggiunge l'errore di mira del livello scelto, con un generatore casuale che parte dal seed
+della partita: stessa partita, stesse mosse del computer.
+
+Le mosse del computer finiscono nel registro come quelle di una persona, quindi i replay di una
+partita contro il computer si rivedono identici, senza bisogno dell'IA.
+
 ## 🏗️ Struttura del progetto
 
 ```
@@ -80,6 +110,7 @@ client/
 │   │   ├── Beetle.js              # Stato di uno scarafaggio (vita, posizione, munizioni)
 │   │   ├── CrateField.js          # Casse di armi nascoste
 │   │   ├── GameState.js           # Fotografia dello stato e impronta (hash)
+│   │   ├── ComputerPlayer.js      # Avversario controllato dal computer (3 difficoltà)
 │   │   └── Replay.js              # Registrazione e riproduzione delle partite
 │   ├── scenes/
 │   │   └── GameScene.js           # Disegna la partita, legge i tasti, suoni e interfaccia
