@@ -73,7 +73,7 @@ Ogni turno segue questa struttura:
    - il controllo passa alla **squadra avversaria**
    - se uno scarabeo muore, viene rimosso dal gioco
 
-Se il timer di 10 secondi scade **senza attacco**, il turno termina automaticamente.
+Se il timer di 10 secondi scade **senza attacco**, il turno termina automaticamente e lo scarafaggio perde il **5% della vita**.
 
 ## Esempi
 

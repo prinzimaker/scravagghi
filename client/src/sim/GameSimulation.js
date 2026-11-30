@@ -25,6 +25,8 @@ export const SIM_HZ = 60;
 export const SIM_DT = 1 / SIM_HZ;
 
 export const TURN_TIME_MS = 10000;
+/** Vita (frazione della massima) persa quando scade il tempo del turno */
+export const TIMEOUT_PENALTY = 0.05;
 /** Ogni quanto suona il tic tac del tempo del turno (ms) */
 export const CLOCK_BEAT_MS = 500;
 const POOP_CHARGE_TICKS = 42;      // la pallina di cacca "cresce" prima del lancio (~0,7 s)
@@ -379,9 +381,9 @@ export class GameSimulation {
       });
     }
     if (this.turnTimeLeft === 0) {
-      // Tempo scaduto: penalità del 25% degli HP
+      // Tempo scaduto: penalità del 5% della vita massima
       const beetle = this.activeBeetle;
-      const penalty = Math.ceil(beetle.maxHealth * 0.25);
+      const penalty = Math.ceil(beetle.maxHealth * TIMEOUT_PENALTY);
       beetle.takeDamage(penalty);
       this.emit('timeout', { beetleId: beetle.id, penalty });
       this.endTurn();

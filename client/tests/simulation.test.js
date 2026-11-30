@@ -124,7 +124,7 @@ test('granata e dinamite esplodono dopo 5 secondi di gioco', () => {
   }
 });
 
-test('tempo scaduto: penalità del 25% e cambio turno', () => {
+test('tempo scaduto: penalità del 5% e cambio turno', () => {
   const sim = new GameSimulation({ seed: 777 });
   sim.start();
   const beetle = sim.activeBeetle;
@@ -134,7 +134,7 @@ test('tempo scaduto: penalità del 25% e cambio turno', () => {
     timeout = sim.drainEvents().find(e => e.type === 'timeout');
   }
   assert.ok(timeout);
-  assert.equal(beetle.health, 75);
+  assert.equal(beetle.health, 95);
   for (let i = 0; i < 70; i++) sim.step(NO_INPUT);
   assert.equal(sim.teamId, 1);
 });

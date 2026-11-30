@@ -67,6 +67,7 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 1. **Squadre**: Verde (Giuseppe, Giorgio) contro Rossa (Aldus, Giovanna). Le squadre si alternano,
    e in ogni squadra gli scarafaggi vivi giocano a rotazione.
 2. **Timer**: 10 secondi per turno, come in `REGOLE.md`. Il tempo si ferma mentre carichi il colpo o scegli l'arma.
+   Se scade, lo scarafaggio perde il **5% della vita** (GONG) e tocca all'altra squadra.
 3. **Vita**: 100 HP per scarafaggio. Il danno di un'arma è una percentuale degli HP massimi
    e diminuisce con la distanza dal centro dell'esplosione. Le esplosioni spingono via gli scarafaggi.
 4. **Terreno impervio e distruttibile**: la mappa ha colline alte e strette, creste a punta e dirupi
@@ -237,8 +238,9 @@ npm test   # test della simulazione, senza browser
 
 Ogni partita viene registrata (`src/sim/Replay.js`): seed, e per ogni passo in cui cambia
 qualcosa i tasti di movimento e le azioni, più un'impronta dello stato ogni 5 secondi di gioco.
-Una partita intera occupa pochi KB. Il registro è alla versione 2 (bomba a grappolo e bomba a mano
-che si accende prima del lancio): le registrazioni della versione 1 non si caricano più, perché non
+Una partita intera occupa pochi KB. Il registro è alla versione 3 (la 2 ha portato bomba a grappolo e bomba a mano
+che si accende prima del lancio, la 3 la penalità del 5% a tempo scaduto): le registrazioni
+delle versioni precedenti non si caricano più, perché non
 si rigiocherebbero identiche. Rivedendola, la simulazione deve ripassare per le stesse
 impronte: alla fine il gioco dice se il replay è identico alla partita originale.
 
