@@ -33,7 +33,9 @@ export const SOUND_CATEGORIES = [
   { id: 'walk', folder: 'walk', label: 'Passi (si ripete mentre lo scarafaggio cammina)' },
   { id: 'clock-tic', folder: 'clock/tic', label: 'Tempo che passa: "tic" (sempre più forte)' },
   { id: 'clock-tac', folder: 'clock/tac', label: 'Tempo che passa: "tac" (sempre più forte)' },
-  { id: 'gong', folder: 'clock/gong', label: 'Tempo scaduto, tocca a un altro scarafaggio (GONG)' }
+  { id: 'gong', folder: 'clock/gong', label: 'Tempo scaduto, tocca a un altro scarafaggio (GONG)' },
+  { id: 'rain', folder: 'weather/rain', label: 'Pioggia (si ripete per tutta la partita quando piove)' },
+  { id: 'thunder', folder: 'weather/thunder', label: 'Tuono dopo il lampo (quando piove)' }
 ];
 
 export const MAX_SOUND_BYTES = 3 * 1024 * 1024; // 3 MB per file
@@ -41,7 +43,7 @@ const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.ogg'];
 
 /**
  * File della categoria nel manifest sounds.json
- * ({ byte: { low, med, hig }, kill, frust, poop: { prep, throw }, bomb: { prep, throw, bounce }, boom: { bomb, dynamite, cluster, bomblet }, jump, walk, clock: { tic, tac, gong } }):
+ * ({ byte: { low, med, hig }, kill, frust, poop: { prep, throw }, bomb: { prep, throw, bounce }, boom: { bomb, dynamite, cluster, bomblet }, jump, walk, clock: { tic, tac, gong }, weather: { rain, thunder } }):
  * la cartella "byte/low" corrisponde a manifest.byte.low
  */
 export function manifestFiles(manifest, categoryId) {

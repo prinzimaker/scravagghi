@@ -6,7 +6,7 @@ import { Noise } from '../utils/Noise.js';
  * Disegnato una sola volta su una CanvasTexture (prima erano centinaia di
  * rettangoli di un Graphics ridisegnati a ogni fotogramma).
  */
-export function renderGardenBackground(scene, width, height, waterLevel, seed, textureKey = 'background') {
+export function renderGardenBackground(scene, width, height, waterLevel, seed, textureKey = 'background', weather = null) {
   if (scene.textures.exists(textureKey)) {
     scene.textures.remove(textureKey);
   }
@@ -105,10 +105,41 @@ export function renderGardenBackground(scene, width, height, waterLevel, seed, t
     ctx.fillRect(x, y, 6, 1);
   }
 
+  // === TEMPORALE: cielo coperto e banco di nuvole (disegnati qui una volta sola) ===
+  if (weather && weather.rainy) paintStormySky(ctx, width, height, weather.intensity, noise);
+
   texture.refresh();
 
   const image = scene.add.image(0, 0, textureKey);
   image.setOrigin(0, 0);
   image.setDepth(-10);
   return image;
+}
+
+/**
+ * Piove: tutto lo sfondo più scuro e grigio-blu, in alto ancora di più,
+ * e un banco di nuvole grigie lungo il bordo alto
+ */
+function paintStormySky(ctx, width, height, intensity, noise) {
+  ctx.fillStyle = `rgba(44, 55, 70, ${0.28 + 0.14 * intensity})`;
+  ctx.fillRect(0, 0, width, height);
+  const top = ctx.createLinearGradient(0, 0, 0, height * 0.35);
+  top.addColorStop(0, 'rgba(30, 37, 48, 0.45)');
+  top.addColorStop(1, 'rgba(30, 37, 48, 0)');
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, width, height * 0.35);
+
+  ctx.fillStyle = 'rgba(74, 83, 97, 0.9)';
+  ctx.fillRect(0, 0, width, 18);
+  for (let i = 0, x = -30; x < width + 60; x += 34, i++) {
+    ctx.beginPath();
+    ctx.arc(x, 10 + noise.hash(i, 41) * 18, 26 + noise.hash(i, 42) * 18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(93, 102, 116, 0.85)';
+  for (let i = 0, x = -10; x < width + 60; x += 46, i++) {
+    ctx.beginPath();
+    ctx.arc(x, 30 + noise.hash(i, 43) * 16, 16 + noise.hash(i, 44) * 12, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }

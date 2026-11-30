@@ -12,6 +12,8 @@
  *   sounds/walk        passi (1 suono, ripetuto mentre si cammina)
  *   sounds/clock/tic, sounds/clock/tac  tic tac del tempo del turno (1 suono ciascuno)
  *   sounds/clock/gong  GONG del tempo scaduto (1)
+ *   sounds/weather/rain     pioggia (1, in loop senza stacchi)
+ *   sounds/weather/thunder  tuoni dopo i lampi (3 varianti)
  *
  * Sono file WAV fatti con rumore e onde semplici, sempre uguali (seed fisso).
  * Si possono sostituire con suoni veri mettendo i file nelle cartelle,
@@ -236,6 +238,76 @@ function walk() {
   return out;
 }
 
+/**
+ * Pioggia: fruscio di rumore filtrato con tante gocce che ticchettano.
+ * L'ultimo mezzo secondo sfuma nell'inizio, così in loop non si sente lo stacco.
+ */
+function rain() {
+  const r = rng(1000);
+  const dur = 4;
+  const fade = 0.5;
+  const total = Math.round((dur + fade) * RATE);
+  const raw = new Float32Array(total);
+  let lp = 0;
+  let lp2 = 0;
+  let prev = 0;
+  let hp = 0;
+  const drops = [];
+  for (let i = 0; i < total; i++) {
+    const n = r() * 2 - 1;
+    lp += 0.35 * (n - lp);
+    lp2 += 0.05 * (lp - lp2);
+    hp = 0.97 * (hp + lp - prev);
+    prev = lp;
+    if (r() < 0.012) drops.push({ start: i, freq: 1800 + r() * 3200, amp: 0.15 + r() * 0.35 });
+    raw[i] = hp * 0.55 + lp2 * 0.8;
+  }
+  for (const d of drops) {
+    const len = Math.round(0.012 * RATE);
+    for (let k = 0; k < len && d.start + k < total; k++) {
+      const t = k / RATE;
+      raw[d.start + k] += Math.sin(2 * Math.PI * d.freq * t) * Math.exp(-t / 0.003) * d.amp;
+    }
+  }
+  const n = Math.round(dur * RATE);
+  const f = Math.round(fade * RATE);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    if (i < f) {
+      const a = i / f;
+      out.push(raw[i] * Math.sqrt(a) + raw[n + i] * Math.sqrt(1 - a));
+    } else out.push(raw[i]);
+  }
+  return out;
+}
+
+/**
+ * Tuono: schiocco iniziale e un lungo brontolio basso che va e viene
+ */
+function thunder(v) {
+  const r = rng(1100 + v);
+  const dur = [3.2, 4.0, 3.6][v];
+  const out = [];
+  let lp = 0;
+  let lp2 = 0;
+  let lp3 = 0;
+  let swell = 0;
+  let target = 1;
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    const n = r() * 2 - 1;
+    lp += 0.2 * (n - lp);
+    lp2 += 0.02 * (lp - lp2);
+    lp3 += 0.006 * (lp2 - lp3);
+    if (r() < 0.0006) target = 0.3 + r();
+    swell += 0.0004 * (target - swell);
+    const crack = n * Math.exp(-t / 0.05) * (v === 1 ? 0.3 : 0.9);
+    const rumble = (lp2 * 4 + lp3 * 14) * (0.4 + swell) * Math.exp(-t / (dur * 0.38));
+    out.push(Math.tanh((crack + rumble) * 2) * Math.min(1, t / 0.01) * Math.min(1, (dur - t) / 0.6));
+  }
+  return out;
+}
+
 const jobs = [];
 for (let v = 0; v < 3; v++) {
   jobs.push([`poop/prep/SFORZO${v + 1}.WAV`, poopPrep(v)]);
@@ -254,6 +326,8 @@ for (let v = 0; v < 3; v++) {
 jobs.push(['clock/tic/TIC.WAV', clock(1900, 700)]);
 jobs.push(['clock/tac/TAC.WAV', clock(1250, 701)]);
 jobs.push(['clock/gong/GONG.WAV', gong()]);
+jobs.push(['weather/rain/PIOGGIA.WAV', rain()]);
+for (let v = 0; v < 3; v++) jobs.push([`weather/thunder/TUONO${v + 1}.WAV`, thunder(v)]);
 
 for (const [rel, samples] of jobs) {
   writeWav(path.join(SOUNDS_DIR, rel), samples);

@@ -1,5 +1,7 @@
 import { TerrainRenderer } from '../terrain/TerrainRenderer.js';
 import { renderGardenBackground } from '../terrain/BackgroundRenderer.js';
+import { weatherForSeed } from '../sim/Weather.js';
+import { WeatherView } from '../views/WeatherView.js';
 import { AimController } from '../input/AimController.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 import { SoundManager } from '../managers/SoundManager.js';
@@ -137,8 +139,14 @@ export class GameScene extends Phaser.Scene {
     this.titleScreen = null;
 
     // Grafica
+    this.weather = weatherForSeed(this.gameSeed, this.weatherOverride(data));
     this.renderWormsBackground();
     this.terrainRenderer = new TerrainRenderer(this, this.sim.terrain, this.gameSeed);
+    this.weatherView = new WeatherView(this, this.weather, {
+      width: this.gameWidth, height: this.gameHeight, waterLevel: this.sim.waterLevel,
+      seed: this.gameSeed, terrain: this.sim.terrain,
+      onThunder: (distance) => { if (this.soundManager) this.soundManager.onThunder(distance); }
+    });
     this.beetleViews = new Map(this.sim.beetles.map(b => [b.id, new BeetleView(this, b)]));
     this.crateView = new CrateView(this);
     this.projectileSprites = new Map();
@@ -1110,23 +1118,27 @@ export class GameScene extends Phaser.Scene {
   renderWormsBackground() {
     // Cielo, colline, siepe, erba gigante, soffioni e acqua (una sola texture)
     const waterLevel = this.sim.waterLevel;
-    const bgGraphics = renderGardenBackground(this, this.gameWidth, this.gameHeight, waterLevel, this.gameSeed);
+    const bgGraphics = renderGardenBackground(this, this.gameWidth, this.gameHeight, waterLevel, this.gameSeed, 'background', this.weather);
 
     // === NUVOLE ===
     this.clouds = [];
     const rng = new DeterministicRandom(this.gameSeed + 500);
 
-    // Crea 5-8 nuvole
-    const numClouds = rng.nextInt(5, 8);
+    // Crea 5-8 nuvole (con la pioggia: di più, più grandi, grigie e più veloci)
+    const rainy = this.weather && this.weather.rainy;
+    const numClouds = rainy ? rng.nextInt(7, 10) : rng.nextInt(5, 8);
     for (let i = 0; i < numClouds; i++) {
       const cloudX = rng.nextFloat(0, this.gameWidth);
-      const cloudY = rng.nextFloat(30, 150);
-      const cloudScale = rng.nextFloat(0.6, 1.2);
-      const cloudSpeed = rng.nextFloat(5, 15); // pixel al secondo
+      const cloudY = rainy ? rng.nextFloat(30, 120) : rng.nextFloat(30, 150);
+      const cloudScale = rainy ? rng.nextFloat(1.0, 1.5) : rng.nextFloat(0.6, 1.2);
+      const cloudSpeed = rng.nextFloat(5, 15) * (rainy ? 1.8 : 1); // pixel al secondo
 
-      const cloud = this.createCloud(cloudX, cloudY, cloudScale);
+      const cloud = this.createCloud(cloudX, cloudY, cloudScale, rainy);
       this.clouds.push({ sprite: cloud, speed: cloudSpeed, baseY: cloudY });
     }
+
+    this.backgroundGraphics = bgGraphics;
+    if (rainy) return; // niente sole quando piove
 
     // === SOLE (opzionale, stile Worms) ===
     const sunX = this.gameWidth - 80;
@@ -1147,21 +1159,30 @@ export class GameScene extends Phaser.Scene {
     sun.fillCircle(sunX, sunY, 25);
     sun.fillStyle(0xffff80, 1);
     sun.fillCircle(sunX - 5, sunY - 5, 10);
+  }
 
-    this.backgroundGraphics = bgGraphics;
+  /**
+   * Prove locali: ?meteo=pioggia o ?meteo=sereno forza il tempo.
+   * Mai online né nei replay: lì conta solo il seed.
+   */
+  weatherOverride(data = {}) {
+    if (data.online || data.replay) return null;
+    if (data.weather) return data.weather;
+    const param = new URLSearchParams(window.location.search).get('meteo');
+    return param === 'pioggia' || param === 'sereno' ? param : null;
   }
 
   /**
    * Crea una singola nuvola (stile Worms pixelato)
    */
-  createCloud(x, y, scale) {
+  createCloud(x, y, scale, stormy = false) {
     const cloud = this.add.graphics();
     cloud.setDepth(-5);
     cloud.setPosition(x, y);
     cloud.setScale(scale);
 
-    // Nuvola fatta di cerchi sovrapposti (stile cartoon)
-    cloud.fillStyle(0xffffff, 0.9);
+    // Nuvola fatta di cerchi sovrapposti (stile cartoon); grigia se piove
+    cloud.fillStyle(stormy ? 0x6b7482 : 0xffffff, stormy ? 0.95 : 0.9);
 
     // Forma base della nuvola
     cloud.fillCircle(0, 0, 20);
@@ -1173,7 +1194,7 @@ export class GameScene extends Phaser.Scene {
     cloud.fillCircle(-35, 8, 10);
 
     // Ombra sotto la nuvola
-    cloud.fillStyle(0xcccccc, 0.5);
+    cloud.fillStyle(stormy ? 0x3f4652 : 0xcccccc, stormy ? 0.8 : 0.5);
     cloud.fillEllipse(0, 15, 70, 10);
 
     return cloud;
@@ -1698,6 +1719,9 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
+    // Pioggia e lampi (solo grafica: non tocca la simulazione)
+    if (this.weatherView) this.weatherView.update(delta);
+
     if (this.aimController && !this.isSelectingWeapon && !this.aimController.locked) {
       this.aimController.update(delta);
     }
@@ -1760,6 +1784,7 @@ export class GameScene extends Phaser.Scene {
     // Passi: il suono si ripete mentre lo scarafaggio di turno cammina
     if (this.soundManager) {
       const walker = this.sim.activeBeetle;
+      this.soundManager.setRain(!!this.weather && this.weather.rainy, this.weather ? this.weather.intensity : 0);
       this.soundManager.setWalking(!!walker && this.sim.canMove() && this.sim.walkSpeed !== 0 &&
         !walker.airborne && !this.sim.isJumping && !this.inMenus());
     }
