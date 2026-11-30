@@ -79,6 +79,7 @@ export class HowToPlayScene extends GameScene {
     this.input.keyboard.off('keydown-L');
     // La legenda dei tasti in alto la sostituiscono le didascalie
     if (this.instructionsText) this.instructionsText.setVisible(false);
+    if (this.seriesText) this.seriesText.setVisible(false); // la demo non ha livelli
 
     this.director = new HowToPlayDirector(this.sim);
     this.inputSource = () => this.director.step();
