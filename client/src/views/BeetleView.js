@@ -15,7 +15,7 @@ export class BeetleView {
     this.displayAngle = 0;
     this.action = null; // 'jump' | 'strain' | null: zampe animate a parte
 
-    this.spriteScale = 2;
+    this.spriteScale = 1.4; // disegno ~20x12 px → 28x17 come Beetle.WIDTH/HEIGHT
 
     this.container = null;
     this.body = null;

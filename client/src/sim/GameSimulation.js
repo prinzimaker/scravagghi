@@ -77,41 +77,65 @@ export class GameSimulation {
   }
 
   /**
-   * Terreno procedurale: colline morbide + rumore, sempre sopra l'acqua
+   * Terreno procedurale impervio: colline alte e strette, creste a punta,
+   * dirupi e sassi sporgenti. Sempre sopra l'acqua.
    */
   static generateTerrain(seed, width, height) {
     const terrain = new TerrainMask(width, height);
     const rng = new DeterministicRandom(seed);
     const noise = new Noise(seed + 7);
-    const numHills = rng.nextInt(3, 6);
+    const numHills = rng.nextInt(5, 9);
     const hills = [];
 
     for (let i = 0; i < numHills; i++) {
       hills.push({
         x: rng.nextFloat(0, width),
-        height: rng.nextFloat(40, 120),
-        width: rng.nextFloat(100, 300)
+        height: rng.nextFloat(60, 190),
+        width: rng.nextFloat(70, 220),
+        // < 1 = fianchi ripidi e cima a punta, > 1 = cima più tonda
+        sharpness: rng.nextFloat(0.55, 1.2)
       });
     }
 
-    const minGround = height * 0.3;
+    // Qualche dirupo: un gradino netto in una zona della mappa
+    const cliffs = [];
+    const numCliffs = rng.nextInt(1, 4);
+    for (let i = 0; i < numCliffs; i++) {
+      cliffs.push({
+        x: rng.nextFloat(width * 0.1, width * 0.9),
+        drop: rng.nextFloat(25, 55) * (rng.nextBool() ? 1 : -1),
+        softness: rng.nextFloat(3, 9)
+      });
+    }
+
+    const minGround = height * 0.22;
     const maxGround = height - 70;
 
     for (let x = 0; x < width; x++) {
-      let groundY = height * 0.7;
+      let groundY = height * 0.72;
 
       for (const hill of hills) {
         const dist = Math.abs(x - hill.x);
         if (dist < hill.width) {
-          // Campana morbida da 1 (centro) a 0 (bordo)
-          const factor = (1 + Math.cos((dist / hill.width) * Math.PI)) / 2;
-          groundY -= hill.height * factor;
+          // Campana da 1 (centro) a 0 (bordo), resa più appuntita da sharpness
+          const bell = (1 + Math.cos((dist / hill.width) * Math.PI)) / 2;
+          groundY -= hill.height * Math.pow(bell, hill.sharpness);
         }
       }
 
-      // Ondulazioni larghe e piccole irregolarità
-      groundY -= (noise.fbm1(x / 220, 3) - 0.5) * 80;
-      groundY -= (noise.fbm1(x / 35, 2) - 0.5) * 10;
+      for (const cliff of cliffs) {
+        // Gradino quasi verticale (larghezza ~softness px)
+        const k = (x - cliff.x) / cliff.softness;
+        groundY += cliff.drop * (k / (1 + Math.abs(k)) + 1) / 2;
+      }
+
+      // Ondulazioni larghe
+      groundY -= (noise.fbm1(x / 200, 3) - 0.5) * 110;
+      // Creste a punta (rumore "ridged": 1 - |2n - 1|)
+      const ridge = 1 - Math.abs(2 * noise.fbm1(x / 60 + 31.7, 3) - 1);
+      groundY -= ridge * ridge * 45;
+      // Sassi e irregolarità piccole
+      groundY -= (noise.fbm1(x / 14, 2) - 0.5) * 16;
 
       groundY = Math.max(minGround, Math.min(maxGround, groundY));
 
@@ -613,8 +637,10 @@ export class GameSimulation {
   explode(x, y, weaponDef, weaponType) {
     const radius = weaponDef.explosionRadius;
 
-    this.terrain.excavate(x, y, radius);
-    this.emit('terrainChanged', { x, y, radius });
+    // Cratere frastagliato: il seme dipende da partita e passo, quindi è
+    // sempre lo stesso a parità di input (replay identici)
+    const crater = this.terrain.excavate(x, y, radius, this.seed + this.tick * 7919);
+    this.emit('terrainChanged', { x, y, radius: crater.maxRadius });
     this.crates.onTerrainChanged();
 
     const damages = Physics.applyExplosionDamage(x, y, radius, this.physicsTargets(), weaponDef);
