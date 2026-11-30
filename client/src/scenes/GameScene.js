@@ -471,7 +471,17 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'projectileAdded':
           this.addProjectileSprite(event);
-          this.playThrowSound(event.weaponType);
+          if (event.kind === 'flying') this.playThrowSound(event.weaponType);
+          break;
+        case 'clusterBurst':
+          this.showClusterBurst(event);
+          break;
+        case 'clusterFinished':
+          // Nessuna bombetta ha preso qualcuno: un solo suono di frustrazione
+          if (!event.anyHit && this.soundManager) this.soundManager.onOffTarget();
+          break;
+        case 'splash':
+          this.showSplash(event);
           break;
         case 'projectileRemoved':
           this.removeProjectileSprite(event.id);
@@ -540,11 +550,35 @@ export class GameScene extends Phaser.Scene {
   /**
    * Sprite di un proiettile (o di una dinamite posata)
    */
-  addProjectileSprite({ id, weaponType, x, y }) {
+  addProjectileSprite({ id, weaponType, kind, x, y }) {
     const weaponDef = WeaponDefinitions[weaponType];
     let sprite;
 
-    if (weaponType === WeaponType.POOP_BALL) {
+    if (kind === 'bomblet') {
+      // BOMBETTA: pallina nera con una scintilla
+      sprite = this.add.graphics();
+      sprite.fillStyle(0x111111, 1);
+      sprite.fillCircle(0, 0, 3.5);
+      sprite.fillStyle(0x555555, 1);
+      sprite.fillCircle(-1, -1, 1.2);
+      sprite.fillStyle(0xffaa00, 1);
+      sprite.fillCircle(2.5, -3, 1.3);
+      sprite.setPosition(x, y);
+    } else if (weaponType === WeaponType.CLUSTER_BOMB) {
+      // BOMBA A GRAPPOLO: sfera scura con fascia rossa e miccia accesa
+      sprite = this.add.graphics();
+      sprite.fillStyle(0x1b1b1b, 1);
+      sprite.fillCircle(0, 0, 7);
+      sprite.fillStyle(0xcc2222, 1);
+      sprite.fillRect(-7, -1.5, 14, 3);
+      sprite.fillStyle(0x666666, 1);
+      sprite.fillCircle(-2.5, -2.5, 2);
+      sprite.lineStyle(1.5, 0x8b5a2b, 1);
+      sprite.lineBetween(3, -6, 5, -10);
+      sprite.fillStyle(0xffdd33, 1);
+      sprite.fillCircle(5, -10.5, 1.8);
+      sprite.setPosition(x, y);
+    } else if (weaponType === WeaponType.POOP_BALL) {
       // PALLINA DI STERCO: disegnata, rotola in aria mentre vola
       sprite = createDungBall(this, x, y);
     } else if (weaponType === WeaponType.PISTOL) {
@@ -592,7 +626,7 @@ export class GameScene extends Phaser.Scene {
     sprite.setDepth(weaponDef.launchType === 'place' ? 15 : 5);
 
     let countdownText = null;
-    if (weaponDef.delayedExplosion) {
+    if (weaponDef.delayedExplosion && kind !== 'bomblet') {
       countdownText = this.add.text(x, y - 25, '', { fontSize: '16px', fill: '#ff0000', fontStyle: 'bold' });
       countdownText.setOrigin(0.5);
       countdownText.setDepth(15);
@@ -674,7 +708,28 @@ export class GameScene extends Phaser.Scene {
   /**
    * Esplosione: grafica, numeri dei danni, suono
    */
-  showExplosion({ x, y, radius, hits }) {
+  /**
+   * La bomba a grappolo si apre in aria: lampo e fumo
+   */
+  showClusterBurst({ x, y }) {
+    const flash = this.add.circle(x, y, 14, 0xffee88, 0.9);
+    flash.setDepth(6);
+    this.tweens.add({ targets: flash, scale: 2.2, alpha: 0, duration: 300, onComplete: () => flash.destroy() });
+    const smoke = this.add.circle(x, y, 10, 0x888888, 0.5);
+    smoke.setDepth(5);
+    this.tweens.add({ targets: smoke, scale: 3, alpha: 0, y: y - 15, duration: 900, onComplete: () => smoke.destroy() });
+  }
+
+  /**
+   * Una bombetta cade in acqua
+   */
+  showSplash({ x, y }) {
+    const splash = this.add.circle(x, y, 4, 0xbbe4ff, 0.8);
+    splash.setDepth(6);
+    this.tweens.add({ targets: splash, scaleX: 3, scaleY: 1.5, alpha: 0, duration: 400, onComplete: () => splash.destroy() });
+  }
+
+  showExplosion({ x, y, radius, hits, bomblet }) {
     const explosion = this.add.circle(x, y, radius, 0xff6600, 0.7);
     explosion.setDepth(1);
     this.tweens.add({
@@ -686,7 +741,8 @@ export class GameScene extends Phaser.Scene {
     });
 
     if (hits.length === 0) {
-      if (this.soundManager) this.soundManager.onOffTarget();
+      // Per le bombette il suono "a vuoto" è uno solo, alla fine (clusterFinished)
+      if (this.soundManager && !bomblet) this.soundManager.onOffTarget();
       return;
     }
 

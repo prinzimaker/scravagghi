@@ -2,6 +2,7 @@ import { Physics } from '../physics/Physics.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
 import { SIM_HZ, NO_INPUT } from './GameSimulation.js';
+import { clusterSeed, findClusterBurst, liftOutOfTerrain, predictBomblets } from './Cluster.js';
 
 /**
  * Avversario controllato dal computer.
@@ -38,14 +39,14 @@ export const DIFFICULTY_SETTINGS = {
   },
   [Difficulty.MEDIUM]: {
     label: 'Medio',
-    weapons: [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE],
+    weapons: [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE, WeaponType.CLUSTER_BOMB],
     angleError: 3,
     powerError: 0.035,
     thinkTicks: 75
   },
   [Difficulty.HARD]: {
     label: 'Difficile',
-    weapons: [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE, WeaponType.BAZOOKA],
+    weapons: [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE, WeaponType.BAZOOKA, WeaponType.CLUSTER_BOMB],
     angleError: 1,
     powerError: 0.01,
     thinkTicks: 55
@@ -93,6 +94,31 @@ export function predictExplosion(sim, beetle, weaponType, angle, power, targets 
 }
 
 /**
+ * Tutti i punti dove esploderebbe un colpo: uno per le armi normali,
+ * quelli delle bombette per la bomba a grappolo (con lo stesso seed che
+ * userà la simulazione). Vuoto = fuori dallo schermo.
+ * @returns {Array<{x:number, y:number}>}
+ */
+export function predictImpacts(sim, beetle, weaponType, angle, power, targets = sim.physicsTargets()) {
+  const weaponDef = WeaponDefinitions[weaponType];
+  if (!weaponDef.cluster) {
+    const point = predictExplosion(sim, beetle, weaponType, angle, power, targets);
+    return point ? [point] : [];
+  }
+  const startX = beetle.position.x;
+  const startY = beetle.position.y - beetle.height;
+  const result = Physics.simulateShot(
+    startX, startY, angle, power, weaponDef.maxVelocity,
+    sim.terrain, targets, null, weaponDef
+  );
+  const burst = findClusterBurst(result, weaponDef.cluster.burstMinTicks, sim.terrain);
+  if (!burst) return [];
+  const start = burst.onImpact ? liftOutOfTerrain(sim.terrain, burst.x, burst.y) : burst;
+  const world = { terrain: sim.terrain, targets, waterLevel: sim.waterLevel, width: sim.width, height: sim.height };
+  return predictBomblets(world, { ...burst, x: start.x, y: start.y }, clusterSeed(sim.turnSeed), weaponDef.cluster.count);
+}
+
+/**
  * Quanto è buona un'esplosione in un punto per la squadra `teamId`:
  * + danni (e uccisioni) agli avversari, − danni ai propri scarafaggi,
  * più un piccolo premio se cade vicino a un avversario (così, quando
@@ -100,25 +126,38 @@ export function predictExplosion(sim, beetle, weaponType, angle, power, targets 
  * Stessa formula dei danni di Physics.applyExplosionDamage.
  */
 export function scoreExplosion(sim, teamId, point, weaponType) {
-  if (!point) return -1;
+  return point ? scoreImpacts(sim, teamId, [point], weaponType) : -1;
+}
+
+/**
+ * Come scoreExplosion, per più esplosioni di fila (le bombette):
+ * la vita tolta da una conta per le successive
+ */
+export function scoreImpacts(sim, teamId, points, weaponType) {
+  if (points.length === 0) return -1;
   const weaponDef = WeaponDefinitions[weaponType];
   const radius = weaponDef.explosionRadius;
+  const health = new Map(sim.beetles.map(b => [b, b.health]));
   let score = 0;
   let nearestEnemy = Infinity;
 
-  for (const b of sim.beetles) {
-    if (!b.isAlive()) continue;
-    const dx = b.position.x - point.x;
-    const dy = b.position.y - point.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    if (b.team_id !== teamId) nearestEnemy = Math.min(nearestEnemy, distance);
-    if (distance >= radius) continue;
+  for (const point of points) {
+    for (const b of sim.beetles) {
+      const hp = health.get(b);
+      if (hp <= 0) continue;
+      const dx = b.position.x - point.x;
+      const dy = b.position.y - point.y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (b.team_id !== teamId) nearestEnemy = Math.min(nearestEnemy, distance);
+      if (distance >= radius) continue;
 
-    const percent = weaponDef.damage * Physics.calculateDamagePercent(distance, radius) / 100;
-    const damage = Math.min(b.health, Math.ceil(b.maxHealth * percent / 100));
-    const kills = damage >= b.health;
-    if (b.team_id === teamId) score -= damage * 1.5 + (kills ? 100 : 0);
-    else score += damage + (kills ? 60 : 0);
+      const percent = Physics.damagePercentAt(distance, radius, weaponDef);
+      const damage = Math.min(hp, Math.ceil(b.maxHealth * percent / 100));
+      const kills = damage >= hp;
+      health.set(b, hp - damage);
+      if (b.team_id === teamId) score -= damage * 1.5 + (kills ? 100 : 0);
+      else score += damage + (kills ? 60 : 0);
+    }
   }
   if (nearestEnemy < PROXIMITY_RANGE) score += PROXIMITY_BONUS * (1 - nearestEnemy / PROXIMITY_RANGE);
   return score;
@@ -136,8 +175,8 @@ export function findBestShot(sim, teamId, weapons, spread = { angle: 1, power: 0
   const inventory = beetle.weaponInventory;
   const targets = sim.physicsTargets();
   const evaluate = (weaponType, angle, power) => {
-    const point = predictExplosion(sim, beetle, weaponType, angle, power, targets);
-    return scoreExplosion(sim, teamId, point, weaponType);
+    const points = predictImpacts(sim, beetle, weaponType, angle, power, targets);
+    return scoreImpacts(sim, teamId, points, weaponType);
   };
 
   const candidates = [];

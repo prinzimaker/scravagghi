@@ -7,6 +7,7 @@ import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
 import { Beetle } from './Beetle.js';
 import { CrateField } from './CrateField.js';
 import { snapshotGameState, hashGameState } from './GameState.js';
+import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
 /**
  * Simulazione completa di una partita, senza Phaser e senza tempo reale.
@@ -526,7 +527,7 @@ export class GameSimulation {
       x, y, rotation: 0, countdown: Math.ceil(delayTicks / SIM_HZ)
     };
     this.projectiles.push(fuse);
-    this.emit('projectileAdded', { id: fuse.id, weaponType, x, y });
+    this.emit('projectileAdded', { id: fuse.id, weaponType, kind: 'placed', x, y });
 
     let tick = 0;
     this.addTask(() => {
@@ -541,9 +542,14 @@ export class GameSimulation {
     });
   }
 
-  fireProjectile({ weaponType, weaponDef, angle, power }) {
+  fireProjectile(shot) {
+    const { weaponType, weaponDef, angle, power } = shot;
     const beetle = this.activeBeetle;
     if (!beetle || this.phase === 'gameOver') return;
+    if (weaponDef.cluster) {
+      this.fireClusterBomb(shot);
+      return;
+    }
 
     const rng = new DeterministicRandom(this.turnSeed);
     const startX = beetle.position.x;
@@ -564,7 +570,7 @@ export class GameSimulation {
       countdown: isTimed ? Math.ceil(delayTicks / SIM_HZ) : null
     };
     this.projectiles.push(projectile);
-    this.emit('projectileAdded', { id: projectile.id, weaponType, x: startX, y: startY });
+    this.emit('projectileAdded', { id: projectile.id, weaponType, kind: 'flying', x: startX, y: startY });
 
     // Un punto della traiettoria (calcolata a 1/60 s) per passo
     const trajectory = result.trajectory;
@@ -613,6 +619,99 @@ export class GameSimulation {
     });
   }
 
+  /**
+   * Bomba a grappolo: vola fino al punto più alto (o finché tocca qualcosa),
+   * poi si apre e libera le bombette (vedi Cluster.js)
+   */
+  fireClusterBomb({ weaponType, weaponDef, angle, power }) {
+    const beetle = this.activeBeetle;
+    const startX = beetle.position.x;
+    const startY = beetle.position.y - beetle.height;
+    const result = Physics.simulateShot(
+      startX, startY, angle, power, weaponDef.maxVelocity,
+      this.terrain, this.physicsTargets(), null, weaponDef
+    );
+    const burst = findClusterBurst(result, weaponDef.cluster.burstMinTicks, this.terrain);
+    const trajectory = result.trajectory;
+    const lastIndex = burst ? burst.index : trajectory.length - 1;
+
+    const projectile = {
+      id: this.nextEntityId++, weaponType, kind: 'flying',
+      x: startX, y: startY, rotation: 0, countdown: null
+    };
+    this.projectiles.push(projectile);
+    this.emit('projectileAdded', { id: projectile.id, weaponType, kind: 'flying', x: startX, y: startY });
+
+    let tick = 0;
+    this.addTask(() => {
+      tick++;
+      const point = trajectory[Math.min(tick, lastIndex)];
+      projectile.x = point.x;
+      projectile.y = point.y;
+      if (tick < lastIndex) return false;
+
+      this.removeProjectile(projectile);
+      if (!burst) {
+        this.emit('shotMissed', {});
+        this.endTurn();
+      } else {
+        this.burstCluster(burst, weaponDef, weaponType);
+      }
+      return true;
+    });
+  }
+
+  /**
+   * La bomba si apre: le bombette cadono e ognuna esplode dove tocca
+   */
+  burstCluster(burst, weaponDef, weaponType) {
+    const start = burst.onImpact ? liftOutOfTerrain(this.terrain, burst.x, burst.y) : burst;
+    this.emit('clusterBurst', { x: start.x, y: start.y, weaponType });
+
+    const world = {
+      terrain: this.terrain, targets: null,
+      waterLevel: this.waterLevel, width: this.width, height: this.height
+    };
+    const live = spawnBomblets({ ...burst, x: start.x, y: start.y }, clusterSeed(this.turnSeed), weaponDef.cluster.count)
+      .map((state, index) => {
+        const projectile = {
+          id: this.nextEntityId++, weaponType, kind: 'bomblet',
+          x: state.x, y: state.y, rotation: 0, countdown: null
+        };
+        this.projectiles.push(projectile);
+        this.emit('projectileAdded', { id: projectile.id, weaponType, kind: 'bomblet', x: state.x, y: state.y });
+        return { state, projectile, index };
+      });
+
+    let anyHit = false;
+    let remaining = live;
+    this.addTask(() => {
+      world.targets = this.physicsTargets();
+      remaining = remaining.filter(({ state, projectile, index }) => {
+        const outcome = stepBomblet(state, world);
+        projectile.x = state.x;
+        projectile.y = state.y;
+        projectile.rotation = Math.atan2(state.vy, state.vx);
+        if (!outcome) return true;
+
+        this.removeProjectile(projectile);
+        if (outcome.type === 'impact') {
+          const hits = this.explode(outcome.x, outcome.y, weaponDef, weaponType, { salt: index + 1, bomblet: true });
+          if (hits.length > 0) anyHit = true;
+          world.targets = this.physicsTargets(); // qualcuno può essere stato spinto o ucciso
+        } else if (outcome.type === 'water') {
+          this.emit('splash', { x: outcome.x, y: outcome.y });
+        }
+        return false;
+      });
+      if (remaining.length > 0) return false;
+
+      this.emit('clusterFinished', { anyHit });
+      this.afterTicks(EXPLOSION_SETTLE_TICKS, () => this.whenSettled(() => this.endTurn()));
+      return true;
+    });
+  }
+
   removeProjectile(projectile) {
     this.projectiles = this.projectiles.filter(p => p !== projectile);
     this.emit('projectileRemoved', { id: projectile.id });
@@ -639,12 +738,13 @@ export class GameSimulation {
   /**
    * Esplosione: cratere, casse, danni, punti e spinta
    */
-  explode(x, y, weaponDef, weaponType) {
+  explode(x, y, weaponDef, weaponType, { salt = 0, bomblet = false } = {}) {
     const radius = weaponDef.explosionRadius;
 
-    // Cratere frastagliato: il seme dipende da partita e passo, quindi è
-    // sempre lo stesso a parità di input (replay identici)
-    const crater = this.terrain.excavate(x, y, radius, this.seed + this.tick * 7919);
+    // Cratere frastagliato: il seme dipende da partita e passo (e, per più
+    // esplosioni nello stesso passo, da `salt`), quindi è sempre lo stesso
+    // a parità di input (replay identici)
+    const crater = this.terrain.excavate(x, y, radius, this.seed + this.tick * 7919 + salt * 104729);
     this.emit('terrainChanged', { x, y, radius: crater.maxRadius });
     this.crates.onTerrainChanged();
 
@@ -680,6 +780,7 @@ export class GameSimulation {
       hits.push({ beetleId: beetle.id, damage, percent, killed: beetle.isDead() });
     }
 
-    this.emit('explosion', { x, y, radius, weaponType, hits });
+    this.emit('explosion', { x, y, radius, weaponType, hits, bomblet });
+    return hits;
   }
 }

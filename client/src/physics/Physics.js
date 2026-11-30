@@ -280,6 +280,17 @@ export class Physics {
   }
 
   /**
+   * Percentuale della vita massima tolta da un'esplosione a una certa distanza:
+   * danno dell'arma × calo con la distanza, oppure il danno pieno per le armi
+   * con flatDamage (le bombette della bomba a grappolo: 15% fisso)
+   */
+  static damagePercentAt(distance, radius, weaponDef = null) {
+    const base = weaponDef ? weaponDef.damage : 30;
+    if (weaponDef && weaponDef.flatDamage) return base;
+    return base * (Physics.calculateDamagePercent(distance, radius) / 100);
+  }
+
+  /**
    * Applica danni da esplosione a tutti i beetle nell'area
    * Il danno è calcolato come percentuale del HP massimo del beetle
    * @param {number} centerX - Centro X esplosione
@@ -291,7 +302,6 @@ export class Physics {
    */
   static applyExplosionDamage(centerX, centerY, radius, beetles, weaponDef = null) {
     const damages = [];
-    const baseDamagePercent = weaponDef ? weaponDef.damage : 30; // Danno base dell'arma (default pallina di cacca)
     const knockbackMultiplier = weaponDef ? weaponDef.knockbackMultiplier : 1.0;
 
     for (const beetle of beetles) {
@@ -302,14 +312,10 @@ export class Physics {
       const distance = Math.sqrt(dx * dx + dy * dy);
 
       if (distance < radius) {
-        // Calcola percentuale di danno in base alla distanza
-        const distancePercent = Physics.calculateDamagePercent(distance, radius);
-
-        // Calcola il danno effettivo:
-        // (danno base arma) * (percentuale distanza / 100)
+        // Danno effettivo: (danno base arma) * (percentuale distanza / 100)
         // Es: Bazooka (85%) a distanza 0 = 85% del max HP
         // Es: Bazooka (85%) a distanza che da 60% = 85% * 0.6 = 51% del max HP
-        const effectiveDamagePercent = baseDamagePercent * (distancePercent / 100);
+        const effectiveDamagePercent = Physics.damagePercentAt(distance, radius, weaponDef);
 
         // Applica la percentuale all'HP massimo del beetle
         const damage = Math.ceil((beetle.maxHp * effectiveDamagePercent) / 100);
