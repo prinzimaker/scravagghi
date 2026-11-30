@@ -22,6 +22,8 @@ export const GameMode = {
   ...Difficulty // 'facile' | 'medio' | 'difficile' = contro il computer
 };
 const COMPUTER_TEAM = 1; // il computer gioca con il Team Rosso
+/** Chiave della scena con l'animazione "Come si gioca" (scenes/HowToPlayScene.js) */
+export const HOW_TO_PLAY_KEY = 'HowToPlayScene';
 
 /**
  * Scena principale: disegna la partita e raccoglie l'input.
@@ -37,8 +39,12 @@ const COMPUTER_TEAM = 1; // il computer gioca con il Team Rosso
  * sim/ComputerPlayer.js invece che dalla tastiera.
  */
 export class GameScene extends Phaser.Scene {
-  constructor() {
-    super({ key: 'GameScene' });
+  /**
+   * @param {object} [config] - configurazione della scena (le sottoclassi, come
+   *   HowToPlayScene, passano la loro chiave)
+   */
+  constructor(config = { key: 'GameScene' }) {
+    super(config);
   }
 
   /**
@@ -68,6 +74,7 @@ export class GameScene extends Phaser.Scene {
    * @param {object} [data.replay] - registro da rivedere invece di una partita nuova
    * @param {string} [data.mode] - modalità (GameMode); senza, si mostra la schermata iniziale
    * @param {boolean} [data.showMenu] - senza modalità: apre subito il menu (tasto M)
+   * @param {number} [data.seed] - campo di gioco da usare (altrimenti ?seed=N o uno nuovo)
    */
   create(data = {}) {
     console.log('🎮 GameScene created');
@@ -93,7 +100,8 @@ export class GameScene extends Phaser.Scene {
     } else {
       // ?seed=123 nell'URL ripete la stessa mappa (utile per i test)
       const seedParam = Number(new URLSearchParams(window.location.search).get('seed'));
-      this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
+      if (Number.isFinite(data.seed) && data.seed > 0) this.gameSeed = data.seed;
+      else this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
       this.sim = new GameSimulation({ seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight });
       this.recorder = new ReplayRecorder(this.sim);
     }
@@ -250,10 +258,23 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Schermata iniziale: il campo di gioco è già disegnato (mappa, scarafaggi,
-   * titolo) e un invito a cliccare. Clic (o INVIO / SPAZIO) apre il menu.
+   * Schermata iniziale: l'animazione "Come si gioca" (HowToPlayScene) con
+   * l'invito a cliccare. Clic (o INVIO / SPAZIO) apre il menu.
+   * Se quella scena non c'è, resta la schermata fissa qui sotto.
    */
   showTitleScreen() {
+    if (this.scene.key !== HOW_TO_PLAY_KEY && this.scene.get(HOW_TO_PLAY_KEY)) {
+      this.scene.start(HOW_TO_PLAY_KEY);
+      return;
+    }
+    this.showStaticTitleScreen();
+  }
+
+  /**
+   * Schermata iniziale fissa: il campo di gioco già disegnato (mappa,
+   * scarafaggi, titolo) e un invito a cliccare
+   */
+  showStaticTitleScreen() {
     this.closeMenus();
     this.setHudVisible(false);
 
