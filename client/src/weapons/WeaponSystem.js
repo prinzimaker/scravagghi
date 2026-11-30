@@ -106,6 +106,7 @@ export const WeaponDefinitions = {
     delayedExplosion: true,
     explosionDelay: 5000, // 5 secondi
     knockbackMultiplier: 2.0, // Knockback forte
+    bombPrep: true, // si accende (suono della miccia) prima del lancio
     // Tipo di lancio
     launchType: 'throw'
   },
