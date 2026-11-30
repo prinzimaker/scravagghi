@@ -14,11 +14,21 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/frust/      - Frustrazione (timeout, miss)
  * /sounds/poop/prep/, /sounds/poop/throw/ - Preparazione e lancio della pallina
  * /sounds/bomb/prep/, /sounds/bomb/throw/ - Preparazione e lancio delle bombe
+ * /sounds/bomb/bounce/ - "Ding" metallico a ogni rimbalzo della bomba
+ * /sounds/boom/bomb/, /sounds/boom/dynamite/ - Botto della bomba a mano e del candelotto
+ * /sounds/boom/cluster/, /sounds/boom/bomblet/ - Bomba a grappolo che si apre, bombette
  * /sounds/walk/       - Passi (ripetuti mentre si cammina)
+ * /sounds/clock/tic/, /sounds/clock/tac/ - Tic tac del tempo del turno
  *
  * A questi si aggiungono (o si tolgono) i suoni scelti dal giocatore nel
  * pannello "Esclamazioni", salvati nel browser (vedi SoundStore.js).
  */
+/** Categorie delle "voci": ne suona una alla volta */
+const VOICE_CATEGORIES = ['byte-low', 'byte-med', 'byte-hig', 'kill', 'frust'];
+
+/** Botto dedicato per arma (le altre armi non hanno ancora un botto loro) */
+const BOOM_CATEGORY = { grenade: 'boom-bomb', dynamite: 'boom-dynamite' };
+
 export class SoundManager {
   constructor(scene) {
     this.scene = scene;
@@ -167,7 +177,10 @@ export class SoundManager {
    */
   playFrom(sounds, category) {
     if (!this.enabled) return;
-    this.scene.sound.stopAll();
+    // Una voce alla volta: zittisce le altre esclamazioni, non botti e tic tac
+    for (const id of VOICE_CATEGORIES) {
+      for (const sound of this.library[id] || []) if (sound.isPlaying) sound.stop();
+    }
     const sound = this.selectRandomSound(sounds, category);
     if (sound) sound.play();
   }
@@ -192,6 +205,76 @@ export class SoundManager {
 
   /** EVENT: lo scarafaggio lancia una bomba */
   onBombThrow() { this.playEffect('bomb-throw'); }
+
+  /**
+   * EVENT: la bomba rimbalza. Più il colpo è debole, più il "ding" è piano
+   * e un po' più basso. Ogni ding è un suono a sé, così i rimbalzi vicini
+   * si sovrappongono invece di tagliarsi.
+   * @param {number} strength - forza del rimbalzo, da 0 a 1
+   */
+  onBombBounce(strength = 1) {
+    if (!this.enabled) return;
+    const s = Math.max(0, Math.min(1, strength));
+    this.playOverlapping('bomb-bounce', {
+      volume: this.masterVolume * (0.15 + 0.85 * Math.sqrt(s)),
+      detune: -Math.round((1 - s) * 300) // fino a 3 semitoni sotto
+    });
+  }
+
+  /**
+   * EVENT: esplosione. Bomba a mano e candelotto hanno il loro botto, a tutto volume
+   * @param {string} weaponType
+   */
+  onExplosion(weaponType, bomblet = false) {
+    if (!this.enabled) return;
+    if (bomblet) {
+      // Botti in serie: se ne esplodono tante nello stesso istante, al massimo 3 insieme
+      const now = this.scene.time ? this.scene.time.now : 0;
+      if (now !== this.bombletFrame) {
+        this.bombletFrame = now;
+        this.bombletCount = 0;
+      }
+      if (++this.bombletCount > 3) return;
+      this.playOverlapping('boom-bomblet', { volume: this.masterVolume * 0.85 });
+      return;
+    }
+    if (!BOOM_CATEGORY[weaponType]) return;
+    this.playOverlapping(BOOM_CATEGORY[weaponType], { volume: this.masterVolume });
+  }
+
+  /** EVENT: la bomba a grappolo si apre in aria */
+  onClusterOpen() {
+    if (!this.enabled) return;
+    this.playOverlapping('boom-cluster', { volume: this.masterVolume });
+  }
+
+  /**
+   * EVENT: il tempo del turno passa (ogni mezzo secondo, "tic" e "tac" alternati).
+   * Parte piano e diventa sempre più forte man mano che il tempo finisce.
+   * @param {boolean} tock - true per il "tac"
+   * @param {number} urgency - da 0 (turno appena iniziato) a 1 (tempo scaduto)
+   */
+  onClockTick(tock, urgency = 0) {
+    if (!this.enabled) return;
+    const u = Math.max(0, Math.min(1, urgency));
+    this.playOverlapping(tock ? 'clock-tac' : 'clock-tic', {
+      volume: this.masterVolume * (0.08 + 0.92 * u * u)
+    });
+  }
+
+  /**
+   * Suona un suono a caso della categoria come suono a sé (con volume o tono
+   * propri), così suoni vicini si sovrappongono invece di tagliarsi
+   */
+  playOverlapping(categoryId, config) {
+    const sound = this.selectRandomSound(this.library[categoryId], categoryId);
+    if (!sound) return;
+    try {
+      this.scene.sound.play(sound.key, config);
+    } catch (error) {
+      sound.play();
+    }
+  }
 
   /**
    * Passi: il suono si ripete finché lo scarafaggio cammina

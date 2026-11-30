@@ -25,6 +25,8 @@ export const SIM_HZ = 60;
 export const SIM_DT = 1 / SIM_HZ;
 
 export const TURN_TIME_MS = 10000;
+/** Ogni quanto suona il tic tac del tempo del turno (ms) */
+export const CLOCK_BEAT_MS = 500;
 const POOP_CHARGE_TICKS = 42;      // la pallina di cacca "cresce" prima del lancio (~0,7 s)
 export const BOMB_PREP_TICKS = 24;        // la bomba a mano si accende prima del lancio (~0,4 s)
 const EXPLOSION_SETTLE_TICKS = 30; // pausa dopo un'esplosione prima di aspettare le cadute
@@ -366,7 +368,16 @@ export class GameSimulation {
     this.timerPaused = !!input.pauseTimer;
     if (this.timerPaused) return;
 
+    const before = this.turnTimeLeft;
     this.turnTimeLeft = Math.max(0, this.turnTimeLeft - SIM_DT * 1000);
+    // Tic tac ogni mezzo secondo, sempre più forte man mano che il tempo finisce
+    const beat = Math.ceil(this.turnTimeLeft / CLOCK_BEAT_MS);
+    if (beat < Math.ceil(before / CLOCK_BEAT_MS) && this.turnTimeLeft > 0) {
+      this.emit('clockTick', {
+        tock: beat % 2 === 0,
+        urgency: Math.round((1 - this.turnTimeLeft / TURN_TIME_MS) * 100) / 100
+      });
+    }
     if (this.turnTimeLeft === 0) {
       // Tempo scaduto: penalità del 25% degli HP
       const beetle = this.activeBeetle;
@@ -587,6 +598,14 @@ export class GameSimulation {
 
       projectile.x = restPoint.x;
       projectile.y = restPoint.y;
+      if (point.event === 'bounce' && pointIndex === tick) {
+        // Rimbalzo: forza 0..1 (1 = colpo pieno), per il "ding" più o meno forte
+        const strength = Math.min(1, Math.round(point.impactSpeed / weaponDef.maxVelocity * 100) / 100);
+        this.emit('bounced', {
+          id: projectile.id, weaponType, x: point.x, y: point.y,
+          bounce: point.bounceCount, strength
+        });
+      }
       if (point.x !== prevPoint.x || point.y !== prevPoint.y) {
         projectile.rotation = Math.atan2(point.y - prevPoint.y, point.x - prevPoint.x);
       }

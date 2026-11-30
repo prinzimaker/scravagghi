@@ -57,9 +57,38 @@
       "TIRO1.WAV",
       "TIRO2.WAV",
       "TIRO3.WAV"
+    ],
+    "bounce": [
+      "DING1.WAV",
+      "DING2.WAV",
+      "DING3.WAV"
+    ]
+  },
+  "boom": {
+    "bomb": [
+      "BOMBA.WAV"
+    ],
+    "dynamite": [
+      "CANDELOTTO.WAV"
+    ],
+    "cluster": [
+      "APERTURA.WAV"
+    ],
+    "bomblet": [
+      "BOTTO1.WAV",
+      "BOTTO2.WAV",
+      "BOTTO3.WAV"
     ]
   },
   "walk": [
     "PASSI.WAV"
-  ]
+  ],
+  "clock": {
+    "tic": [
+      "TIC.WAV"
+    ],
+    "tac": [
+      "TAC.WAV"
+    ]
+  }
 }

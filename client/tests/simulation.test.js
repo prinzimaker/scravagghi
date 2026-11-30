@@ -1,7 +1,7 @@
 // Test della simulazione senza browser: `npm test` (Node 20+)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GameSimulation, SIM_HZ, TURN_TIME_MS, NO_INPUT, BOMB_PREP_TICKS } from '../src/sim/GameSimulation.js';
+import { GameSimulation, SIM_HZ, TURN_TIME_MS, CLOCK_BEAT_MS, NO_INPUT, BOMB_PREP_TICKS } from '../src/sim/GameSimulation.js';
 import { WeaponType, CrateContents } from '../src/weapons/WeaponSystem.js';
 import { CrateField } from '../src/sim/CrateField.js';
 
@@ -236,4 +236,37 @@ test('la bomba a mano si accende prima del lancio, la pallina si prepara', () =>
   assert.equal(sim.projectiles.length, 0);
   for (let i = 0; i < BOMB_PREP_TICKS; i++) sim.step(NO_INPUT);
   assert.ok(sim.drainEvents().some(e => e.type === 'projectileAdded'));
+});
+
+test('la bomba a mano manda un evento a ogni rimbalzo, sempre uguale', () => {
+  const bounces = () => {
+    const { events } = play(4242, { 1: { action: { type: 'shoot', weapon: WeaponType.GRENADE, angle: 45, power: 0.7 } } }, 600);
+    return events.filter(e => e.type === 'bounced');
+  };
+  const a = bounces();
+  assert.ok(a.length >= 2, 'almeno due rimbalzi');
+  a.forEach((e, i) => {
+    assert.equal(e.bounce, i + 1);
+    assert.ok(e.strength >= 0 && e.strength <= 1, `forza ${e.strength}`);
+    assert.equal(e.weaponType, WeaponType.GRENADE);
+  });
+  assert.deepEqual(bounces(), a);
+});
+
+test('il tempo del turno fa tic tac ogni mezzo secondo, sempre più forte, e si ferma in pausa', () => {
+  const sim = new GameSimulation({ seed: 777 });
+  sim.start();
+  sim.drainEvents();
+  const ticks = [];
+  for (let t = 0; t < 700; t++) {
+    sim.step({ ...NO_INPUT, pauseTimer: t >= 100 && t < 200 });
+    ticks.push(...sim.drainEvents().filter(e => e.type === 'clockTick'));
+  }
+  assert.equal(ticks.length, TURN_TIME_MS / CLOCK_BEAT_MS - 1); // l'ultimo battito è lo scadere
+  ticks.forEach((e, i) => {
+    assert.equal(e.tock, i % 2 === 1, 'tic e tac alternati');
+    if (i > 0) assert.ok(e.urgency > ticks[i - 1].urgency, 'sempre più forte');
+  });
+  // nessun tic tac mentre il tempo è fermo
+  assert.ok(!ticks.some(e => e.tick > 101 + 1 && e.tick < 200));
 });
