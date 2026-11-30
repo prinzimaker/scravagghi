@@ -21,6 +21,8 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/walk/       - Passi (ripetuti mentre si cammina)
  * /sounds/clock/tic/, /sounds/clock/tac/ - Tic tac del tempo del turno
  * /sounds/clock/gong/ - GONG quando il tempo scade
+ * /sounds/weather/rain/ - Pioggia (in loop, solo nelle partite piovose)
+ * /sounds/weather/thunder/ - Tuono dopo un lampo
  *
  * A questi si aggiungono (o si tolgono) i suoni scelti dal giocatore nel
  * pannello "Esclamazioni", salvati nel browser (vedi SoundStore.js).
@@ -28,6 +30,9 @@ import { assetUrl } from '../utils/assetUrl.js';
 /** Categorie delle "voci": ne suona una alla volta */
 /** Volume del primo tic tac, in decibel sotto il volume pieno */
 const CLOCK_MIN_DB = -45;
+
+/** Categorie che si ripetono in loop */
+const LOOP_CATEGORIES = ['walk', 'rain'];
 
 const VOICE_CATEGORIES = ['byte-low', 'byte-med', 'byte-hig', 'kill', 'frust'];
 
@@ -39,6 +44,8 @@ export class SoundManager {
     this.scene = scene;
     this.library = {}; // { categoria: [suoni] }, vedi SOUND_CATEGORIES
     this.walkSound = null;
+    this.rainSound = null;
+    this.rainVolume = 0;
     this.lastPlayed = {}; // Traccia ultimo suono riprodotto per evitare ripetizioni
     this.masterVolume = 1.0;
     this.enabled = true;
@@ -140,7 +147,7 @@ export class SoundManager {
     this.library = {};
     for (const category of SOUND_CATEGORIES) {
       this.library[category.id] = (lists[category.id] || [])
-        .map(entry => this.createSound(entry.key, category.id === 'walk'))
+        .map(entry => this.createSound(entry.key, LOOP_CATEGORIES.includes(category.id)))
         .filter(Boolean);
     }
     console.log('🔊 Audio:', SOUND_CATEGORIES.map(c => `${c.id} ${this.library[c.id].length}`).join(', '));
@@ -293,6 +300,39 @@ export class SoundManager {
   }
 
   /**
+   * Pioggia: il suono si ripete per tutta la partita, piano (non deve coprire le voci)
+   * @param {boolean} raining
+   * @param {number} intensity - da 0,5 (pioviggine) a 1 (acquazzone)
+   */
+  setRain(raining, intensity = 1) {
+    if (raining && this.enabled) {
+      this.rainVolume = 0.12 + 0.18 * Math.max(0, Math.min(1, intensity));
+      if (this.rainSound && this.rainSound.isPlaying) return;
+      this.rainSound = this.selectRandomSound(this.library.rain, 'rain');
+      if (this.rainSound) {
+        this.rainSound.setVolume(this.masterVolume * this.rainVolume);
+        this.rainSound.play();
+      }
+    } else if (this.rainSound) {
+      if (this.rainSound.isPlaying) this.rainSound.stop();
+      this.rainSound = null;
+    }
+  }
+
+  /**
+   * EVENT: tuono dopo un lampo. Lontano = più piano e più cupo
+   * @param {number} distance - da 0 (vicino) a 1 (lontano)
+   */
+  onThunder(distance = 0.5) {
+    if (!this.enabled) return;
+    const d = Math.max(0, Math.min(1, distance));
+    this.playOverlapping('thunder', {
+      volume: this.masterVolume * (0.85 - 0.55 * d),
+      detune: -Math.round(d * 400)
+    });
+  }
+
+  /**
    * Passi: il suono si ripete finché lo scarafaggio cammina
    * @param {boolean} walking
    */
@@ -349,6 +389,7 @@ export class SoundManager {
   setMasterVolume(volume) {
     this.masterVolume = Math.max(0, Math.min(1, volume));
     this.allSounds().forEach(sound => sound.setVolume(this.masterVolume));
+    if (this.rainSound) this.rainSound.setVolume(this.masterVolume * this.rainVolume);
   }
 
   allSounds() {
@@ -378,5 +419,6 @@ export class SoundManager {
     this.allSounds().forEach(sound => { if (sound && sound.destroy) sound.destroy(); });
     this.library = {};
     this.walkSound = null;
+    this.rainSound = null;
   }
 }

@@ -25,6 +25,15 @@ Aggiungendo `?seed=NUMERO` all'indirizzo (es. `http://localhost:3000/?seed=777`)
 le casse e il resto della generazione sono sempre gli stessi: utile per provare e confrontare.
 Senza seed si usa l'ora corrente, quindi ogni partita è diversa.
 
+### 🌧️ Tempo piovoso
+
+Circa una partita su quattro si gioca sotto la pioggia: cielo coperto, nuvole grigie,
+lampi sullo sfondo con il tuono che arriva dopo, gocce che schizzano sul terreno.
+Lo decide il seed (stesso seed = stesso tempo, anche nei replay e online) ed è solo
+grafica e suono: la fisica non cambia. Per provarlo: `?meteo=pioggia` o `?meteo=sereno`
+(solo nelle partite locali; es. `?seed=42` piove già da solo). Pioggia e tuoni si
+possono sostituire dal menu → 5 Esclamazioni.
+
 ## 🎯 Come si gioca
 
 ### Modalità

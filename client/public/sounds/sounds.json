@@ -96,5 +96,15 @@
     "gong": [
       "GONG.WAV"
     ]
+  },
+  "weather": {
+    "rain": [
+      "PIOGGIA.WAV"
+    ],
+    "thunder": [
+      "TUONO1.WAV",
+      "TUONO2.WAV",
+      "TUONO3.WAV"
+    ]
   }
 }
