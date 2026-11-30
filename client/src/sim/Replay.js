@@ -23,7 +23,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // registrate con la versione 1 non si rigiocherebbero identiche)
 // 3: tempo scaduto toglie il 5% della vita (prima il 25%)
 // 4: quando piove la bomba a mano rimbalza più morbida (terreno bagnato)
-export const REPLAY_VERSION = 4;
+// 5: rocce di marmo nel terreno, frane e massi che schiacciano gli scarafaggi
+export const REPLAY_VERSION = 5;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

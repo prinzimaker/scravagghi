@@ -97,7 +97,8 @@ Se uno scarabeo cade:
 - Cumuli di terra
 - Crateri
 - Cunicoli
-- Collassi improvvisi
+- Collassi improvvisi: la terra rimasta sospesa cade, e se cade addosso a uno scarabeo lo schiaccia (50% di vita per ogni "volume-scarabeo" di terra, almeno un volume)
+- Rocce di marmo sepolte: resistono di più alle esplosioni; quando restano scoperte cadono, scivolano e rotolano giù come massi e schiacciano chi trovano (100% di vita per ogni volume-scarabeo di roccia). Con la pioggia scivolano sul fango. Dettagli in [REGOLE.md](REGOLE.md)
 
 ### Superfici
 - Terra asciutta

@@ -68,6 +68,13 @@ export function snapshotGameState(sim) {
       y: round(p.y),
       countdown: p.countdown
     })),
+    rocks: sim.rocks ? sim.rocks.moving.map(r => ({
+      id: r.id,
+      x: r.ax,
+      y: r.ay,
+      vx: round(r.vx),
+      vy: round(r.vy)
+    })) : [],
     terrainHash: fnv1a(sim.terrain.data)
   };
 }

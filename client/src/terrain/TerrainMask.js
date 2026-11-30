@@ -10,6 +10,16 @@ export class TerrainMask {
   static MIN_FALLING_CHUNK = 12;     // pezzi sospesi più piccoli (pixel) diventano polvere
   static MAX_FALLING_CHUNK = 40000;  // pezzi più grandi (pixel) si considerano appoggiati
 
+  // Valori della maschera
+  static EMPTY = 0;
+  static DIRT = 1;
+  static MARBLE = 2;
+  /**
+   * Il marmo resiste alle esplosioni: si sbriciola solo dentro questa
+   * frazione del bordo del cratere (la terra fino al bordo intero)
+   */
+  static MARBLE_RESISTANCE = 0.4;
+
   constructor(width, height) {
     this.width = width;
     this.height = height;
@@ -18,14 +28,24 @@ export class TerrainMask {
   }
 
   /**
-   * Controlla se un pixel è solido
+   * Controlla se un pixel è solido (terra o marmo)
    */
   isSolid(x, y) {
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) {
       return false;
     }
     const index = Math.floor(y) * this.width + Math.floor(x);
-    return this.data[index] === 1;
+    return this.data[index] !== 0;
+  }
+
+  /**
+   * Controlla se un pixel è marmo
+   */
+  isMarble(x, y) {
+    if (x < 0 || x >= this.width || y < 0 || y >= this.height) {
+      return false;
+    }
+    return this.data[Math.floor(y) * this.width + Math.floor(x)] === TerrainMask.MARBLE;
   }
 
   /**
@@ -100,6 +120,7 @@ export class TerrainMask {
     for (let y = minY; y < maxY; y++) {
       for (let x = minX; x < maxX; x++) {
         if (!this.isSolid(x, y)) continue;
+        const marble = this.data[y * this.width + x] === TerrainMask.MARBLE;
         const dx = x - centerX;
         const dy = y - centerY;
         const dist = Math.sqrt(dx * dx + dy * dy);
@@ -113,8 +134,9 @@ export class TerrainMask {
         let edge = radius * (rim[i0] + (rim[i1] - rim[i0]) * s);
         edge += (TerrainMask.hash(grainSeed, x, y) - 0.5) * 2 * grain;
 
-        let remove = dist <= edge;
-        for (let c = 0; c < chunks.length && !remove; c++) {
+        // Il marmo si sbriciola solo vicino al centro, e le zolle non lo staccano
+        let remove = dist <= (marble ? edge * TerrainMask.MARBLE_RESISTANCE : edge);
+        for (let c = 0; c < chunks.length && !remove && !marble; c++) {
           const cx = x - chunks[c].x;
           const cy = y - chunks[c].y;
           remove = cx * cx + cy * cy <= chunks[c].rSq;
@@ -150,6 +172,7 @@ export class TerrainMask {
    * @returns {{falls: Array<{pixels:number[], dy:number, minX:number, minY:number, maxX:number, maxY:number}>,
    *            dust: Array<{minX:number, minY:number, maxX:number, maxY:number}>}}
    *          `pixels` sono gli indici (y * width + x) PRIMA della caduta; i bordi max sono esclusi.
+   *          Terra e marmo cadono insieme e restano quello che erano.
    */
   settleFloating(region = null, minSize = TerrainMask.MIN_FALLING_CHUNK, maxSize = TerrainMask.MAX_FALLING_CHUNK) {
     const w = this.width;
@@ -177,7 +200,7 @@ export class TerrainMask {
     for (let sy = y0; sy < y1; sy++) {
       for (let sx = x0; sx < x1; sx++) {
         const start = sy * w + sx;
-        if (data[start] !== 1 || mark[start] !== 0) continue;
+        if (data[start] === 0 || mark[start] !== 0) continue;
 
         const visited = [];
         let top = 0;
@@ -204,7 +227,7 @@ export class TerrainMask {
             else if (k === 1) { if (x === 0) continue; q = p - 1; }
             else if (k === 2) { if (x === w - 1) continue; q = p + 1; }
             else q = p + w;
-            if (data[q] !== 1) continue;
+            if (data[q] === 0) continue;
             if (mark[q] === 1) anchored = true;
             else if (mark[q] === 0) { mark[q] = 3; stack[top++] = q; visited.push(q); }
           }
@@ -224,9 +247,11 @@ export class TerrainMask {
     const result = { falls: [], dust: [] };
     if (chunks.length === 0) return result;
 
-    // Tolti tutti dalla mappa: ognuno verrà rimesso dove atterra
+    // Tolti tutti dalla mappa (ricordando se erano terra o marmo):
+    // ognuno verrà rimesso dove atterra
     for (const chunk of chunks) {
-      for (const p of chunk.pixels) data[p] = 0;
+      chunk.values = new Uint8Array(chunk.pixels.length);
+      chunk.pixels.forEach((p, i) => { chunk.values[i] = data[p]; data[p] = 0; });
     }
 
     // Prima i più bassi; a parità, quello trovato prima
@@ -252,8 +277,14 @@ export class TerrainMask {
         if (free < dy) dy = free;
       }
 
-      for (const p of chunk.pixels) data[p + dy * w] = 1;
-      if (dy > 0) result.falls.push({ ...chunk, dy });
+      chunk.pixels.forEach((p, i) => { data[p + dy * w] = chunk.values[i]; });
+      if (dy > 0) {
+        const { values, ...fall } = chunk;
+        // marble: quanti pixel del pezzo sono marmo (0 = solo terra)
+        let marble = 0;
+        for (let i = 0; i < values.length; i++) if (values[i] === TerrainMask.MARBLE) marble++;
+        result.falls.push({ ...fall, dy, marble });
+      }
     }
     return result;
   }

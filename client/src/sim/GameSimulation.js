@@ -8,6 +8,7 @@ import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
 import { Beetle } from './Beetle.js';
 import { CrateField } from './CrateField.js';
 import { snapshotGameState, hashGameState } from './GameState.js';
+import { placeMarbleRocks, RockField, rockGround, fallCrushPercent } from './Rocks.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
 /**
@@ -52,8 +53,9 @@ export class GameSimulation {
    * @param {number} [options.height=600]
    * @param {string} [options.meteo] - 'pioggia' o 'sereno' per forzare il tempo
    *   (solo prove locali; finisce nel registro della partita)
+   * @param {boolean} [options.rocks=true] - rocce di marmo nel terreno
    */
-  constructor({ seed, width = 1200, height = 600, meteo = null }) {
+  constructor({ seed, width = 1200, height = 600, meteo = null, rocks = true }) {
     this.seed = seed;
     // Il tempo dipende dal seed: con la pioggia i rimbalzi sono più morbidi
     this.meteo = meteo === 'pioggia' || meteo === 'sereno' ? meteo : null;
@@ -84,6 +86,9 @@ export class GameSimulation {
     this.winnerTeam = null;
 
     this.terrain = GameSimulation.generateTerrain(seed, width, height);
+    // Rocce di marmo sepolte; con la pioggia i massi scivolano sul fango
+    this.marbleRocks = rocks ? placeMarbleRocks(this.terrain, seed, this.waterLevel) : [];
+    this.rocks = new RockField(this.terrain, { waterLevel: this.waterLevel, ground: rockGround(this.weather) });
     this.physics = new BeetlePhysics(this.terrain, this.waterLevel);
     this.crates = new CrateField(this.terrain, this.physics, seed, (type, data) => this.emit(type, data));
     this.beetles = this.createBeetles();
@@ -212,6 +217,7 @@ export class GameSimulation {
     const keep = tasks.filter(task => !task());
     this.tasks = this.phase === 'gameOver' ? [] : keep.concat(this.tasks);
 
+    this.updateRocks();
     this.updateBeetlePhysics();
     return actions;
   }
@@ -357,7 +363,8 @@ export class GameSimulation {
     this.teamId = justPlayed === 0 ? 1 : 0;
     if (this.teamId === 0) this.turn++;
 
-    this.afterTicks(NEXT_TURN_TICKS, () => this.startTurn());
+    // Il turno dopo parte quando i massi si sono fermati
+    this.afterTicks(NEXT_TURN_TICKS, () => this.whenSettled(() => this.startTurn(), { beetles: false }));
   }
 
   endGame() {
@@ -485,12 +492,16 @@ export class GameSimulation {
   }
 
   /**
-   * Aspetta che nessuno scarafaggio stia più cadendo o volando (max 5 s)
+   * Aspetta che nessuno scarafaggio stia più cadendo o volando e che nessun
+   * masso stia rotolando (max 5 s)
+   * @param {Function} fn
+   * @param {{beetles?: boolean}} [options] - beetles:false aspetta solo i massi
    */
-  whenSettled(fn) {
+  whenSettled(fn, { beetles = true } = {}) {
     let waited = 0;
     const check = () => {
-      if (!this.physics.anyAirborne(this.beetles) || waited >= MAX_SETTLE_TICKS) {
+      const busy = (beetles && this.physics.anyAirborne(this.beetles)) || this.rocks.moving.length > 0;
+      if (!busy || waited >= MAX_SETTLE_TICKS) {
         fn();
         return true;
       }
@@ -776,9 +787,8 @@ export class GameSimulation {
     this.emit('terrainChanged', { x, y, radius: crater.maxRadius });
 
     // La terra rimasta sospesa nel vuoto cade giù (vedi TerrainMask.settleFloating)
-    const { falls, dust } = this.terrain.settleFloating(crater);
-    if (falls.length || dust.length) this.emit('terrainFell', { falls, dust });
-    this.crates.onTerrainChanged();
+    // e le rocce di marmo scoperte si staccano e rotolano
+    const crushes = this.settleTerrain(crater);
 
     const damages = Physics.applyExplosionDamage(x, y, radius, this.physicsTargets(), weaponDef);
     const attacker = this.activeBeetle;
@@ -813,6 +823,118 @@ export class GameSimulation {
     }
 
     this.emit('explosion', { x, y, radius, weaponType, hits, bomblet });
+
+    // Terra e marmo caduti addosso (dopo il botto: chi è già morto non conta)
+    for (const crush of crushes) this.crushBeetle(crush.beetle, crush.percent, crush.material);
     return hits;
+  }
+
+  // --- Frane e rocce di marmo ------------------------------------------
+
+  /**
+   * Dopo un cambiamento del terreno in `region`: fa cadere la terra sospesa,
+   * stacca le rocce di marmo che possono muoversi (e fa cadere quello che
+   * stava appoggiato sopra di loro). Restituisce chi è stato schiacciato
+   * dalle frane, senza ancora togliere la vita.
+   */
+  settleTerrain(region) {
+    const crushes = [];
+    let regions = [region];
+    for (let round = 0; round < 6 && regions.length > 0; round++) {
+      const next = [];
+      for (const area of regions) {
+        const { falls, dust } = this.terrain.settleFloating(area);
+        if (falls.length || dust.length) this.emit('terrainFell', { falls, dust });
+        for (const fall of falls) {
+          for (const beetle of this.beetles) {
+            if (!beetle.isAlive()) continue;
+            const { percent, marble } = fallCrushPercent(fall, beetle, this.terrain);
+            if (percent > 0) crushes.push({ beetle, percent, material: marble > 0 ? 'marmo' : 'terra' });
+          }
+        }
+
+        // Le rocce toccate dal buco o dalla frana
+        const touched = [area, ...falls.map(f => ({ minX: f.minX, minY: f.minY, maxX: f.maxX, maxY: f.maxY + f.dy }))];
+        for (const zone of touched) {
+          for (const rock of this.rocks.wake(zone)) {
+            if (rock.crumbled) {
+              // La terra che teneva la roccia si è sbriciolata
+              const r = Math.max(rock.width, rock.height) / 2 + 4;
+              this.emit('terrainChanged', { x: rock.ax + rock.width / 2, y: rock.ay + rock.height / 2, radius: r });
+            }
+            this.emit('rockLifted', {
+              id: rock.id, pixels: rock.from, count: rock.count,
+              minX: rock.ax, minY: rock.ay, width: rock.width, height: rock.height,
+              cx: rock.cx, cy: rock.cy
+            });
+            // Quello che stava sopra la roccia ora è sospeso
+            next.push({ minX: rock.ax - 1, minY: rock.ay - 1, maxX: rock.ax + rock.width + 1, maxY: rock.ay + rock.height + 1 });
+          }
+        }
+      }
+      regions = next;
+    }
+    this.crates.onTerrainChanged();
+
+    // Uno scarafaggio schiacciato da più pezzi: si somma
+    const total = new Map();
+    for (const c of crushes) {
+      const prev = total.get(c.beetle);
+      total.set(c.beetle, prev
+        ? { beetle: c.beetle, percent: Math.min(100, prev.percent + c.percent), material: prev.material === 'marmo' ? 'marmo' : c.material }
+        : c);
+    }
+    return [...total.values()];
+  }
+
+  /**
+   * Massi di marmo che cadono e rotolano: un passo
+   */
+  updateRocks() {
+    if (this.rocks.moving.length === 0) return;
+    const { crushes, landed, sank, bumps } = this.rocks.step(this.beetles);
+
+    for (const bump of bumps) this.emit('rockBump', bump);
+    for (const { rock, beetle, percent } of crushes) {
+      // Se sopravvive viene spinto via nella direzione del masso
+      const push = { vx: Math.sign(rock.vx || 1) * 120, vy: -180 };
+      this.crushBeetle(beetle, percent, 'marmo', push);
+    }
+    for (const rock of sank) {
+      this.emit('rockSank', { id: rock.id, x: rock.ax + rock.cx, y: this.waterLevel });
+    }
+    for (const done of landed) {
+      this.emit('rockLanded', {
+        id: done.rock.id, from: done.from, to: done.to, quarter: done.quarter,
+        minX: done.minX, minY: done.minY, maxX: done.maxX, maxY: done.maxY
+      });
+    }
+    if (landed.length || sank.length) this.crates.onTerrainChanged();
+  }
+
+  /**
+   * Terra o marmo addosso: toglie `percent` della vita massima
+   */
+  crushBeetle(beetle, percent, material, push = null) {
+    if (!beetle.isAlive() || percent <= 0 || this.phase === 'gameOver') return;
+    const damage = Math.ceil(beetle.maxHealth * percent / 100);
+    beetle.takeDamage(damage);
+
+    // Punti all'attaccante come per le esplosioni
+    const attacker = this.activeBeetle;
+    const enemy = attacker && beetle.team_id !== attacker.team_id;
+    if (enemy) attacker.addScore(percent);
+    if (enemy && beetle.isDead()) attacker.addScore(500);
+
+    if (beetle.isDead()) {
+      beetle.airborne = false;
+      beetle.vx = 0;
+      beetle.vy = 0;
+    } else if (push) {
+      this.physics.launch(beetle, push.vx, push.vy);
+    }
+    this.emit('crushed', { beetleId: beetle.id, damage, percent, material, killed: beetle.isDead() });
+
+    if (beetle.isDead() && beetle === this.activeBeetle && this.phase === 'aiming') this.endTurn();
   }
 }
