@@ -453,15 +453,24 @@ export class GameScene extends Phaser.Scene {
         case 'shot':
           // Il mirino del giocatore si chiude da solo; quello del computer qui
           if (this.aimController.isAiming) this.aimController.stopAiming();
+          // La dinamite si accende sul posto
+          if (WeaponDefinitions[event.weaponType].launchType === 'place' && this.soundManager) {
+            this.soundManager.onBombPrep();
+          }
+          break;
+        case 'bombPreparing':
+          if (this.soundManager) this.soundManager.onBombPrep();
           break;
         case 'weaponSelected':
           this.aimController.setWeapon(event.weapon, WeaponDefinitions[event.weapon]);
           break;
         case 'poopCharging':
           this.showPoopCreation(event);
+          if (this.soundManager) this.soundManager.onPoopPrep();
           break;
         case 'projectileAdded':
           this.addProjectileSprite(event);
+          this.playThrowSound(event.weaponType);
           break;
         case 'projectileRemoved':
           this.removeProjectileSprite(event.id);
@@ -515,6 +524,16 @@ export class GameScene extends Phaser.Scene {
     if (deathSound && this.soundManager) {
       this.soundManager.onDeath();
     }
+  }
+
+  /**
+   * Suono del lancio: pallina o bomba (pistola, bazooka e dinamite no)
+   */
+  playThrowSound(weaponType) {
+    if (!this.soundManager) return;
+    const weaponDef = WeaponDefinitions[weaponType];
+    if (weaponType === WeaponType.POOP_BALL) this.soundManager.onPoopThrow();
+    else if (weaponDef && weaponDef.bombPrep) this.soundManager.onBombThrow();
   }
 
   /**
@@ -1379,6 +1398,13 @@ export class GameScene extends Phaser.Scene {
       if (view.isAlive()) view.animate(delta, this.getSlopeAngle(view.beetle));
     });
     this.updateProjectileSprites();
+
+    // Passi: il suono si ripete mentre lo scarafaggio di turno cammina
+    if (this.soundManager) {
+      const walker = this.sim.activeBeetle;
+      this.soundManager.setWalking(!!walker && this.sim.canMove() && this.sim.walkSpeed !== 0 &&
+        !walker.airborne && !this.sim.isJumping && !this.inMenus());
+    }
 
     const beetle = this.sim.activeBeetle;
     if (beetle && this.sim.phase === 'aiming') {

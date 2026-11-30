@@ -52,7 +52,17 @@ function generateManifest() {
       hig: getAudioFiles(path.join(SOUNDS_DIR, 'byte/hig'))
     },
     kill: getAudioFiles(path.join(SOUNDS_DIR, 'kill')),
-    frust: getAudioFiles(path.join(SOUNDS_DIR, 'frust'))
+    frust: getAudioFiles(path.join(SOUNDS_DIR, 'frust')),
+    // Effetti: preparazione e lancio di pallina e bombe, passi
+    poop: {
+      prep: getAudioFiles(path.join(SOUNDS_DIR, 'poop/prep')),
+      throw: getAudioFiles(path.join(SOUNDS_DIR, 'poop/throw'))
+    },
+    bomb: {
+      prep: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/prep')),
+      throw: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/throw'))
+    },
+    walk: getAudioFiles(path.join(SOUNDS_DIR, 'walk'))
   };
 
   // Conta i file totali
@@ -61,7 +71,10 @@ function generateManifest() {
     manifest.byte.med.length +
     manifest.byte.hig.length +
     manifest.kill.length +
-    manifest.frust.length;
+    manifest.frust.length +
+    manifest.poop.prep.length + manifest.poop.throw.length +
+    manifest.bomb.prep.length + manifest.bomb.throw.length +
+    manifest.walk.length;
 
   if (totalFiles === 0) {
     console.log('⚠️ No audio files found in /sounds/ directories');
@@ -88,6 +101,9 @@ function generateManifest() {
   console.log(`   - Byte/Hig: ${manifest.byte.hig.length} files`);
   console.log(`   - Kill: ${manifest.kill.length} files`);
   console.log(`   - Frust: ${manifest.frust.length} files`);
+  console.log(`   - Poop prep/throw: ${manifest.poop.prep.length}/${manifest.poop.throw.length} files`);
+  console.log(`   - Bomb prep/throw: ${manifest.bomb.prep.length}/${manifest.bomb.throw.length} files`);
+  console.log(`   - Walk: ${manifest.walk.length} files`);
   console.log(`   Total: ${totalFiles} audio files`);
   console.log('');
 

@@ -29,7 +29,14 @@ Il giocatore deve poter capire cosa è successo anche senza guardare lo schermo.
    │    ├── med/      ← Danno medio (25-50% HP)
    │    └── hig/      ← Danno alto (> 50% HP)
    ├── kill/          ← Morte
-   └── frust/         ← Frustrazione (timeout, colpo mancato)
+   ├── frust/         ← Frustrazione (timeout, colpo mancato)
+   ├── poop/
+   │    ├── prep/     ← Lo scarafaggio prepara la pallina (varianti a caso)
+   │    └── throw/    ← Lancia la pallina
+   ├── bomb/
+   │    ├── prep/     ← Accende la bomba (miccia)
+   │    └── throw/    ← Lancia la bomba
+   └── walk/          ← Passi (ripetuti mentre cammina)
 ```
 
 ---

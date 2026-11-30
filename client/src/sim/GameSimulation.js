@@ -25,6 +25,7 @@ export const SIM_DT = 1 / SIM_HZ;
 
 export const TURN_TIME_MS = 10000;
 const POOP_CHARGE_TICKS = 42;      // la pallina di cacca "cresce" prima del lancio (~0,7 s)
+export const BOMB_PREP_TICKS = 24;        // la bomba a mano si accende prima del lancio (~0,4 s)
 const EXPLOSION_SETTLE_TICKS = 30; // pausa dopo un'esplosione prima di aspettare le cadute
 const MAX_SETTLE_TICKS = 5 * SIM_HZ;
 const NEXT_TURN_TICKS = 60;
@@ -504,6 +505,10 @@ export class GameSimulation {
       // La pallina "cresce" prima del lancio
       this.emit('poopCharging', { beetleId: beetle.id, ticks: POOP_CHARGE_TICKS });
       this.afterTicks(POOP_CHARGE_TICKS, () => this.fireProjectile(shot));
+    } else if (weaponDef.bombPrep) {
+      // La bomba si accende prima di essere lanciata
+      this.emit('bombPreparing', { beetleId: beetle.id, weaponType, ticks: BOMB_PREP_TICKS });
+      this.afterTicks(BOMB_PREP_TICKS, () => this.fireProjectile(shot));
     } else {
       this.fireProjectile(shot);
     }

@@ -37,6 +37,13 @@ test('originali tolti e suoni del giocatore aggiunti in fondo', () => {
   assert.notEqual(again.kill.at(-1).key, lists.kill.at(-1).key);
 });
 
+test('suoni di partenza: 3 varianti per preparazione e lancio, 1 per i passi', () => {
+  for (const id of ['poop-prep', 'poop-throw', 'bomb-prep', 'bomb-throw']) {
+    assert.equal(manifestFiles(manifest, id).length, 3, id);
+  }
+  assert.equal(manifestFiles(manifest, 'walk').length, 1);
+});
+
 test('una categoria può restare vuota', () => {
   const hidden = manifestFiles(manifest, 'frust').map(f => `frust/${f}`);
   assert.deepEqual(mergeSoundLists(manifest, hidden, []).frust, []);

@@ -11,6 +11,9 @@ import {
  * /sounds/byte/hig/   - Danni alti (> 50% HP)
  * /sounds/kill/       - Morte
  * /sounds/frust/      - Frustrazione (timeout, miss)
+ * /sounds/poop/prep/, /sounds/poop/throw/ - Preparazione e lancio della pallina
+ * /sounds/bomb/prep/, /sounds/bomb/throw/ - Preparazione e lancio delle bombe
+ * /sounds/walk/       - Passi (ripetuti mentre si cammina)
  *
  * A questi si aggiungono (o si tolgono) i suoni scelti dal giocatore nel
  * pannello "Esclamazioni", salvati nel browser (vedi SoundStore.js).
@@ -18,7 +21,8 @@ import {
 export class SoundManager {
   constructor(scene) {
     this.scene = scene;
-    this.soundLibrary = SoundManager.emptyLibrary();
+    this.library = {}; // { categoria: [suoni] }, vedi SOUND_CATEGORIES
+    this.walkSound = null;
     this.lastPlayed = {}; // Traccia ultimo suono riprodotto per evitare ripetizioni
     this.masterVolume = 1.0;
     this.enabled = true;
@@ -27,8 +31,16 @@ export class SoundManager {
     this.loadId = 0;
   }
 
-  static emptyLibrary() {
-    return { byte: { low: [], med: [], hig: [] }, kill: [], frust: [] };
+  /**
+   * Vista per categorie "storiche" (byte/kill/frust), comoda per debug e test
+   */
+  get soundLibrary() {
+    const lib = (id) => this.library[id] || [];
+    return {
+      byte: { low: lib('byte-low'), med: lib('byte-med'), hig: lib('byte-hig') },
+      kill: lib('kill'),
+      frust: lib('frust')
+    };
   }
 
   /**
@@ -109,26 +121,22 @@ export class SoundManager {
    */
   buildLibrary(lists) {
     this.destroy();
-    const make = (categoryId) => (lists[categoryId] || [])
-      .map(entry => this.createSound(entry.key))
-      .filter(Boolean);
-    this.soundLibrary = {
-      byte: { low: make('byte-low'), med: make('byte-med'), hig: make('byte-hig') },
-      kill: make('kill'),
-      frust: make('frust')
-    };
-    const lib = this.soundLibrary;
-    console.log(`🔊 Audio: low ${lib.byte.low.length}, med ${lib.byte.med.length}, hig ${lib.byte.hig.length}, ` +
-      `kill ${lib.kill.length}, frust ${lib.frust.length}`);
+    this.library = {};
+    for (const category of SOUND_CATEGORIES) {
+      this.library[category.id] = (lists[category.id] || [])
+        .map(entry => this.createSound(entry.key, category.id === 'walk'))
+        .filter(Boolean);
+    }
+    console.log('🔊 Audio:', SOUND_CATEGORIES.map(c => `${c.id} ${this.library[c.id].length}`).join(', '));
   }
 
   /**
    * Crea un oggetto sound se il file esiste
    */
-  createSound(key) {
+  createSound(key, loop = false) {
     try {
       if (this.scene.cache.audio.exists(key)) {
-        return this.scene.sound.add(key, { volume: this.masterVolume });
+        return this.scene.sound.add(key, { volume: this.masterVolume, loop });
       }
       return null;
     } catch (error) {
@@ -164,26 +172,62 @@ export class SoundManager {
   }
 
   /**
+   * Suona un effetto (preparazione, lancio) senza interrompere gli altri suoni
+   */
+  playEffect(categoryId) {
+    if (!this.enabled) return;
+    const sound = this.selectRandomSound(this.library[categoryId], categoryId);
+    if (sound) sound.play();
+  }
+
+  /** EVENT: lo scarafaggio prepara la pallina (una di tre varianti a caso) */
+  onPoopPrep() { this.playEffect('poop-prep'); }
+
+  /** EVENT: lo scarafaggio lancia la pallina */
+  onPoopThrow() { this.playEffect('poop-throw'); }
+
+  /** EVENT: lo scarafaggio prepara una bomba (accende la miccia) */
+  onBombPrep() { this.playEffect('bomb-prep'); }
+
+  /** EVENT: lo scarafaggio lancia una bomba */
+  onBombThrow() { this.playEffect('bomb-throw'); }
+
+  /**
+   * Passi: il suono si ripete finché lo scarafaggio cammina
+   * @param {boolean} walking
+   */
+  setWalking(walking) {
+    if (walking && this.enabled) {
+      if (this.walkSound && this.walkSound.isPlaying) return;
+      this.walkSound = this.selectRandomSound(this.library.walk, 'walk');
+      if (this.walkSound) this.walkSound.play();
+    } else if (this.walkSound) {
+      if (this.walkSound.isPlaying) this.walkSound.stop();
+      this.walkSound = null;
+    }
+  }
+
+  /**
    * EVENT: onDamage - Giocatore subisce danno ma sopravvive
    * @param {string} intensity - 'low', 'med', 'hig'
    */
   onDamage(intensity = 'med') {
-    this.playFrom(this.soundLibrary.byte[intensity], `byte-${intensity}`);
+    this.playFrom(this.library[`byte-${intensity}`], `byte-${intensity}`);
   }
 
   /** EVENT: onDeath - Giocatore muore */
   onDeath() {
-    this.playFrom(this.soundLibrary.kill, 'kill');
+    this.playFrom(this.library.kill, 'kill');
   }
 
   /** EVENT: onTimeout - Giocatore non tira entro il tempo */
   onTimeout() {
-    this.playFrom(this.soundLibrary.frust, 'frust-timeout');
+    this.playFrom(this.library.frust, 'frust-timeout');
   }
 
   /** EVENT: onOffTarget - Il tiro manca completamente il bersaglio */
   onOffTarget() {
-    this.playFrom(this.soundLibrary.frust, 'frust-miss');
+    this.playFrom(this.library.frust, 'frust-miss');
   }
 
   /**
@@ -208,8 +252,7 @@ export class SoundManager {
   }
 
   allSounds() {
-    const lib = this.soundLibrary;
-    return [...lib.byte.low, ...lib.byte.med, ...lib.byte.hig, ...lib.kill, ...lib.frust];
+    return Object.values(this.library).flat();
   }
 
   /**
@@ -233,6 +276,7 @@ export class SoundManager {
   destroy() {
     if (this.scene.sound) this.scene.sound.stopAll();
     this.allSounds().forEach(sound => { if (sound && sound.destroy) sound.destroy(); });
-    this.soundLibrary = SoundManager.emptyLibrary();
+    this.library = {};
+    this.walkSound = null;
   }
 }

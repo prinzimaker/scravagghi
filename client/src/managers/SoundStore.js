@@ -17,7 +17,12 @@ export const SOUND_CATEGORIES = [
   { id: 'byte-med', folder: 'byte/med', label: 'Colpito, danno medio (25-50%)' },
   { id: 'byte-hig', folder: 'byte/hig', label: 'Colpito, danno alto (oltre il 50%)' },
   { id: 'kill', folder: 'kill', label: 'Scarafaggio morto' },
-  { id: 'frust', folder: 'frust', label: 'Frustrazione (tempo scaduto, colpo a vuoto)' }
+  { id: 'frust', folder: 'frust', label: 'Frustrazione (tempo scaduto, colpo a vuoto)' },
+  { id: 'poop-prep', folder: 'poop/prep', label: 'Preparazione della pallina' },
+  { id: 'poop-throw', folder: 'poop/throw', label: 'Lancio della pallina' },
+  { id: 'bomb-prep', folder: 'bomb/prep', label: 'Preparazione della bomba (miccia)' },
+  { id: 'bomb-throw', folder: 'bomb/throw', label: 'Lancio della bomba' },
+  { id: 'walk', folder: 'walk', label: 'Passi (si ripete mentre lo scarafaggio cammina)' }
 ];
 
 export const MAX_SOUND_BYTES = 3 * 1024 * 1024; // 3 MB per file
@@ -25,15 +30,15 @@ const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.ogg'];
 
 /**
  * File della categoria nel manifest sounds.json
- * ({ byte: { low, med, hig }, kill, frust })
+ * ({ byte: { low, med, hig }, kill, frust, poop: { prep, throw }, bomb: { prep, throw }, walk }):
+ * la cartella "byte/low" corrisponde a manifest.byte.low
  */
 export function manifestFiles(manifest, categoryId) {
-  if (!manifest) return [];
-  if (categoryId.startsWith('byte-')) {
-    const level = categoryId.slice(5);
-    return (manifest.byte && manifest.byte[level]) || [];
-  }
-  return manifest[categoryId] || [];
+  const category = SOUND_CATEGORIES.find(c => c.id === categoryId);
+  if (!manifest || !category) return [];
+  let node = manifest;
+  for (const part of category.folder.split('/')) node = node ? node[part] : undefined;
+  return Array.isArray(node) ? node : [];
 }
 
 /** Chiave di un suono originale nella cache audio di Phaser */

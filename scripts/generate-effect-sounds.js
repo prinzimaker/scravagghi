@@ -1,0 +1,148 @@
+#!/usr/bin/env node
+/**
+ * Genera i suoni "effetto" di partenza (sintetici, segnaposto):
+ *   sounds/poop/prep   preparazione della pallina (3 varianti)
+ *   sounds/poop/throw  lancio della pallina (3 varianti)
+ *   sounds/bomb/prep   preparazione della bomba, miccia (3 varianti)
+ *   sounds/bomb/throw  lancio della bomba (3 varianti)
+ *   sounds/walk        passi (1 suono, ripetuto mentre si cammina)
+ *
+ * Sono file WAV fatti con rumore e onde semplici, sempre uguali (seed fisso).
+ * Si possono sostituire con suoni veri mettendo i file nelle cartelle,
+ * oppure dal gioco (menu → 5 Esclamazioni).
+ *
+ * Uso: node scripts/generate-effect-sounds.js
+ */
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SOUNDS_DIR = path.join(__dirname, '../client/public/sounds');
+const RATE = 22050;
+
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function writeWav(file, samples) {
+  const data = Buffer.alloc(samples.length * 2);
+  let peak = 0;
+  for (const v of samples) peak = Math.max(peak, Math.abs(v));
+  const gain = peak > 0 ? 0.85 / peak : 1;
+  samples.forEach((v, i) => data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v * gain)) * 32767), i * 2));
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(RATE, 24);
+  header.writeUInt32LE(RATE * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(data.length, 40);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, Buffer.concat([header, data]));
+}
+
+const envelope = (t, dur, attack, release) =>
+  Math.min(1, t / attack) * Math.min(1, Math.max(0, (dur - t) / release));
+
+/** Sforzo + "squish" bagnato: grugnito basso con vibrato e rumore filtrato */
+function poopPrep(v) {
+  const r = rng(100 + v);
+  const dur = 0.6;
+  const base = [95, 120, 80][v];
+  const out = [];
+  let lp = 0;
+  let phase = 0;
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    const f = base * (1 + 0.35 * t / dur) * (1 + 0.06 * Math.sin(2 * Math.PI * (7 + v) * t));
+    phase += 2 * Math.PI * f / RATE;
+    const grunt = Math.sin(phase) + 0.4 * Math.sin(2 * phase) + 0.2 * Math.sin(3 * phase);
+    lp += 0.08 * ((r() * 2 - 1) - lp);
+    const squish = lp * (0.5 + 0.5 * Math.sin(2 * Math.PI * (11 + 3 * v) * t)) * 3;
+    out.push((grunt * 0.5 + squish) * envelope(t, dur, 0.06, 0.15));
+  }
+  return out;
+}
+
+/** Fruscio di lancio: rumore con filtro che sale, più un piccolo "plop" */
+function whoosh(seed, dur, low, high, plopFreq) {
+  const r = rng(seed);
+  const out = [];
+  let lp = 0;
+  let hp = 0;
+  let prev = 0;
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    const k = low + (high - low) * Math.sin(Math.PI * t / dur);
+    const n = r() * 2 - 1;
+    lp += k * (n - lp);
+    hp = 0.9 * (hp + lp - prev);
+    prev = lp;
+    const plop = t < 0.06 ? Math.sin(2 * Math.PI * plopFreq * t * (1 - t * 6)) * (1 - t / 0.06) : 0;
+    out.push(hp * 2 * envelope(t, dur, dur * 0.3, dur * 0.5) + plop * 0.8);
+  }
+  return out;
+}
+
+/** Miccia: scatto metallico e sfrigolio con scoppiettii */
+function bombPrep(v) {
+  const r = rng(300 + v);
+  const dur = 0.45;
+  const out = [];
+  let hp = 0;
+  let prev = 0;
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    const n = r() * 2 - 1;
+    hp = 0.7 * (hp + n - prev);
+    prev = n;
+    const click = t < 0.02 ? Math.sin(2 * Math.PI * (2200 + 400 * v) * t) * (1 - t / 0.02) : 0;
+    const crackle = r() < 0.004 ? (r() * 2 - 1) * 3 : 0;
+    const hiss = t > 0.03 ? hp * 0.5 * envelope(t - 0.03, dur - 0.03, 0.05, 0.1) : 0;
+    out.push(click + hiss + crackle * envelope(t, dur, 0.05, 0.1));
+  }
+  return out;
+}
+
+/** Passi: due piccoli colpetti secchi (si ripete mentre si cammina) */
+function walk() {
+  const r = rng(500);
+  const dur = 0.3;
+  const out = [];
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    let v = 0;
+    for (const start of [0, 0.15]) {
+      const dt = t - start;
+      if (dt >= 0 && dt < 0.035) v += (r() * 2 - 1) * (1 - dt / 0.035) * 0.8 + Math.sin(2 * Math.PI * 180 * dt) * (1 - dt / 0.035);
+    }
+    out.push(v);
+  }
+  return out;
+}
+
+const jobs = [];
+for (let v = 0; v < 3; v++) {
+  jobs.push([`poop/prep/SFORZO${v + 1}.WAV`, poopPrep(v)]);
+  jobs.push([`poop/throw/LANCIO${v + 1}.WAV`, whoosh(200 + v, 0.28 + 0.04 * v, 0.05, 0.35 + 0.1 * v, 220 + 60 * v)]);
+  jobs.push([`bomb/prep/MICCIA${v + 1}.WAV`, bombPrep(v)]);
+  jobs.push([`bomb/throw/TIRO${v + 1}.WAV`, whoosh(400 + v, 0.35 + 0.05 * v, 0.03, 0.22 + 0.06 * v, 140 + 30 * v)]);
+}
+jobs.push(['walk/PASSI.WAV', walk()]);
+
+for (const [rel, samples] of jobs) {
+  writeWav(path.join(SOUNDS_DIR, rel), samples);
+  console.log(`🔊 ${rel}`);
+}
