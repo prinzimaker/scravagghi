@@ -13,6 +13,12 @@ Il giocatore deve poter capire cosa è successo anche senza guardare lo schermo.
 
 ---
 
+> **Dal gioco**: il menu iniziale ha la voce **5 Esclamazioni**, dove ogni giocatore può
+> aggiungere, sostituire o togliere i suoni di ogni categoria. Quelle modifiche restano nel suo
+> browser e non toccano i file di questa cartella (vedi `client/README.md`).
+
+---
+
 ## 📂 Struttura Cartelle (OBBLIGATORIA)
 
 ```

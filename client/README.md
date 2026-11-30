@@ -40,6 +40,8 @@ Il menu chiede come giocare (tasti **1-4** o clic):
 | **3** | Contro il computer, medio: usa anche pistola e bomba a mano, sbaglia meno |
 | **4** | Contro il computer, difficile: usa anche il bazooka, mira quasi perfetta |
 
+Con il tasto **5** (o un clic sulla voce) si apre il pannello **Esclamazioni**: vedi sotto.
+
 Contro il computer tu giochi con il Team Verde e il computer con il Team Rosso.
 Nei turni del computer la tastiera non fa nulla: si vede il mirino che prende la mira e poi il colpo.
 Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio` o `?cpu=difficile` nell'URL.
@@ -98,6 +100,19 @@ Gli scarafaggi misurano 28×17 px (`Beetle.WIDTH`/`HEIGHT`), più piccoli rispet
 Danni, raggi, velocità e spinta sono in `src/weapons/WeaponSystem.js` (`WeaponDefinitions`);
 il contenuto possibile delle casse è in `CrateContents`, nello stesso file.
 
+### Esclamazioni (suoni)
+
+Dal menu, voce **5 Esclamazioni**, si gestiscono i suoni che il gioco fa sentire, divisi per categoria:
+colpito con danno basso, medio o alto, scarafaggio morto, frustrazione (tempo scaduto o colpo a vuoto).
+Per ogni suono si può **ascoltare**, **sostituire** con un altro file o **togliere**; con
+**+ Aggiungi suoni** si caricano nuovi file (.wav, .mp3, .ogg, massimo 3 MB l'uno, anche più di uno insieme).
+Durante la partita, per ogni evento si sceglie a caso uno dei suoni della categoria.
+
+I file caricati restano salvati **in questo browser** (IndexedDB, `src/managers/SoundStore.js`):
+i file originali in `public/sounds/` non vengono mai cancellati e **Ripristina suoni originali** torna
+alla situazione di partenza. Un altro browser o un altro computer vede solo gli originali. Per cambiare
+gli originali per tutti, si mettono i file nelle cartelle di `public/sounds/` (vedi `public/sounds/README.md`).
+
 ### Come gioca il computer
 
 `src/sim/ComputerPlayer.js` non cambia lo stato della partita: a ogni passo guarda la simulazione
@@ -138,7 +153,10 @@ client/
 │   │   ├── TerrainRenderer.js     # Disegno del terreno su una texture, aggiornata solo dove si scava
 │   │   └── BackgroundRenderer.js  # Sfondo (cielo, colline, erba e soffioni giganti, acqua)
 │   ├── managers/
-│   │   └── SoundManager.js        # Suoni (scelti in base all'entità del danno)
+│   │   ├── SoundManager.js        # Suoni (scelti in base all'entità del danno)
+│   │   └── SoundStore.js          # Suoni del giocatore salvati nel browser (IndexedDB)
+│   ├── ui/
+│   │   └── SoundPanel.js          # Pannello "Esclamazioni": ascolta, aggiungi, sostituisci, togli
 │   ├── weapons/
 │   │   └── WeaponSystem.js        # Definizioni armi, inventario, selettore
 │   ├── input/

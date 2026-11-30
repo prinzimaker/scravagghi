@@ -1,27 +1,34 @@
+import {
+  SOUND_CATEGORIES, SoundStore, manifestFiles, mergeSoundLists, defaultSoundKey, customSoundKey
+} from './SoundStore.js';
+
 /**
  * Gestisce il sistema audio di Scravagghi seguendo le linee guida ufficiali
  *
- * Struttura:
+ * Struttura dei suoni originali (elencati in sounds.json):
  * /sounds/byte/low/   - Danni bassi (< 25% HP)
  * /sounds/byte/med/   - Danni medi (25-50% HP)
  * /sounds/byte/hig/   - Danni alti (> 50% HP)
  * /sounds/kill/       - Morte
  * /sounds/frust/      - Frustrazione (timeout, miss)
  *
- * I file vengono letti dinamicamente da sounds.json
+ * A questi si aggiungono (o si tolgono) i suoni scelti dal giocatore nel
+ * pannello "Esclamazioni", salvati nel browser (vedi SoundStore.js).
  */
 export class SoundManager {
   constructor(scene) {
     this.scene = scene;
-    this.soundLibrary = {
-      byte: { low: [], med: [], hig: [] },
-      kill: [],
-      frust: []
-    };
+    this.soundLibrary = SoundManager.emptyLibrary();
     this.lastPlayed = {}; // Traccia ultimo suono riprodotto per evitare ripetizioni
     this.masterVolume = 1.0;
     this.enabled = true;
     this.soundsConfig = null; // Configurazione caricata da sounds.json
+    this.store = SoundStore.isAvailable() ? new SoundStore() : null;
+    this.loadId = 0;
+  }
+
+  static emptyLibrary() {
+    return { byte: { low: [], med: [], hig: [] }, kill: [], frust: [] };
   }
 
   /**
@@ -29,152 +36,90 @@ export class SoundManager {
    */
   preload() {
     console.log('📦 Loading Scravagghi audio system...');
-
-    // Carica il manifest JSON
     this.scene.load.json('sounds-manifest', '/sounds/sounds.json');
   }
 
   /**
-   * Dopo il preload, carica i file audio elencati nel manifest
+   * Dopo il preload, carica i file audio originali elencati nel manifest
    */
-  async loadSoundFiles() {
-    const basePath = '/sounds/';
-
-    try {
-      // Ottieni il manifest dal cache
-      this.soundsConfig = this.scene.cache.json.get('sounds-manifest');
-
-      if (!this.soundsConfig) {
-        console.warn('⚠️ sounds.json not found - audio system disabled');
-        this.enabled = false;
-        return;
-      }
-
-      console.log('📋 Sound manifest loaded:', this.soundsConfig);
-
-      // Carica i file byte/low
-      if (this.soundsConfig.byte?.low) {
-        this.soundsConfig.byte.low.forEach((filename, index) => {
-          const key = `byte-low-${index}`;
-          const path = `${basePath}byte/low/${filename}`;
-          this.loadAudioFile(key, path);
-        });
-      }
-
-      // Carica i file byte/med
-      if (this.soundsConfig.byte?.med) {
-        this.soundsConfig.byte.med.forEach((filename, index) => {
-          const key = `byte-med-${index}`;
-          const path = `${basePath}byte/med/${filename}`;
-          this.loadAudioFile(key, path);
-        });
-      }
-
-      // Carica i file byte/hig
-      if (this.soundsConfig.byte?.hig) {
-        this.soundsConfig.byte.hig.forEach((filename, index) => {
-          const key = `byte-hig-${index}`;
-          const path = `${basePath}byte/hig/${filename}`;
-          this.loadAudioFile(key, path);
-        });
-      }
-
-      // Carica i file kill
-      if (this.soundsConfig.kill) {
-        this.soundsConfig.kill.forEach((filename, index) => {
-          const key = `kill-${index}`;
-          const path = `${basePath}kill/${filename}`;
-          this.loadAudioFile(key, path);
-        });
-      }
-
-      // Carica i file frust
-      if (this.soundsConfig.frust) {
-        this.soundsConfig.frust.forEach((filename, index) => {
-          const key = `frust-${index}`;
-          const path = `${basePath}frust/${filename}`;
-          this.loadAudioFile(key, path);
-        });
-      }
-
-      console.log('✅ Audio files queued for loading');
-    } catch (error) {
-      console.warn('⚠️ Error loading sounds:', error);
-      this.enabled = false;
-    }
-  }
-
-  /**
-   * Helper per caricare un file audio con fallback WAV/MP3/OGG
-   */
-  loadAudioFile(key, path) {
-    try {
-      this.scene.load.audio(key, [
-        path,
-        path.replace('.wav', '.mp3'),
-        path.replace('.wav', '.ogg')
-      ]);
-    } catch (error) {
-      console.warn(`⚠️ Could not queue sound: ${key}`, error);
-    }
-  }
-
-  /**
-   * Inizializza la libreria audio dopo il caricamento
-   * Deve essere chiamato DOPO che i file audio sono stati caricati
-   */
-  create() {
+  loadSoundFiles() {
+    this.soundsConfig = this.scene.cache.json.get('sounds-manifest');
     if (!this.soundsConfig) {
-      console.warn('⚠️ No sound configuration - skipping audio initialization');
-      this.enabled = false;
+      console.warn('⚠️ sounds.json not found - only player sounds will be used');
       return;
     }
-
-    try {
-      // IMPORTANTE: Distruggi vecchi suoni prima di crearne di nuovi (per scene.restart())
-      this.destroy();
-
-      // Organizza i suoni caricati nella libreria
-      if (this.soundsConfig.byte?.low) {
-        this.soundLibrary.byte.low = this.soundsConfig.byte.low
-          .map((_, index) => this.createSound(`byte-low-${index}`))
-          .filter(Boolean);
+    for (const category of SOUND_CATEGORIES) {
+      for (const file of manifestFiles(this.soundsConfig, category.id)) {
+        const key = defaultSoundKey(category.id, file);
+        if (this.scene.cache.audio.exists(key)) continue;
+        this.scene.load.audio(key, `/sounds/${category.folder}/${file}`);
       }
-
-      if (this.soundsConfig.byte?.med) {
-        this.soundLibrary.byte.med = this.soundsConfig.byte.med
-          .map((_, index) => this.createSound(`byte-med-${index}`))
-          .filter(Boolean);
-      }
-
-      if (this.soundsConfig.byte?.hig) {
-        this.soundLibrary.byte.hig = this.soundsConfig.byte.hig
-          .map((_, index) => this.createSound(`byte-hig-${index}`))
-          .filter(Boolean);
-      }
-
-      if (this.soundsConfig.kill) {
-        this.soundLibrary.kill = this.soundsConfig.kill
-          .map((_, index) => this.createSound(`kill-${index}`))
-          .filter(Boolean);
-      }
-
-      if (this.soundsConfig.frust) {
-        this.soundLibrary.frust = this.soundsConfig.frust
-          .map((_, index) => this.createSound(`frust-${index}`))
-          .filter(Boolean);
-      }
-
-      console.log('🔊 Scravagghi Audio System initialized');
-      console.log(`   - Byte/Low: ${this.soundLibrary.byte.low.length} files`);
-      console.log(`   - Byte/Med: ${this.soundLibrary.byte.med.length} files`);
-      console.log(`   - Byte/Hig: ${this.soundLibrary.byte.hig.length} files`);
-      console.log(`   - Kill: ${this.soundLibrary.kill.length} files`);
-      console.log(`   - Frust: ${this.soundLibrary.frust.length} files`);
-    } catch (error) {
-      console.warn('⚠️ Audio System initialization failed:', error);
-      this.enabled = false;
     }
+  }
+
+  /**
+   * Prepara la libreria dei suoni (originali + quelli del giocatore).
+   * I suoni del giocatore si leggono dal browser in modo asincrono:
+   * finché non sono pronti si usano gli originali.
+   */
+  create() {
+    this.soundsConfig = this.soundsConfig || this.scene.cache.json.get('sounds-manifest') || null;
+    this.enabled = true;
+    this.buildLibrary(mergeSoundLists(this.soundsConfig, [], []));
+    return this.reloadLibrary();
+  }
+
+  /**
+   * Rilegge i suoni del giocatore e ricostruisce la libreria
+   * (dopo una modifica nel pannello "Esclamazioni")
+   */
+  async reloadLibrary() {
+    if (!this.store) return;
+    const loadId = ++this.loadId;
+    try {
+      const [customs, hidden] = await Promise.all([this.store.getCustomSounds(), this.store.getHiddenDefaults()]);
+      await Promise.all(customs.map(c => this.decodeCustom(c)));
+      // La scena può essere stata chiusa, o è partita una lettura più recente
+      if (loadId !== this.loadId || !this.scene.sys || !this.scene.sys.isActive()) return;
+      this.buildLibrary(mergeSoundLists(this.soundsConfig, hidden, customs));
+    } catch (error) {
+      console.warn('⚠️ Could not read player sounds:', error);
+    }
+  }
+
+  /**
+   * Decodifica un suono del giocatore e lo mette nella cache audio di Phaser
+   */
+  async decodeCustom(custom) {
+    const key = customSoundKey(custom);
+    const cache = this.scene.cache.audio;
+    if (cache.exists(key)) return;
+    const context = this.scene.sound && this.scene.sound.context;
+    if (!context) return; // senza Web Audio si usano solo gli originali
+    try {
+      const buffer = await context.decodeAudioData(custom.data.slice(0));
+      if (!cache.exists(key)) cache.add(key, buffer);
+    } catch (error) {
+      console.warn(`⚠️ Could not decode player sound "${custom.name}"`, error);
+    }
+  }
+
+  /**
+   * Crea gli oggetti suono per le liste date (vedi mergeSoundLists)
+   */
+  buildLibrary(lists) {
+    this.destroy();
+    const make = (categoryId) => (lists[categoryId] || [])
+      .map(entry => this.createSound(entry.key))
+      .filter(Boolean);
+    this.soundLibrary = {
+      byte: { low: make('byte-low'), med: make('byte-med'), hig: make('byte-hig') },
+      kill: make('kill'),
+      frust: make('frust')
+    };
+    const lib = this.soundLibrary;
+    console.log(`🔊 Audio: low ${lib.byte.low.length}, med ${lib.byte.med.length}, hig ${lib.byte.hig.length}, ` +
+      `kill ${lib.kill.length}, frust ${lib.frust.length}`);
   }
 
   /**
@@ -198,16 +143,24 @@ export class SoundManager {
     if (!sounds || sounds.length === 0) return null;
     if (sounds.length === 1) return sounds[0];
 
-    // Filtra l'ultimo suono riprodotto se possibile
     let availableSounds = sounds;
     if (this.lastPlayed[category] && sounds.length > 1) {
       availableSounds = sounds.filter(s => s !== this.lastPlayed[category]);
     }
 
-    // Seleziona random
     const selected = availableSounds[Math.floor(Math.random() * availableSounds.length)];
     this.lastPlayed[category] = selected;
     return selected;
+  }
+
+  /**
+   * Ferma i suoni in corso e ne suona uno a caso della categoria
+   */
+  playFrom(sounds, category) {
+    if (!this.enabled) return;
+    this.scene.sound.stopAll();
+    const sound = this.selectRandomSound(sounds, category);
+    if (sound) sound.play();
   }
 
   /**
@@ -215,92 +168,35 @@ export class SoundManager {
    * @param {string} intensity - 'low', 'med', 'hig'
    */
   onDamage(intensity = 'med') {
-    if (!this.enabled) return;
-
-    // FERMA tutti i suoni in riproduzione prima di far partire il nuovo
-    this.scene.sound.stopAll();
-
-    const category = `byte-${intensity}`;
-    const sound = this.selectRandomSound(this.soundLibrary.byte[intensity], category);
-
-    if (sound) {
-      console.log(`🔊 Damage sound (${intensity})`);
-      sound.play();
-    } else {
-      console.warn(`⚠️ No sound available for damage intensity: ${intensity}`);
-    }
+    this.playFrom(this.soundLibrary.byte[intensity], `byte-${intensity}`);
   }
 
-  /**
-   * EVENT: onDeath - Giocatore muore
-   */
+  /** EVENT: onDeath - Giocatore muore */
   onDeath() {
-    if (!this.enabled) return;
-
-    // FERMA tutti i suoni in riproduzione prima di far partire il nuovo
-    this.scene.sound.stopAll();
-
-    const sound = this.selectRandomSound(this.soundLibrary.kill, 'kill');
-
-    if (sound) {
-      console.log('🔊 Death sound');
-      sound.play();
-    } else {
-      console.warn('⚠️ No death sound available');
-    }
+    this.playFrom(this.soundLibrary.kill, 'kill');
   }
 
-  /**
-   * EVENT: onTimeout - Giocatore non tira entro il tempo
-   */
+  /** EVENT: onTimeout - Giocatore non tira entro il tempo */
   onTimeout() {
-    if (!this.enabled) return;
-
-    // FERMA tutti i suoni in riproduzione prima di far partire il nuovo
-    this.scene.sound.stopAll();
-
-    const sound = this.selectRandomSound(this.soundLibrary.frust, 'frust-timeout');
-
-    if (sound) {
-      console.log('🔊 Frustration sound (timeout)');
-      sound.play();
-    }
+    this.playFrom(this.soundLibrary.frust, 'frust-timeout');
   }
 
-  /**
-   * EVENT: onOffTarget - Il tiro manca completamente il bersaglio
-   */
+  /** EVENT: onOffTarget - Il tiro manca completamente il bersaglio */
   onOffTarget() {
-    if (!this.enabled) return;
-
-    // FERMA tutti i suoni in riproduzione prima di far partire il nuovo
-    this.scene.sound.stopAll();
-
-    const sound = this.selectRandomSound(this.soundLibrary.frust, 'frust-miss');
-
-    if (sound) {
-      console.log('🔊 Frustration sound (miss)');
-      sound.play();
-    }
+    this.playFrom(this.soundLibrary.frust, 'frust-miss');
   }
 
   /**
    * Calcola l'intensità del danno basata sulla percentuale di HP persi
-   * SOGLIE CORRETTE:
    * - < 25% HP → low
    * - 25-50% HP → med
    * - > 50% HP → hig
-   *
-   * @param {number} damage - Danno inflitto
-   * @param {number} maxHealth - HP massimi
-   * @returns {string} 'low', 'med', 'hig'
    */
   calculateIntensity(damage, maxHealth) {
     const percentage = (damage / maxHealth) * 100;
-
-    if (percentage < 25) return 'low';      // < 25% HP
-    if (percentage < 50) return 'med';      // 25-50% HP
-    return 'hig';                            // > 50% HP
+    if (percentage < 25) return 'low';
+    if (percentage < 50) return 'med';
+    return 'hig';
   }
 
   /**
@@ -308,14 +204,12 @@ export class SoundManager {
    */
   setMasterVolume(volume) {
     this.masterVolume = Math.max(0, Math.min(1, volume));
+    this.allSounds().forEach(sound => sound.setVolume(this.masterVolume));
+  }
 
-    // Aggiorna volume di tutti i suoni
-    Object.values(this.soundLibrary).forEach(category => {
-      const sounds = Array.isArray(category) ? category : Object.values(category).flat();
-      sounds.forEach(sound => {
-        if (sound) sound.setVolume(this.masterVolume);
-      });
-    });
+  allSounds() {
+    const lib = this.soundLibrary;
+    return [...lib.byte.low, ...lib.byte.med, ...lib.byte.hig, ...lib.kill, ...lib.frust];
   }
 
   /**
@@ -323,9 +217,7 @@ export class SoundManager {
    */
   setEnabled(enabled) {
     this.enabled = enabled;
-    if (!enabled) {
-      this.scene.sound.stopAll();
-    }
+    if (!enabled) this.scene.sound.stopAll();
   }
 
   /**
@@ -339,34 +231,8 @@ export class SoundManager {
    * Distrugge tutti i suoni creati (per cleanup su scene.restart())
    */
   destroy() {
-    // Ferma tutti i suoni
-    this.scene.sound.stopAll();
-
-    // Distruggi ogni suono nella libreria
-    const destroyCategory = (sounds) => {
-      if (Array.isArray(sounds)) {
-        sounds.forEach(sound => {
-          if (sound && sound.destroy) {
-            sound.destroy();
-          }
-        });
-      }
-    };
-
-    // Distruggi byte sounds
-    destroyCategory(this.soundLibrary.byte.low);
-    destroyCategory(this.soundLibrary.byte.med);
-    destroyCategory(this.soundLibrary.byte.hig);
-    destroyCategory(this.soundLibrary.kill);
-    destroyCategory(this.soundLibrary.frust);
-
-    // Resetta la libreria
-    this.soundLibrary = {
-      byte: { low: [], med: [], hig: [] },
-      kill: [],
-      frust: []
-    };
-
-    console.log('🔇 Sound system cleaned up');
+    if (this.scene.sound) this.scene.sound.stopAll();
+    this.allSounds().forEach(sound => { if (sound && sound.destroy) sound.destroy(); });
+    this.soundLibrary = SoundManager.emptyLibrary();
   }
 }
