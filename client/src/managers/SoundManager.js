@@ -1,6 +1,7 @@
 import {
   SOUND_CATEGORIES, SoundStore, manifestFiles, mergeSoundLists, defaultSoundKey, customSoundKey
 } from './SoundStore.js';
+import { assetUrl } from '../utils/assetUrl.js';
 
 /**
  * Gestisce il sistema audio di Scravagghi seguendo le linee guida ufficiali
@@ -48,7 +49,7 @@ export class SoundManager {
    */
   preload() {
     console.log('📦 Loading Scravagghi audio system...');
-    this.scene.load.json('sounds-manifest', '/sounds/sounds.json');
+    this.scene.load.json('sounds-manifest', assetUrl('sounds/sounds.json'));
   }
 
   /**
@@ -64,7 +65,7 @@ export class SoundManager {
       for (const file of manifestFiles(this.soundsConfig, category.id)) {
         const key = defaultSoundKey(category.id, file);
         if (this.scene.cache.audio.exists(key)) continue;
-        this.scene.load.audio(key, `/sounds/${category.folder}/${file}`);
+        this.scene.load.audio(key, assetUrl(`sounds/${category.folder}/${file}`));
       }
     }
   }

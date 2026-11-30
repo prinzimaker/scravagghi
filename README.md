@@ -2,6 +2,8 @@
 
 # 🪲 Scravagghi
 
+> **Scravagghi is a open source game by Aldo Prinzi**
+
 **Scravagghi** è un *artillery game* a turni ambientato in un giardino ostile e vivo, dove scarabei stercorari combattono una guerra brutale usando armi improvvisate, terreno deformabile, trappole casuali e un sistema audio fortemente personalizzabile.
 
 Il terreno non è neutrale.  
@@ -399,9 +401,19 @@ Apri una **Issue** o **Discussion** per:
 
 ---
 
+## 📦 Giocare e pubblicare
+
+Il gioco gira nel browser. Per provarlo: `cd client && npm ci && npm run dev`.
+Per creare la versione da distribuire (`npm run build`) e per sapere dove pubblicarla
+vedi [PUBBLICARE.md](PUBBLICARE.md).
+
+---
+
 ## 📜 Licenza
 
 MIT
+
+Scravagghi is a open source game by Aldo Prinzi
 
 ---
 

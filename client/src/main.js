@@ -25,6 +25,11 @@ const config = {
   }
 };
 
+// Il riquadro di debug (FPS, angolo...) serve solo durante lo sviluppo
+if (!import.meta.env.DEV) {
+  document.getElementById('debug-info')?.remove();
+}
+
 // Crea il gioco
 const game = new Phaser.Game(config);
 

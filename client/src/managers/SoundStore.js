@@ -11,6 +11,8 @@
  * validateSoundFile) si provano anche in Node.
  */
 
+import { assetUrl } from '../utils/assetUrl.js';
+
 /** Categorie dei suoni, nell'ordine del pannello */
 export const SOUND_CATEGORIES = [
   { id: 'byte-low', folder: 'byte/low', label: 'Colpito, danno basso (meno del 25%)' },
@@ -71,7 +73,7 @@ export function mergeSoundLists(manifest, hiddenDefaults = [], customs = []) {
         name: file,
         file,
         key: defaultSoundKey(category.id, file),
-        url: `/sounds/${category.folder}/${file}`
+        url: assetUrl(`sounds/${category.folder}/${file}`)
       }));
     const mine = customs
       .filter(c => c.category === category.id)
