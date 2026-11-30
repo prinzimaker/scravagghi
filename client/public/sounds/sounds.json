@@ -59,9 +59,9 @@
       "TIRO3.WAV"
     ],
     "bounce": [
-      "DING1.WAV",
-      "DING2.WAV",
-      "DING3.WAV"
+      "COLPO1.WAV",
+      "COLPO2.WAV",
+      "COLPO3.WAV"
     ]
   },
   "boom": {
@@ -80,6 +80,9 @@
       "BOTTO3.WAV"
     ]
   },
+  "jump": [
+    "BOING.WAV"
+  ],
   "walk": [
     "PASSI.WAV"
   ],
