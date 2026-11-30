@@ -10,17 +10,20 @@ const DEPTH = 240;
 /** Volume dei suoni durante l'animazione (3/4 del volume pieno) */
 export const HOW_TO_PLAY_VOLUME = 0.75;
 /** Dopo la spiegazione gli scarabei giocano da soli per questi secondi, poi si ricomincia */
-export const FREE_PLAY_SECONDS = 10;
+export const FREE_PLAY_SECONDS = 20;
 /** Se allo scadere c'è un colpo in volo si aspetta che finisca, ma non oltre questi secondi in più */
 const FREE_PLAY_GRACE_SECONDS = 6;
 /** Tasti freccia: disegnati come frecce vere, più leggibili del carattere */
 const ARROW_KEYS = { '←': 180, '→': 0, '↑': -90, '↓': 90 };
 const KEY_CAP_H = 44;
+/** Tasti un po' più piccoli e più in alto, per non coprire il testo della didascalia */
+const KEY_CAPS_SCALE = 0.92;
+const KEY_CAPS_LIFT = 12;
 
 /**
  * Animazione "Come si gioca": una partita vera che si gioca da sola
  * (sim/HowToPlayScript.js) con le didascalie e i tasti da usare.
- * Alla fine gli scarabei giocano da soli per 10 secondi (con l'IA del computer),
+ * Alla fine gli scarabei giocano da soli per 20 secondi, senza didascalie (con l'IA del computer),
  * poi si ricomincia. Gira in loop, con i suoni del gioco a 3/4 del volume.
  *
  * I browser non lasciano suonare una pagina finché non la si tocca (clic o
@@ -169,7 +172,7 @@ export class HowToPlayScene extends GameScene {
     this.textLabel = this.add.text(left, -panelH / 2 + 58, '', {
       fontSize: '15px', fill: '#dddddd', wordWrap: { width: panelW - 40 }
     });
-    this.keysRow = this.add.container(panelW / 2 - 20, -panelH / 2 + 40);
+    this.keysRow = this.add.container(panelW / 2 - 20, -panelH / 2 + 40 - KEY_CAPS_LIFT).setScale(KEY_CAPS_SCALE);
     this.panel.add([this.stepLabel, this.titleLabel, this.textLabel, this.keysRow]);
     overlay.add(this.panel);
 
@@ -200,7 +203,7 @@ export class HowToPlayScene extends GameScene {
       this.keyCaps.push(cap);
       x -= 10;
     });
-    this.titleLabel.setWordWrapWidth(780 - 40 + x - 10);
+    this.titleLabel.setWordWrapWidth(780 - 40 + x * KEY_CAPS_SCALE - 10);
   }
 
   drawKeyCap(cap, lit) {
@@ -336,10 +339,10 @@ export class HowToPlayScene extends GameScene {
       return computer ? computer.nextInput(this.sim) : NO_INPUT;
     };
     this.director.ui.aim = null;
-    this.stepLabel.setText('PARTITA DIMOSTRATIVA');
-    this.titleLabel.setText('Ora giocano da soli');
-    this.textLabel.setText('Tra poco la spiegazione ricomincia.');
+    // Nessuna didascalia mentre giocano da soli
     this.buildKeyCaps([]);
+    this.tweens.killTweensOf(this.panel);
+    this.panel.setVisible(false);
   }
 
   updateFreePlay(delta) {
