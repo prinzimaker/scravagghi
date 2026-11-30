@@ -7,6 +7,8 @@ import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 export class TerrainMask {
   static CRATER_POINTS = 28;      // punti del profilo del bordo di un cratere
   static CRATER_MAX_FACTOR = 1.3; // il bordo arriva al massimo a 1,3 volte il raggio
+  static MIN_FALLING_CHUNK = 12;     // pezzi sospesi più piccoli (pixel) diventano polvere
+  static MAX_FALLING_CHUNK = 40000;  // pezzi più grandi (pixel) si considerano appoggiati
 
   constructor(width, height) {
     this.width = width;
@@ -126,6 +128,134 @@ export class TerrainMask {
 
     bounds.removed += this.removeLooseGrains(minX - 1, minY - 1, maxX + 1, maxY + 1);
     return bounds;
+  }
+
+  /**
+   * Fa cadere la terra rimasta sospesa nel vuoto.
+   *
+   * Un pezzo di terra è "appoggiato" se è collegato (in croce: sopra, sotto,
+   * destra, sinistra) al fondo della mappa attraverso altra terra, oppure se
+   * è più grande di `maxSize` pixel (una collina intera non crolla). Ogni pezzo
+   * non collegato cade dritto, tutto intero, finché uno dei suoi pixel tocca
+   * altra terra (o il fondo). I pezzi più bassi cadono per primi, così uno
+   * può atterrare sull'altro. Le briciole più piccole di `minSize` pixel
+   * spariscono (polvere).
+   *
+   * Deterministico: solo scansioni in ordine fisso, nessun numero casuale.
+   *
+   * @param {{minX:number, minY:number, maxX:number, maxY:number}|null} [region] - area appena
+   *        scavata: i pezzi staccati la toccano per forza. null = tutta la mappa.
+   * @param {number} [minSize]
+   * @param {number} [maxSize] - un pezzo più grande si considera appoggiato (limita il lavoro)
+   * @returns {{falls: Array<{pixels:number[], dy:number, minX:number, minY:number, maxX:number, maxY:number}>,
+   *            dust: Array<{minX:number, minY:number, maxX:number, maxY:number}>}}
+   *          `pixels` sono gli indici (y * width + x) PRIMA della caduta; i bordi max sono esclusi.
+   */
+  settleFloating(region = null, minSize = TerrainMask.MIN_FALLING_CHUNK, maxSize = TerrainMask.MAX_FALLING_CHUNK) {
+    const w = this.width;
+    const h = this.height;
+    const data = this.data;
+    // 0 = da vedere, 1 = appoggiato, 2 = sospeso, 3 = nel pezzo che sto esplorando
+    // Buffer riusati fra una chiamata e l'altra (azzerati solo dove toccati)
+    if (!this.settleMark || this.settleMark.length !== w * h) {
+      this.settleMark = new Uint8Array(w * h);
+      this.settleStack = new Int32Array(w * h);
+    }
+    const mark = this.settleMark;
+    const stack = this.settleStack;
+    const touched = [];
+
+    const x0 = region ? Math.max(0, Math.floor(region.minX) - 1) : 0;
+    const y0 = region ? Math.max(0, Math.floor(region.minY) - 1) : 0;
+    const x1 = region ? Math.min(w, Math.ceil(region.maxX) + 1) : w;
+    const y1 = region ? Math.min(h, Math.ceil(region.maxY) + 1) : h;
+
+    // Un pezzo nuovo sospeso tocca per forza l'area scavata: si parte da lì.
+    // Ogni pezzo si esplora (in croce) finché non si scopre che è appoggiato:
+    // tocca il fondo, tocca terra già appoggiata o supera maxSize pixel.
+    const chunks = [];
+    for (let sy = y0; sy < y1; sy++) {
+      for (let sx = x0; sx < x1; sx++) {
+        const start = sy * w + sx;
+        if (data[start] !== 1 || mark[start] !== 0) continue;
+
+        const visited = [];
+        let top = 0;
+        let anchored = false;
+        let minX = w, minY = h, maxX = 0, maxY = 0;
+        mark[start] = 3;
+        stack[top++] = start;
+        visited.push(start);
+
+        while (top > 0 && !anchored) {
+          const p = stack[--top];
+          const x = p % w;
+          const y = (p - x) / w;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          if (y === h - 1 || visited.length > maxSize) { anchored = true; break; }
+
+          // Vicini in croce (giù per ultimo: si esplora prima verso il fondo)
+          for (let k = 0; k < 4 && !anchored; k++) {
+            let q;
+            if (k === 0) { if (y === 0) continue; q = p - w; }
+            else if (k === 1) { if (x === 0) continue; q = p - 1; }
+            else if (k === 2) { if (x === w - 1) continue; q = p + 1; }
+            else q = p + w;
+            if (data[q] !== 1) continue;
+            if (mark[q] === 1) anchored = true;
+            else if (mark[q] === 0) { mark[q] = 3; stack[top++] = q; visited.push(q); }
+          }
+        }
+
+        const value = anchored ? 1 : 2;
+        for (const p of visited) { mark[p] = value; touched.push(p); }
+        if (!anchored) {
+          visited.sort((a, b) => a - b);
+          chunks.push({ pixels: visited, minX, minY, maxX: maxX + 1, maxY: maxY + 1 });
+        }
+      }
+    }
+
+    for (const p of touched) mark[p] = 0;
+
+    const result = { falls: [], dust: [] };
+    if (chunks.length === 0) return result;
+
+    // Tolti tutti dalla mappa: ognuno verrà rimesso dove atterra
+    for (const chunk of chunks) {
+      for (const p of chunk.pixels) data[p] = 0;
+    }
+
+    // Prima i più bassi; a parità, quello trovato prima
+    const order = chunks.map((chunk, i) => i);
+    order.sort((a, b) => (chunks[b].maxY - chunks[a].maxY) || (a - b));
+
+    for (const i of order) {
+      const chunk = chunks[i];
+      if (chunk.pixels.length < minSize) {
+        result.dust.push({ minX: chunk.minX, minY: chunk.minY, maxX: chunk.maxX, maxY: chunk.maxY });
+        continue;
+      }
+
+      // Quanto può scendere: il minimo spazio libero sotto i suoi pixel
+      const inChunk = new Set(chunk.pixels);
+      let dy = h;
+      for (const p of chunk.pixels) {
+        if (inChunk.has(p + w)) continue;
+        const x = p % w;
+        let y = (p - x) / w + 1;
+        let free = 0;
+        while (y < h && data[y * w + x] === 0 && free < dy) { free++; y++; }
+        if (free < dy) dy = free;
+      }
+
+      for (const p of chunk.pixels) data[p + dy * w] = 1;
+      if (dy > 0) result.falls.push({ ...chunk, dy });
+    }
+    return result;
   }
 
   /**

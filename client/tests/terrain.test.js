@@ -124,3 +124,96 @@ test('gittata +25% sul piano', () => {
   const ratio = now / before;
   assert.ok(ratio > 1.2 && ratio < 1.3, `rapporto ${ratio.toFixed(3)}`);
 });
+
+// --- Terra sospesa che cade ------------------------------------------------
+
+function ground(w = 300, h = 200, top = 150) {
+  const t = new TerrainMask(w, h);
+  for (let x = 0; x < w; x++) for (let y = top; y < h; y++) t.setPixel(x, y, true);
+  return t;
+}
+
+function countSolid(t) {
+  let n = 0;
+  for (const v of t.data) n += v;
+  return n;
+}
+
+test('un pezzo sospeso cade tutto intero fino a terra', () => {
+  const t = ground();
+  for (let x = 100; x < 120; x++) for (let y = 50; y < 60; y++) t.setPixel(x, y, true);
+  const before = countSolid(t);
+  const { falls } = t.settleFloating();
+  assert.equal(falls.length, 1);
+  assert.equal(falls[0].dy, 90);
+  assert.equal(falls[0].pixels.length, 200);
+  assert.equal(countSolid(t), before, 'nessun pixel perso');
+  assert.equal(t.getGroundY(110), 140, 'appoggiato sul terreno');
+  assert.equal(t.settleFloating().falls.length, 0, 'niente più da far cadere');
+});
+
+test('la terra attaccata di lato o sotto non cade', () => {
+  const t = ground();
+  // mensola attaccata a una parete che arriva al fondo
+  for (let x = 200; x < 210; x++) for (let y = 60; y < 150; y++) t.setPixel(x, y, true);
+  for (let x = 170; x < 200; x++) for (let y = 60; y < 66; y++) t.setPixel(x, y, true);
+  const before = new Uint8Array(t.data);
+  const { falls, dust } = t.settleFloating();
+  assert.equal(falls.length + dust.length, 0);
+  assert.deepEqual(t.data, before);
+});
+
+test('i pezzi impilati atterrano uno sull\'altro', () => {
+  const t = ground();
+  for (let x = 50; x < 70; x++) for (let y = 100; y < 110; y++) t.setPixel(x, y, true); // basso
+  for (let x = 55; x < 65; x++) for (let y = 20; y < 30; y++) t.setPixel(x, y, true);   // alto
+  t.settleFloating();
+  assert.equal(t.getGroundY(52), 140);
+  assert.equal(t.getGroundY(60), 130, 'il pezzo alto sta sopra quello basso');
+});
+
+test('le briciole sospese diventano polvere', () => {
+  const t = ground();
+  for (let x = 10; x < 13; x++) for (let y = 10; y < 13; y++) t.setPixel(x, y, true); // 9 px
+  const { falls, dust } = t.settleFloating();
+  assert.equal(falls.length, 0);
+  assert.equal(dust.length, 1);
+  assert.equal(t.isSolid(11, 11), false);
+});
+
+test('un\'esplosione che scava sotto un pilastro lo fa crollare', () => {
+  const t = ground(300, 300, 250);
+  // pilastro largo 16 px, alto 150, poggiato sul terreno
+  for (let x = 142; x < 158; x++) for (let y = 100; y < 250; y++) t.setPixel(x, y, true);
+  const crater = t.excavate(150, 235, 30, 5);
+  const { falls } = t.settleFloating(crater);
+  assert.ok(falls.length >= 1, 'il pilastro cade');
+  // ricontrollo su tutta la mappa: nulla resta sospeso
+  const again = t.settleFloating();
+  assert.equal(again.falls.length + again.dust.length, 0);
+});
+
+test('in partita: dopo tante esplosioni nessun pezzo resta a mezz\'aria, ed è ripetibile', () => {
+  const run = () => {
+    const sim = new GameSimulation({ seed: 4242 });
+    sim.start();
+    const rng = new DeterministicRandom(99);
+    const types = [WeaponType.GRENADE, WeaponType.BAZOOKA, WeaponType.POOP_BALL, WeaponType.DYNAMITE];
+    let fell = 0;
+    for (let i = 0; i < 60; i++) {
+      const x = rng.nextInt(20, sim.width - 20);
+      const y = sim.terrain.getGroundY(x) + rng.nextInt(0, 60);
+      const type = types[i % types.length];
+      sim.explode(x, y, WeaponDefinitions[type], type, { salt: i });
+      fell += sim.drainEvents().filter(e => e.type === 'terrainFell').length;
+    }
+    return { sim, fell };
+  };
+  const a = run();
+  const b = run();
+  assert.equal(a.sim.snapshot().terrainHash, b.sim.snapshot().terrainHash);
+  assert.equal(a.fell, b.fell);
+  assert.ok(a.fell > 0, 'qualche pezzo è caduto');
+  const left = a.sim.terrain.settleFloating(null, 1, Infinity);
+  assert.equal(left.falls.length + left.dust.length, 0, 'nessun pezzo sospeso');
+});

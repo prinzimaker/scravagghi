@@ -90,6 +90,11 @@ Realizzare un *artillery game 2D* con:
 - Niente `Math.random` né trigonometria nel cratere: `DeterministicRandom` + hash interi, così la
   stessa partita produce sempre lo stesso terreno (replay e futuro multiplayer).
 - `TerrainRenderer` ridisegna solo il rettangolo toccato (`maxRadius` restituito da `excavate`).
+- Dopo ogni cratere `settleFloating(area)` cerca la terra staccata partendo dall'area scavata: un pezzo
+  è appoggiato se è collegato in croce al fondo della mappa (o se supera 40.000 pixel). I pezzi sospesi
+  cadono rigidi, dal più basso al più alto, fino a toccare terra; quelli sotto i 12 pixel diventano polvere.
+  La simulazione li fa atterrare subito (evento `terrainFell`); il `TerrainRenderer` mostra la caduta
+  con un'immagine del pezzo che scende e sposta i colori della terra con lui.
 
 ---
 

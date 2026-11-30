@@ -11,6 +11,7 @@ import { Noise } from '../utils/Noise.js';
 
 export class TerrainRenderer {
   static OUTLINE_COLOR = [0x2a, 0x1a, 0x0a];
+  static fallCounter = 0;
 
   /**
    * @param {Phaser.Scene} scene
@@ -209,14 +210,14 @@ export class TerrainRenderer {
         const p = y * this.width + x;
         const o = p * 4;
 
-        if (this.terrain.isSolid(x, y)) {
+        if (this.isShown(x, y)) {
           const c = p * 3;
           // Luce dall'alto: bordo superiore più chiaro, pareti e soffitti
           // dei crateri più scuri (dà profondità ai buchi)
           let light = 1;
-          if (!this.terrain.isSolid(x, y - 1)) light = 1.12;
-          else if (!this.terrain.isSolid(x, y + 1) || !this.terrain.isSolid(x, y + 2)) light = 0.7;
-          else if (!this.terrain.isSolid(x - 1, y) || !this.terrain.isSolid(x + 1, y)) light = 0.85;
+          if (!this.isShown(x, y - 1)) light = 1.12;
+          else if (!this.isShown(x, y + 1) || !this.isShown(x, y + 2)) light = 0.7;
+          else if (!this.isShown(x - 1, y) || !this.isShown(x + 1, y)) light = 0.85;
           data[o] = this.baseColors[c] * light;
           data[o + 1] = this.baseColors[c + 1] * light;
           data[o + 2] = this.baseColors[c + 2] * light;
@@ -244,11 +245,10 @@ export class TerrainRenderer {
    * True se un pixel vuoto confina (anche in diagonale) con la terra
    */
   touchesSolid(x, y) {
-    const t = this.terrain;
-    return t.isSolid(x - 1, y) || t.isSolid(x + 1, y) ||
-           t.isSolid(x, y - 1) || t.isSolid(x, y + 1) ||
-           t.isSolid(x - 1, y - 1) || t.isSolid(x + 1, y - 1) ||
-           t.isSolid(x - 1, y + 1) || t.isSolid(x + 1, y + 1);
+    return this.isShown(x - 1, y) || this.isShown(x + 1, y) ||
+           this.isShown(x, y - 1) || this.isShown(x, y + 1) ||
+           this.isShown(x - 1, y - 1) || this.isShown(x + 1, y - 1) ||
+           this.isShown(x - 1, y + 1) || this.isShown(x + 1, y + 1);
   }
 
   /**
@@ -263,11 +263,27 @@ export class TerrainRenderer {
     const minY = Math.max(0, Math.floor(centerY - r - 10));
     const maxY = Math.min(this.height, Math.ceil(centerY + r));
 
-    for (let x = minX; x < maxX; x++) {
-      for (let y = minY; y < maxY; y++) {
+    this.removeUnsupportedGrass(minX, minY, maxX, maxY);
+    this.redrawRegion(minX, minY, maxX, maxY);
+  }
+
+  /**
+   * Terra da disegnare: solida nella maschera e non "nascosta" perché un pezzo
+   * che cade non è ancora arrivato lì (vedi onTerrainFell)
+   */
+  isShown(x, y) {
+    if (!this.terrain.isSolid(x, y)) return false;
+    return !this.hidden || this.hidden[Math.floor(y) * this.width + Math.floor(x)] === 0;
+  }
+
+  /**
+   * Toglie i fili d'erba che non hanno più terra sotto (entro 10 px)
+   */
+  removeUnsupportedGrass(minX, minY, maxX, maxY) {
+    for (let x = Math.max(0, minX); x < Math.min(this.width, maxX); x++) {
+      for (let y = Math.max(0, minY); y < Math.min(this.height, maxY); y++) {
         const d = (y * this.width + x) * 4;
         if (this.decoration[d + 3] === 0) continue;
-        // Toglie il filo d'erba se sotto di lui (entro 10 px) non c'è più terra
         let supported = false;
         for (let k = 1; k <= 10 && y + k < this.height; k++) {
           if (this.terrain.isSolid(x, y + k)) { supported = true; break; }
@@ -275,11 +291,76 @@ export class TerrainRenderer {
         if (!supported) this.decoration[d + 3] = 0;
       }
     }
+  }
 
-    this.redrawRegion(minX, minY, maxX, maxY);
+  /**
+   * Pezzi di terra rimasti sospesi che cadono (evento 'terrainFell').
+   * La maschera è già aggiornata (la simulazione li ha già fatti atterrare):
+   * qui si spostano i colori, si nasconde la terra all'arrivo e si fa
+   * scendere un'immagine del pezzo; all'atterraggio la si sostituisce con
+   * la terra vera.
+   */
+  onTerrainFell({ falls = [], dust = [] }) {
+    const w = this.width;
+    for (const d of dust) {
+      this.removeUnsupportedGrass(d.minX, d.minY - 10, d.maxX, d.maxY);
+      this.redrawRegion(d.minX - 1, d.minY - 10, d.maxX + 1, d.maxY + 1);
+    }
+    if (!falls.length) return;
+    if (!this.hidden) this.hidden = new Uint8Array(w * this.height);
+
+    for (const fall of falls) {
+      const shift = fall.dy * w;
+
+      // Sposta i colori con il pezzo (copia prima, poi scrive)
+      const colors = new Uint8ClampedArray(fall.pixels.length * 3);
+      fall.pixels.forEach((p, i) => colors.set(this.baseColors.subarray(p * 3, p * 3 + 3), i * 3));
+      fall.pixels.forEach((p, i) => this.baseColors.set(colors.subarray(i * 3, i * 3 + 3), (p + shift) * 3));
+      for (const p of fall.pixels) this.hidden[p + shift]++;
+
+      // Immagine del pezzo nella posizione di partenza
+      const bw = fall.maxX - fall.minX;
+      const bh = fall.maxY - fall.minY;
+      const key = `${this.textureKey}-fall-${TerrainRenderer.fallCounter++}`;
+      const tex = this.scene.textures.createCanvas(key, bw, bh);
+      const ctx = tex.getContext();
+      const img = ctx.createImageData(bw, bh);
+      fall.pixels.forEach((p, i) => {
+        const x = p % w - fall.minX;
+        const y = Math.floor(p / w) - fall.minY;
+        const o = (y * bw + x) * 4;
+        img.data[o] = colors[i * 3];
+        img.data[o + 1] = colors[i * 3 + 1];
+        img.data[o + 2] = colors[i * 3 + 2];
+        img.data[o + 3] = 255;
+      });
+      ctx.putImageData(img, 0, 0);
+      tex.refresh();
+      const sprite = this.scene.add.image(fall.minX, fall.minY, key).setOrigin(0, 0).setDepth(this.image.depth);
+
+      // Caduta con l'accelerazione di gravità (~900 px/s²)
+      const duration = Math.max(120, Math.sqrt(2 * fall.dy / 900) * 1000);
+      this.scene.tweens.add({
+        targets: sprite,
+        y: fall.minY + fall.dy,
+        duration,
+        ease: 'Quad.easeIn',
+        onComplete: () => {
+          sprite.destroy();
+          if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
+          if (!this.hidden) return;
+          for (const p of fall.pixels) if (this.hidden[p + shift] > 0) this.hidden[p + shift]--;
+          this.redrawRegion(fall.minX - 1, fall.minY + fall.dy - 1, fall.maxX + 1, fall.maxY + fall.dy + 1);
+        }
+      });
+
+      this.removeUnsupportedGrass(fall.minX, fall.minY - 10, fall.maxX, fall.maxY);
+      this.redrawRegion(fall.minX - 1, fall.minY - 10, fall.maxX + 1, fall.maxY + fall.dy + 1);
+    }
   }
 
   destroy() {
+    this.hidden = null;
     if (this.image) this.image.destroy();
     if (this.scene.textures.exists(this.textureKey)) {
       this.scene.textures.remove(this.textureKey);
