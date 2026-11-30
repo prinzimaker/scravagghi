@@ -92,6 +92,9 @@
     ],
     "tac": [
       "TAC.WAV"
+    ],
+    "gong": [
+      "GONG.WAV"
     ]
   }
 }

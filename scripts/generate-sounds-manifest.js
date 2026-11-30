@@ -73,7 +73,8 @@ function generateManifest() {
     walk: getAudioFiles(path.join(SOUNDS_DIR, 'walk')),
     clock: {
       tic: getAudioFiles(path.join(SOUNDS_DIR, 'clock/tic')),
-      tac: getAudioFiles(path.join(SOUNDS_DIR, 'clock/tac'))
+      tac: getAudioFiles(path.join(SOUNDS_DIR, 'clock/tac')),
+      gong: getAudioFiles(path.join(SOUNDS_DIR, 'clock/gong'))
     }
   };
 
@@ -88,7 +89,7 @@ function generateManifest() {
     manifest.bomb.prep.length + manifest.bomb.throw.length + manifest.bomb.bounce.length +
     manifest.boom.bomb.length + manifest.boom.dynamite.length +
     manifest.boom.cluster.length + manifest.boom.bomblet.length +
-    manifest.jump.length + manifest.walk.length + manifest.clock.tic.length + manifest.clock.tac.length;
+    manifest.jump.length + manifest.walk.length + manifest.clock.tic.length + manifest.clock.tac.length + manifest.clock.gong.length;
 
   if (totalFiles === 0) {
     console.log('⚠️ No audio files found in /sounds/ directories');
@@ -120,7 +121,7 @@ function generateManifest() {
   console.log(`   - Boom bomb/dynamite/cluster/bomblet: ${manifest.boom.bomb.length}/${manifest.boom.dynamite.length}/${manifest.boom.cluster.length}/${manifest.boom.bomblet.length} files`);
   console.log(`   - Jump: ${manifest.jump.length} files`);
   console.log(`   - Walk: ${manifest.walk.length} files`);
-  console.log(`   - Clock tic/tac: ${manifest.clock.tic.length}/${manifest.clock.tac.length} files`);
+  console.log(`   - Clock tic/tac/gong: ${manifest.clock.tic.length}/${manifest.clock.tac.length}/${manifest.clock.gong.length} files`);
   console.log(`   Total: ${totalFiles} audio files`);
   console.log('');
 

@@ -829,7 +829,10 @@ export class GameScene extends Phaser.Scene {
 
   showTimeout({ beetleId, penalty }) {
     const beetle = this.sim.getBeetle(beetleId);
-    if (this.soundManager) this.soundManager.onTimeout();
+    if (this.soundManager) {
+      this.soundManager.onTimeUp();
+      this.soundManager.onTimeout();
+    }
 
     const text = this.add.text(
       beetle.position.x,
