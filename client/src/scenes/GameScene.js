@@ -62,7 +62,8 @@ export class GameScene extends Phaser.Scene {
   /**
    * @param {object} [data]
    * @param {object} [data.replay] - registro da rivedere invece di una partita nuova
-   * @param {string} [data.mode] - modalità (GameMode); senza, si mostra il menu
+   * @param {string} [data.mode] - modalità (GameMode); senza, si mostra la schermata iniziale
+   * @param {boolean} [data.showMenu] - senza modalità: apre subito il menu (tasto M)
    */
   create(data = {}) {
     console.log('🎮 GameScene created');
@@ -96,6 +97,7 @@ export class GameScene extends Phaser.Scene {
     this.mode = data.mode || GameScene.modeFromUrl();
     this.computer = null;
     this.menu = null;
+    this.titleScreen = null;
 
     // Grafica
     this.renderWormsBackground();
@@ -171,10 +173,18 @@ export class GameScene extends Phaser.Scene {
       this.replayLabel.setDepth(150);
     }
 
+    // ESC nel menu: torna alla schermata iniziale
+    this.input.keyboard.off('keydown-ESC');
+    this.input.keyboard.on('keydown-ESC', () => {
+      if (this.menu) this.showTitleScreen();
+    });
+
     if (this.replayPlayer || this.mode) {
       this.startMatch();
-    } else {
+    } else if (data.showMenu) {
       this.showModeMenu();
+    } else {
+      this.showTitleScreen();
     }
     this.updateDebugInfo();
   }
@@ -191,11 +201,8 @@ export class GameScene extends Phaser.Scene {
    * Avvia la partita nella modalità scelta
    */
   startMatch() {
-    if (this.menu) {
-      this.menu.destroy(true);
-      this.menu = null;
-    }
-    this.input.keyboard.off('keydown');
+    this.closeMenus();
+    this.setHudVisible(true);
     // In un replay gli input del computer sono già nel registro: niente IA
     if (!this.replayPlayer && DIFFICULTY_SETTINGS[this.mode]) {
       this.computer = new ComputerPlayer({ teamId: COMPUTER_TEAM, difficulty: this.mode });
@@ -205,9 +212,89 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Menu iniziale: due giocatori o contro il computer (con difficoltà)
+   * Siamo nella schermata iniziale o nel menu? (la partita è ferma)
+   */
+  inMenus() {
+    return !!(this.menu || this.titleScreen);
+  }
+
+  /**
+   * Chiude schermata iniziale e menu, con i loro tasti
+   */
+  closeMenus() {
+    if (this.menu) {
+      this.menu.destroy(true);
+      this.menu = null;
+    }
+    if (this.titleScreen) {
+      this.titleScreen.destroy(true);
+      this.titleScreen = null;
+    }
+    this.input.keyboard.off('keydown');
+    this.input.off('pointerup', this.openMenuFromTitle, this);
+  }
+
+  /**
+   * Mostra o nasconde le scritte della partita (turno, timer, arma, mirino)
+   */
+  setHudVisible(visible) {
+    [this.turnText, this.timerText, this.instructionsText, this.currentPlayerText, this.currentWeaponText]
+      .forEach(el => { if (el) el.setVisible(visible); });
+    if (this.aimController && !visible) this.aimController.setVisible(false);
+  }
+
+  /**
+   * Schermata iniziale: il campo di gioco è già disegnato (mappa, scarafaggi,
+   * titolo) e un invito a cliccare. Clic (o INVIO / SPAZIO) apre il menu.
+   */
+  showTitleScreen() {
+    this.closeMenus();
+    this.setHudVisible(false);
+
+    const cx = this.gameWidth / 2;
+    const cy = this.gameHeight / 2;
+    const screen = this.add.container(0, 0);
+    screen.setDepth(260);
+
+    const prompt = this.add.text(cx, cy - 20, 'Clicca per giocare', {
+      fontSize: '34px',
+      fill: '#ffffff',
+      fontStyle: 'bold',
+      stroke: '#3d1a00',
+      strokeThickness: 6
+    }).setOrigin(0.5);
+    screen.add(prompt);
+    this.tweens.add({
+      targets: prompt,
+      alpha: { from: 1, to: 0.45 },
+      duration: 800,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+    screen.add(this.add.text(cx, cy + 22, 'oppure premi INVIO', {
+      fontSize: '16px', fill: '#ffffff', stroke: '#000000', strokeThickness: 3
+    }).setOrigin(0.5));
+
+    this.titleScreen = screen;
+    // Sul rilascio del clic: il menu che si apre non riceve lo stesso clic
+    this.input.on('pointerup', this.openMenuFromTitle, this);
+    this.input.keyboard.on('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') this.openMenuFromTitle();
+    });
+  }
+
+  openMenuFromTitle() {
+    if (this.titleScreen) this.showModeMenu();
+  }
+
+  /**
+   * Menu iniziale: due giocatori o contro il computer (con difficoltà).
+   * ESC torna alla schermata iniziale.
    */
   showModeMenu() {
+    this.closeMenus();
+    this.setHudVisible(false);
     const cx = this.gameWidth / 2;
     const cy = this.gameHeight / 2;
     const menu = this.add.container(0, 0);
@@ -235,8 +322,11 @@ export class GameScene extends Phaser.Scene {
       label.on('pointerdown', () => this.chooseMode(option.mode));
       menu.add(label);
     });
-    menu.add(this.add.text(cx, cy + 150, 'Contro il computer giochi tu con il Team Verde', {
+    menu.add(this.add.text(cx, cy + 140, 'Contro il computer giochi tu con il Team Verde', {
       fontSize: '14px', fill: '#aaaaaa'
+    }).setOrigin(0.5));
+    menu.add(this.add.text(cx, cy + 162, 'ESC torna alla schermata iniziale', {
+      fontSize: '13px', fill: '#888888'
     }).setOrigin(0.5));
 
     this.menu = menu;
@@ -256,7 +346,7 @@ export class GameScene extends Phaser.Scene {
    * Il turno è di una persona alla tastiera? (no durante replay e turni del computer)
    */
   isHumanTurn() {
-    if (this.replayPlayer || this.menu) return false;
+    if (this.replayPlayer || this.inMenus()) return false;
     return !(this.computer && this.computer.controls(this.sim));
   }
 
@@ -1055,7 +1145,7 @@ export class GameScene extends Phaser.Scene {
     ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-M'].forEach(evt => keyboard.off(evt));
     // R ricomincia nella stessa modalità, M torna al menu
     keyboard.once('keydown-R', () => this.scene.restart({ replay: null, mode: this.mode }));
-    keyboard.once('keydown-M', () => this.scene.restart({ replay: null, mode: null }));
+    keyboard.once('keydown-M', () => this.scene.restart({ replay: null, mode: null, showMenu: true }));
     keyboard.once('keydown-P', () => this.scene.restart({ replay, mode: this.mode }));
     keyboard.on('keydown-S', () => this.downloadReplay(replay));
   }
@@ -1238,7 +1328,7 @@ export class GameScene extends Phaser.Scene {
     // Simulazione a passi fissi: quanti passi servono per il tempo trascorso
     this.simAccumulator += Math.min(delta, 250) / 1000;
     let ticks = 0;
-    while (this.simAccumulator >= SIM_DT && ticks < MAX_TICKS_PER_FRAME && !this.replayEnded && !this.menu) {
+    while (this.simAccumulator >= SIM_DT && ticks < MAX_TICKS_PER_FRAME && !this.replayEnded && !this.inMenus()) {
       const tick = this.sim.tick + 1;
       let input;
       if (this.replayPlayer) input = this.replayPlayer.inputFor(tick, this.sim);
