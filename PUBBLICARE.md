@@ -40,7 +40,23 @@ e aprire l'indirizzo che compare (di solito <http://localhost:4173/>).
 Aprire `dist/index.html` con un doppio clic **non** funziona: il browser blocca il caricamento
 dei suoni da file locali. Serve sempre un piccolo server web, come `npm run preview`.
 
-## 3. Dove pubblicarla
+## 3. GitHub Pages (scelta attuale)
+
+Il gioco si pubblica da solo su **<https://prinzimaker.github.io/scravagghi/>**
+con il workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml): a ogni modifica
+di `main` GitHub esegue i test, fa la build e pubblica `client/dist/`.
+Se un test fallisce, il sito resta alla versione precedente.
+
+Da fare **una volta sola** nelle impostazioni del repository:
+
+1. Aprire <https://github.com/prinzimaker/scravagghi/settings/pages>
+2. In **Build and deployment**, alla voce **Source**, scegliere **GitHub Actions**
+3. Aprire la scheda **Actions**, scegliere "Pubblica su GitHub Pages" e premere **Run workflow**
+   (oppure aspettare la prossima modifica di `main`)
+
+Dopo un paio di minuti il gioco è online. Lo stato di ogni pubblicazione si vede nella scheda Actions.
+
+## 4. Altri posti dove pubblicarla
 
 Tutte queste strade sono gratuite. Basta caricare il **contenuto** di `client/dist/`.
 
