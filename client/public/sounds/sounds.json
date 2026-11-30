@@ -34,5 +34,32 @@
     "MINCHIA2.WAV",
     "TESTCAZZ.WAV",
     "VAFFCUL2.WAV"
+  ],
+  "poop": {
+    "prep": [
+      "SFORZO1.WAV",
+      "SFORZO2.WAV",
+      "SFORZO3.WAV"
+    ],
+    "throw": [
+      "LANCIO1.WAV",
+      "LANCIO2.WAV",
+      "LANCIO3.WAV"
+    ]
+  },
+  "bomb": {
+    "prep": [
+      "MICCIA1.WAV",
+      "MICCIA2.WAV",
+      "MICCIA3.WAV"
+    ],
+    "throw": [
+      "TIRO1.WAV",
+      "TIRO2.WAV",
+      "TIRO3.WAV"
+    ]
+  },
+  "walk": [
+    "PASSI.WAV"
   ]
 }

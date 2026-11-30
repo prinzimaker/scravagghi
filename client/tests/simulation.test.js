@@ -1,7 +1,7 @@
 // Test della simulazione senza browser: `npm test` (Node 20+)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GameSimulation, SIM_HZ, TURN_TIME_MS, NO_INPUT } from '../src/sim/GameSimulation.js';
+import { GameSimulation, SIM_HZ, TURN_TIME_MS, NO_INPUT, BOMB_PREP_TICKS } from '../src/sim/GameSimulation.js';
 import { WeaponType, CrateContents } from '../src/weapons/WeaponSystem.js';
 import { CrateField } from '../src/sim/CrateField.js';
 
@@ -117,8 +117,10 @@ test('granata e dinamite esplodono dopo 5 secondi di gioco', () => {
       sim.step(NO_INPUT);
       if (sim.drainEvents().some(e => e.type === 'explosion')) explodedAt = t;
     }
-    // azione applicata al passo 1, che è anche il primo dei 300 passi della miccia
-    assert.equal(explodedAt, 5 * SIM_HZ, weapon);
+    // azione applicata al passo 1, che è anche il primo dei 300 passi della miccia;
+    // la bomba a mano prima si accende (BOMB_PREP_TICKS), poi viene lanciata
+    const prep = weapon === WeaponType.GRENADE ? BOMB_PREP_TICKS : 0;
+    assert.equal(explodedAt, 5 * SIM_HZ + prep, weapon);
   }
 });
 
@@ -222,4 +224,16 @@ test('fine partita quando una squadra è eliminata', () => {
   assert.ok(over);
   assert.equal(over.winnerTeam, 0);
   assert.equal(sim.phase, 'gameOver');
+});
+
+test('la bomba a mano si accende prima del lancio, la pallina si prepara', () => {
+  const sim = new GameSimulation({ seed: 777 });
+  sim.start();
+  sim.queueAction({ type: 'shoot', weapon: WeaponType.GRENADE, angle: 60, power: 0.4 });
+  sim.step(NO_INPUT);
+  const events = sim.drainEvents();
+  assert.ok(events.some(e => e.type === 'bombPreparing' && e.ticks === BOMB_PREP_TICKS));
+  assert.equal(sim.projectiles.length, 0);
+  for (let i = 0; i < BOMB_PREP_TICKS; i++) sim.step(NO_INPUT);
+  assert.ok(sim.drainEvents().some(e => e.type === 'projectileAdded'));
 });

@@ -40,6 +40,8 @@ Il menu chiede come giocare (tasti **1-4** o clic):
 | **3** | Contro il computer, medio: usa anche pistola e bomba a mano, sbaglia meno |
 | **4** | Contro il computer, difficile: usa anche il bazooka, mira quasi perfetta |
 
+Con il tasto **5** (o un clic sulla voce) si apre il pannello **Esclamazioni**: vedi sotto.
+
 Contro il computer tu giochi con il Team Verde e il computer con il Team Rosso.
 Nei turni del computer la tastiera non fa nulla: si vede il mirino che prende la mira e poi il colpo.
 Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio` o `?cpu=difficile` nell'URL.
@@ -98,6 +100,33 @@ Gli scarafaggi misurano 28×17 px (`Beetle.WIDTH`/`HEIGHT`), più piccoli rispet
 Danni, raggi, velocità e spinta sono in `src/weapons/WeaponSystem.js` (`WeaponDefinitions`);
 il contenuto possibile delle casse è in `CrateContents`, nello stesso file.
 
+### Esclamazioni (suoni)
+
+Dal menu, voce **5 Esclamazioni**, si gestiscono i suoni che il gioco fa sentire, divisi per categoria:
+colpito con danno basso, medio o alto, scarafaggio morto, frustrazione (tempo scaduto o colpo a vuoto),
+preparazione e lancio della pallina, preparazione (miccia) e lancio delle bombe, passi.
+Per ogni suono si può **ascoltare**, **sostituire** con un altro file o **togliere**; con
+**+ Aggiungi suoni** si caricano nuovi file (.wav, .mp3, .ogg, massimo 3 MB l'uno, anche più di uno insieme).
+Durante la partita, per ogni evento si sceglie a caso uno dei suoni della categoria:
+
+| Momento | Cartella | Suoni di partenza |
+|---------|----------|-------------------|
+| Lo scarafaggio prepara la pallina | `poop/prep` | 3 varianti (SFORZO1-3) |
+| Lancia la pallina | `poop/throw` | 3 varianti (LANCIO1-3) |
+| Accende una bomba (bomba a mano, dinamite) | `bomb/prep` | 3 varianti (MICCIA1-3) |
+| Lancia la bomba (bomba a mano) | `bomb/throw` | 3 varianti (TIRO1-3) |
+| Cammina (il suono si ripete finché si muove) | `walk` | 1 suono (PASSI) |
+
+Questi suoni di partenza sono **segnaposto sintetici** (rumore e onde semplici), generati da
+`scripts/generate-effect-sounds.js`: vanno sostituiti con registrazioni vere, dal pannello o
+mettendo i file nelle cartelle. La bomba a mano ora si accende per ~0,4 s prima del lancio,
+come la pallina che si prepara.
+
+I file caricati restano salvati **in questo browser** (IndexedDB, `src/managers/SoundStore.js`):
+i file originali in `public/sounds/` non vengono mai cancellati e **Ripristina suoni originali** torna
+alla situazione di partenza. Un altro browser o un altro computer vede solo gli originali. Per cambiare
+gli originali per tutti, si mettono i file nelle cartelle di `public/sounds/` (vedi `public/sounds/README.md`).
+
 ### Come gioca il computer
 
 `src/sim/ComputerPlayer.js` non cambia lo stato della partita: a ogni passo guarda la simulazione
@@ -138,7 +167,10 @@ client/
 │   │   ├── TerrainRenderer.js     # Disegno del terreno su una texture, aggiornata solo dove si scava
 │   │   └── BackgroundRenderer.js  # Sfondo (cielo, colline, erba e soffioni giganti, acqua)
 │   ├── managers/
-│   │   └── SoundManager.js        # Suoni (scelti in base all'entità del danno)
+│   │   ├── SoundManager.js        # Suoni (scelti in base all'entità del danno)
+│   │   └── SoundStore.js          # Suoni del giocatore salvati nel browser (IndexedDB)
+│   ├── ui/
+│   │   └── SoundPanel.js          # Pannello "Esclamazioni": ascolta, aggiungi, sostituisci, togli
 │   ├── weapons/
 │   │   └── WeaponSystem.js        # Definizioni armi, inventario, selettore
 │   ├── input/

@@ -9,6 +9,7 @@ import { BeetleView } from '../views/BeetleView.js';
 import { CrateView } from '../views/CrateView.js';
 import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
 import { ComputerPlayer, Difficulty, DIFFICULTY_SETTINGS } from '../sim/ComputerPlayer.js';
+import { SoundPanel } from '../ui/SoundPanel.js';
 
 const MAX_TICKS_PER_FRAME = 15;
 
@@ -70,7 +71,9 @@ export class GameScene extends Phaser.Scene {
 
     if (this.soundManager) {
       this.soundManager.create();
+      this.events.once('shutdown', () => this.soundManager.destroy());
     }
+    this.soundPanel = null;
 
     this.gameWidth = 1200;
     this.gameHeight = 600;
@@ -301,8 +304,8 @@ export class GameScene extends Phaser.Scene {
     menu.setDepth(260);
 
     menu.add(this.add.rectangle(cx, cy, this.gameWidth, this.gameHeight, 0x000000, 0.7));
-    menu.add(this.add.rectangle(cx, cy + 10, 520, 330, 0x1a1a2e, 0.95).setStrokeStyle(3, 0xffd700));
-    menu.add(this.add.text(cx, cy - 120, 'Come vuoi giocare?', {
+    menu.add(this.add.rectangle(cx, cy + 10, 520, 380, 0x1a1a2e, 0.95).setStrokeStyle(3, 0xffd700));
+    menu.add(this.add.text(cx, cy - 135, 'Come vuoi giocare?', {
       fontSize: '30px', fill: '#ffd700', fontStyle: 'bold'
     }).setOrigin(0.5));
 
@@ -310,30 +313,52 @@ export class GameScene extends Phaser.Scene {
       { key: '1', mode: GameMode.TWO_PLAYERS, text: '1  Due giocatori (stesso PC)' },
       { key: '2', mode: GameMode.EASY, text: '2  Contro il computer: facile' },
       { key: '3', mode: GameMode.MEDIUM, text: '3  Contro il computer: medio' },
-      { key: '4', mode: GameMode.HARD, text: '4  Contro il computer: difficile' }
+      { key: '4', mode: GameMode.HARD, text: '4  Contro il computer: difficile' },
+      { key: '5', panel: true, text: '5  Esclamazioni (gestisci i suoni)', color: '#9fd7ff' }
     ];
+    const choose = (option) => (option.panel ? this.openSoundPanel() : this.chooseMode(option.mode));
     options.forEach((option, i) => {
-      const label = this.add.text(cx - 200, cy - 60 + i * 48, option.text, {
-        fontSize: '22px', fill: '#ffffff', fontStyle: 'bold'
+      const color = option.color || '#ffffff';
+      const label = this.add.text(cx - 200, cy - 80 + i * 44, option.text, {
+        fontSize: '22px', fill: color, fontStyle: 'bold'
       });
       label.setInteractive({ useHandCursor: true });
       label.on('pointerover', () => label.setColor('#ffd700'));
-      label.on('pointerout', () => label.setColor('#ffffff'));
-      label.on('pointerdown', () => this.chooseMode(option.mode));
+      label.on('pointerout', () => label.setColor(color));
+      label.on('pointerdown', () => choose(option));
       menu.add(label);
     });
-    menu.add(this.add.text(cx, cy + 140, 'Contro il computer giochi tu con il Team Verde', {
+    menu.add(this.add.text(cx, cy + 150, 'Contro il computer giochi tu con il Team Verde', {
       fontSize: '14px', fill: '#aaaaaa'
     }).setOrigin(0.5));
-    menu.add(this.add.text(cx, cy + 162, 'ESC torna alla schermata iniziale', {
+    menu.add(this.add.text(cx, cy + 172, 'ESC torna alla schermata iniziale', {
       fontSize: '13px', fill: '#888888'
     }).setOrigin(0.5));
 
     this.menu = menu;
     this.input.keyboard.on('keydown', (event) => {
       const option = options.find(o => o.key === event.key);
-      if (option) this.chooseMode(option.mode);
+      if (option) choose(option);
     });
+  }
+
+  /**
+   * Pannello "Esclamazioni" (pagina HTML sopra il gioco): finché è aperto
+   * la tastiera del gioco è spenta; alla chiusura si ricaricano i suoni.
+   */
+  openSoundPanel() {
+    if (this.soundPanel) return;
+    this.input.keyboard.enabled = false;
+    this.soundPanel = new SoundPanel({
+      manifest: this.cache.json.get('sounds-manifest'),
+      audioContext: this.sound && this.sound.context,
+      onClose: (changed) => {
+        this.soundPanel = null;
+        this.input.keyboard.enabled = true;
+        if (changed && this.soundManager) this.soundManager.reloadLibrary();
+      }
+    });
+    this.soundPanel.open();
   }
 
   chooseMode(mode) {
@@ -428,15 +453,24 @@ export class GameScene extends Phaser.Scene {
         case 'shot':
           // Il mirino del giocatore si chiude da solo; quello del computer qui
           if (this.aimController.isAiming) this.aimController.stopAiming();
+          // La dinamite si accende sul posto
+          if (WeaponDefinitions[event.weaponType].launchType === 'place' && this.soundManager) {
+            this.soundManager.onBombPrep();
+          }
+          break;
+        case 'bombPreparing':
+          if (this.soundManager) this.soundManager.onBombPrep();
           break;
         case 'weaponSelected':
           this.aimController.setWeapon(event.weapon, WeaponDefinitions[event.weapon]);
           break;
         case 'poopCharging':
           this.showPoopCreation(event);
+          if (this.soundManager) this.soundManager.onPoopPrep();
           break;
         case 'projectileAdded':
           this.addProjectileSprite(event);
+          this.playThrowSound(event.weaponType);
           break;
         case 'projectileRemoved':
           this.removeProjectileSprite(event.id);
@@ -490,6 +524,16 @@ export class GameScene extends Phaser.Scene {
     if (deathSound && this.soundManager) {
       this.soundManager.onDeath();
     }
+  }
+
+  /**
+   * Suono del lancio: pallina o bomba (pistola, bazooka e dinamite no)
+   */
+  playThrowSound(weaponType) {
+    if (!this.soundManager) return;
+    const weaponDef = WeaponDefinitions[weaponType];
+    if (weaponType === WeaponType.POOP_BALL) this.soundManager.onPoopThrow();
+    else if (weaponDef && weaponDef.bombPrep) this.soundManager.onBombThrow();
   }
 
   /**
@@ -1354,6 +1398,13 @@ export class GameScene extends Phaser.Scene {
       if (view.isAlive()) view.animate(delta, this.getSlopeAngle(view.beetle));
     });
     this.updateProjectileSprites();
+
+    // Passi: il suono si ripete mentre lo scarafaggio di turno cammina
+    if (this.soundManager) {
+      const walker = this.sim.activeBeetle;
+      this.soundManager.setWalking(!!walker && this.sim.canMove() && this.sim.walkSpeed !== 0 &&
+        !walker.airborne && !this.sim.isJumping && !this.inMenus());
+    }
 
     const beetle = this.sim.activeBeetle;
     if (beetle && this.sim.phase === 'aiming') {
