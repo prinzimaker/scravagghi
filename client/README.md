@@ -130,7 +130,8 @@ Durante la partita, per ogni evento si sceglie a caso uno dei suoni della catego
 | Esplode il candelotto di dinamite (botto forte, più lungo e cupo) | `boom/dynamite` | 1 suono (CANDELOTTO) |
 | La bomba a grappolo si apre in aria (botto) | `boom/cluster` | 1 suono (APERTURA) |
 | Ogni bombetta esplode su terreno o scarafaggio (botti in serie, al massimo 3 nello stesso istante) | `boom/bomblet` | 3 varianti (BOTTO1-3) |
-| Il tempo del turno passa: "tic" e "tac" alternati ogni mezzo secondo, da piano a sempre più forte (si ferma quando si ferma il tempo) | `clock/tic`, `clock/tac` | 1 suono ciascuno (TIC, TAC) |
+| Il tempo del turno passa: "tic" e "tac" alternati ogni mezzo secondo, da quasi impercettibile a volume pieno con crescita logaritmica (si ferma quando si ferma il tempo) | `clock/tic`, `clock/tac` | 1 suono ciascuno (TIC, TAC) |
+| Il tempo scade e tocca a un altro scarafaggio (GONG) | `clock/gong` | 1 suono (GONG) |
 
 Questi suoni di partenza sono **segnaposto sintetici** (rumore e onde semplici), generati da
 `scripts/generate-effect-sounds.js`: vanno sostituiti con registrazioni vere, dal pannello o

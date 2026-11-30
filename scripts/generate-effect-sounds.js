@@ -11,6 +11,7 @@
  *   sounds/boom/bomblet  botti delle bombette (3 varianti)
  *   sounds/walk        passi (1 suono, ripetuto mentre si cammina)
  *   sounds/clock/tic, sounds/clock/tac  tic tac del tempo del turno (1 suono ciascuno)
+ *   sounds/clock/gong  GONG del tempo scaduto (1)
  *
  * Sono file WAV fatti con rumore e onde semplici, sempre uguali (seed fisso).
  * Si possono sostituire con suoni veri mettendo i file nelle cartelle,
@@ -177,6 +178,32 @@ function boom({ seed, dur, thump, rumble, crackle }) {
   return out;
 }
 
+/**
+ * Gong: colpo di battente morbido e parziali basse "stonate" che battono tra
+ * loro e si spengono lentamente
+ */
+function gong() {
+  const r = rng(900);
+  const dur = 3.5;
+  const base = 98;
+  const partials = [[1, 1, 2.2], [1.004, 0.6, 2.0], [1.52, 0.55, 1.6], [2.0, 0.4, 1.3], [2.61, 0.3, 0.9], [3.27, 0.2, 0.6], [4.4, 0.12, 0.35]];
+  const out = [];
+  let lp = 0;
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    let s = 0;
+    for (const [ratio, amp, decay] of partials) {
+      // le parziali alte arrivano un attimo dopo: il gong "si apre"
+      const swell = 1 - Math.exp(-t / (0.01 + 0.03 * ratio));
+      s += amp * swell * Math.sin(2 * Math.PI * base * ratio * t + ratio * 2) * Math.exp(-t / decay);
+    }
+    lp += 0.1 * ((r() * 2 - 1) - lp);
+    const mallet = lp * Math.exp(-t / 0.02) * 2;
+    out.push((s + mallet) * Math.min(1, (dur - t) / 0.3));
+  }
+  return out;
+}
+
 /** Tic tac: colpetto di legno, il "tac" un po' più basso e pieno */
 function clock(freq, seed) {
   const r = rng(seed);
@@ -226,6 +253,7 @@ for (let v = 0; v < 3; v++) {
 }
 jobs.push(['clock/tic/TIC.WAV', clock(1900, 700)]);
 jobs.push(['clock/tac/TAC.WAV', clock(1250, 701)]);
+jobs.push(['clock/gong/GONG.WAV', gong()]);
 
 for (const [rel, samples] of jobs) {
   writeWav(path.join(SOUNDS_DIR, rel), samples);
