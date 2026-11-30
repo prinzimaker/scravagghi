@@ -198,7 +198,7 @@ client/
 
 ## 🐛 Debug
 
-In alto a sinistra ci sono FPS, fase di gioco (`aiming`, `shooting`, `escaping`, `animating`), angolo e potenza.
+Solo con `npm run dev`: in alto a sinistra ci sono FPS, fase di gioco (`aiming`, `shooting`, `escaping`, `animating`), angolo e potenza.
 
 ## 🔧 Build per produzione
 
@@ -206,7 +206,8 @@ In alto a sinistra ci sono FPS, fase di gioco (`aiming`, `shooting`, `escaping`,
 npm run build
 ```
 
-I file ottimizzati finiscono in `dist/`.
+I file ottimizzati finiscono in `dist/` (percorsi relativi, funzionano in qualsiasi cartella del sito).
+Per provarli: `npm run preview`. Come pubblicarli: [PUBBLICARE.md](../PUBBLICARE.md).
 
 ## 📝 Note tecniche
 

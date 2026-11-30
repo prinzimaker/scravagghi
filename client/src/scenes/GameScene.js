@@ -13,6 +13,8 @@ import { SoundPanel } from '../ui/SoundPanel.js';
 import { createDungBall, DUNG_BALL_RADIUS } from '../views/DungBall.js';
 
 const MAX_TICKS_PER_FRAME = 15;
+/** Crediti mostrati nella schermata iniziale e nel menu (testo esatto voluto dall'autore) */
+export const CREDIT_TEXT = 'Scravagghi is a open source game by Aldo Prinzi';
 
 // Modalità di gioco: due giocatori sullo stesso PC, oppure contro il computer
 export const GameMode = {
@@ -280,12 +282,27 @@ export class GameScene extends Phaser.Scene {
       fontSize: '16px', fill: '#ffffff', stroke: '#000000', strokeThickness: 3
     }).setOrigin(0.5));
 
+    screen.add(this.createCreditText());
+
     this.titleScreen = screen;
     // Sul rilascio del clic: il menu che si apre non riceve lo stesso clic
     this.input.on('pointerup', this.openMenuFromTitle, this);
     this.input.keyboard.on('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') this.openMenuFromTitle();
     });
+  }
+
+  /**
+   * Scritta dei crediti, in basso al centro (schermata iniziale e menu)
+   */
+  createCreditText() {
+    return this.add.text(this.gameWidth / 2, this.gameHeight - 22, CREDIT_TEXT, {
+      fontSize: '18px',
+      fill: '#ffd700',
+      fontStyle: 'bold',
+      stroke: '#000000',
+      strokeThickness: 4
+    }).setOrigin(0.5);
   }
 
   openMenuFromTitle() {
@@ -335,6 +352,8 @@ export class GameScene extends Phaser.Scene {
     menu.add(this.add.text(cx, cy + 172, 'ESC torna alla schermata iniziale', {
       fontSize: '13px', fill: '#888888'
     }).setOrigin(0.5));
+
+    menu.add(this.createCreditText());
 
     this.menu = menu;
     this.input.keyboard.on('keydown', (event) => {
