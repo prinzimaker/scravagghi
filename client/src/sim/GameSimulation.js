@@ -587,6 +587,14 @@ export class GameSimulation {
 
       projectile.x = restPoint.x;
       projectile.y = restPoint.y;
+      if (point.event === 'bounce' && pointIndex === tick) {
+        // Rimbalzo: forza 0..1 (1 = colpo pieno), per il "ding" più o meno forte
+        const strength = Math.min(1, Math.round(point.impactSpeed / weaponDef.maxVelocity * 100) / 100);
+        this.emit('bounced', {
+          id: projectile.id, weaponType, x: point.x, y: point.y,
+          bounce: point.bounceCount, strength
+        });
+      }
       if (point.x !== prevPoint.x || point.y !== prevPoint.y) {
         projectile.rotation = Math.atan2(point.y - prevPoint.y, point.x - prevPoint.x);
       }

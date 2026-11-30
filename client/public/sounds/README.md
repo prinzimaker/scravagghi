@@ -35,7 +35,8 @@ Il giocatore deve poter capire cosa è successo anche senza guardare lo schermo.
    │    └── throw/    ← Lancia la pallina
    ├── bomb/
    │    ├── prep/     ← Accende la bomba (miccia)
-   │    └── throw/    ← Lancia la bomba
+   │    ├── throw/    ← Lancia la bomba
+   │    └── bounce/   ← "Ding" metallico a ogni rimbalzo della bomba
    └── walk/          ← Passi (ripetuti mentre cammina)
 ```
 

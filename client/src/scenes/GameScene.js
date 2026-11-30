@@ -492,6 +492,9 @@ export class GameScene extends Phaser.Scene {
           this.addProjectileSprite(event);
           if (event.kind === 'flying') this.playThrowSound(event.weaponType);
           break;
+        case 'bounced':
+          if (this.soundManager) this.soundManager.onBombBounce(event.strength);
+          break;
         case 'clusterBurst':
           this.showClusterBurst(event);
           break;

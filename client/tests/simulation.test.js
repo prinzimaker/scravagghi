@@ -237,3 +237,18 @@ test('la bomba a mano si accende prima del lancio, la pallina si prepara', () =>
   for (let i = 0; i < BOMB_PREP_TICKS; i++) sim.step(NO_INPUT);
   assert.ok(sim.drainEvents().some(e => e.type === 'projectileAdded'));
 });
+
+test('la bomba a mano manda un evento a ogni rimbalzo, sempre uguale', () => {
+  const bounces = () => {
+    const { events } = play(4242, { 1: { action: { type: 'shoot', weapon: WeaponType.GRENADE, angle: 45, power: 0.7 } } }, 600);
+    return events.filter(e => e.type === 'bounced');
+  };
+  const a = bounces();
+  assert.ok(a.length >= 2, 'almeno due rimbalzi');
+  a.forEach((e, i) => {
+    assert.equal(e.bounce, i + 1);
+    assert.ok(e.strength >= 0 && e.strength <= 1, `forza ${e.strength}`);
+    assert.equal(e.weaponType, WeaponType.GRENADE);
+  });
+  assert.deepEqual(bounces(), a);
+});

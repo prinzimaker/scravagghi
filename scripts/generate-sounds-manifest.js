@@ -60,7 +60,8 @@ function generateManifest() {
     },
     bomb: {
       prep: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/prep')),
-      throw: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/throw'))
+      throw: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/throw')),
+      bounce: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/bounce'))
     },
     walk: getAudioFiles(path.join(SOUNDS_DIR, 'walk'))
   };
@@ -73,7 +74,7 @@ function generateManifest() {
     manifest.kill.length +
     manifest.frust.length +
     manifest.poop.prep.length + manifest.poop.throw.length +
-    manifest.bomb.prep.length + manifest.bomb.throw.length +
+    manifest.bomb.prep.length + manifest.bomb.throw.length + manifest.bomb.bounce.length +
     manifest.walk.length;
 
   if (totalFiles === 0) {
@@ -102,7 +103,7 @@ function generateManifest() {
   console.log(`   - Kill: ${manifest.kill.length} files`);
   console.log(`   - Frust: ${manifest.frust.length} files`);
   console.log(`   - Poop prep/throw: ${manifest.poop.prep.length}/${manifest.poop.throw.length} files`);
-  console.log(`   - Bomb prep/throw: ${manifest.bomb.prep.length}/${manifest.bomb.throw.length} files`);
+  console.log(`   - Bomb prep/throw/bounce: ${manifest.bomb.prep.length}/${manifest.bomb.throw.length}/${manifest.bomb.bounce.length} files`);
   console.log(`   - Walk: ${manifest.walk.length} files`);
   console.log(`   Total: ${totalFiles} audio files`);
   console.log('');

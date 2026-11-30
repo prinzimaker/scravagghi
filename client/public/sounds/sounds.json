@@ -57,6 +57,11 @@
       "TIRO1.WAV",
       "TIRO2.WAV",
       "TIRO3.WAV"
+    ],
+    "bounce": [
+      "DING1.WAV",
+      "DING2.WAV",
+      "DING3.WAV"
     ]
   },
   "walk": [

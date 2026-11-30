@@ -76,6 +76,8 @@ export class Physics {
 
           // Rimbalza
           const dotProduct = vx * normal.x + vy * normal.y;
+          // Velocità con cui la bomba batte contro il terreno (serve al suono del rimbalzo)
+          const impactSpeed = Math.abs(dotProduct);
           vx = (vx - 2 * dotProduct * normal.x) * bounceDecay;
           vy = (vy - 2 * dotProduct * normal.y) * bounceDecay;
 
@@ -84,7 +86,7 @@ export class Physics {
           y = prevY + normal.y * 2;
 
           bounceCount++;
-          trajectory.push({ x, y, t: time, event: 'bounce', bounceCount });
+          trajectory.push({ x, y, t: time, event: 'bounce', bounceCount, impactSpeed });
 
           // Se la velocità è troppo bassa, fermati
           const speed = Math.sqrt(vx * vx + vy * vy);

@@ -14,6 +14,7 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/frust/      - Frustrazione (timeout, miss)
  * /sounds/poop/prep/, /sounds/poop/throw/ - Preparazione e lancio della pallina
  * /sounds/bomb/prep/, /sounds/bomb/throw/ - Preparazione e lancio delle bombe
+ * /sounds/bomb/bounce/ - "Ding" metallico a ogni rimbalzo della bomba
  * /sounds/walk/       - Passi (ripetuti mentre si cammina)
  *
  * A questi si aggiungono (o si tolgono) i suoni scelti dal giocatore nel
@@ -192,6 +193,26 @@ export class SoundManager {
 
   /** EVENT: lo scarafaggio lancia una bomba */
   onBombThrow() { this.playEffect('bomb-throw'); }
+
+  /**
+   * EVENT: la bomba rimbalza. Più il colpo è debole, più il "ding" è piano
+   * e un po' più basso. Ogni ding è un suono a sé, così i rimbalzi vicini
+   * si sovrappongono invece di tagliarsi.
+   * @param {number} strength - forza del rimbalzo, da 0 a 1
+   */
+  onBombBounce(strength = 1) {
+    if (!this.enabled) return;
+    const sound = this.selectRandomSound(this.library['bomb-bounce'], 'bomb-bounce');
+    if (!sound) return;
+    const s = Math.max(0, Math.min(1, strength));
+    const volume = this.masterVolume * (0.15 + 0.85 * Math.sqrt(s));
+    const detune = -Math.round((1 - s) * 300); // fino a 3 semitoni sotto
+    try {
+      this.scene.sound.play(sound.key, { volume, detune });
+    } catch (error) {
+      sound.play();
+    }
+  }
 
   /**
    * Passi: il suono si ripete finché lo scarafaggio cammina

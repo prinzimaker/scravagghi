@@ -24,6 +24,7 @@ export const SOUND_CATEGORIES = [
   { id: 'poop-throw', folder: 'poop/throw', label: 'Lancio della pallina' },
   { id: 'bomb-prep', folder: 'bomb/prep', label: 'Preparazione della bomba (miccia)' },
   { id: 'bomb-throw', folder: 'bomb/throw', label: 'Lancio della bomba' },
+  { id: 'bomb-bounce', folder: 'bomb/bounce', label: 'Rimbalzo della bomba (ding metallico)' },
   { id: 'walk', folder: 'walk', label: 'Passi (si ripete mentre lo scarafaggio cammina)' }
 ];
 
@@ -32,7 +33,7 @@ const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.ogg'];
 
 /**
  * File della categoria nel manifest sounds.json
- * ({ byte: { low, med, hig }, kill, frust, poop: { prep, throw }, bomb: { prep, throw }, walk }):
+ * ({ byte: { low, med, hig }, kill, frust, poop: { prep, throw }, bomb: { prep, throw, bounce }, walk }):
  * la cartella "byte/low" corrisponde a manifest.byte.low
  */
 export function manifestFiles(manifest, categoryId) {

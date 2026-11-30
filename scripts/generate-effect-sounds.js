@@ -5,6 +5,7 @@
  *   sounds/poop/throw  lancio della pallina (3 varianti)
  *   sounds/bomb/prep   preparazione della bomba, miccia (3 varianti)
  *   sounds/bomb/throw  lancio della bomba (3 varianti)
+ *   sounds/bomb/bounce rimbalzo della bomba, "ding" metallico (3 varianti)
  *   sounds/walk        passi (1 suono, ripetuto mentre si cammina)
  *
  * Sono file WAV fatti con rumore e onde semplici, sempre uguali (seed fisso).
@@ -116,6 +117,29 @@ function bombPrep(v) {
   return out;
 }
 
+/**
+ * Ding metallico: colpetto secco più parziali "stonate" (come una lattina o
+ * un pezzo di ferro) che si spengono in fretta, le più acute prima
+ */
+function ding(v) {
+  const r = rng(600 + v);
+  const dur = 0.5;
+  const base = [1480, 1720, 1290][v];
+  // rapporti di frequenza da barretta metallica, ampiezza, tempo di spegnimento (s)
+  const partials = [[1, 1, 0.22], [2.76, 0.55, 0.12], [5.4, 0.3, 0.06], [8.93, 0.15, 0.035]];
+  const out = [];
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    let s = 0;
+    for (const [ratio, amp, decay] of partials) {
+      s += amp * Math.sin(2 * Math.PI * base * ratio * t + ratio) * Math.exp(-t / decay);
+    }
+    const tick = t < 0.004 ? (r() * 2 - 1) * (1 - t / 0.004) * 0.8 : 0;
+    out.push((s + tick) * Math.min(1, t / 0.0015) * Math.min(1, (dur - t) / 0.05));
+  }
+  return out;
+}
+
 /** Passi: due piccoli colpetti secchi (si ripete mentre si cammina) */
 function walk() {
   const r = rng(500);
@@ -138,6 +162,7 @@ for (let v = 0; v < 3; v++) {
   jobs.push([`poop/prep/SFORZO${v + 1}.WAV`, poopPrep(v)]);
   jobs.push([`poop/throw/LANCIO${v + 1}.WAV`, whoosh(200 + v, 0.28 + 0.04 * v, 0.05, 0.35 + 0.1 * v, 220 + 60 * v)]);
   jobs.push([`bomb/prep/MICCIA${v + 1}.WAV`, bombPrep(v)]);
+  jobs.push([`bomb/bounce/DING${v + 1}.WAV`, ding(v)]);
   jobs.push([`bomb/throw/TIRO${v + 1}.WAV`, whoosh(400 + v, 0.35 + 0.05 * v, 0.03, 0.22 + 0.06 * v, 140 + 30 * v)]);
 }
 jobs.push(['walk/PASSI.WAV', walk()]);
