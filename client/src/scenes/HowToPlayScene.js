@@ -3,6 +3,7 @@ import { HowToPlayDirector, HOW_TO_PLAY_SEED, CHAPTERS } from '../sim/HowToPlayS
 import { SoundManager } from '../managers/SoundManager.js';
 import { ComputerPlayer, Difficulty } from '../sim/ComputerPlayer.js';
 import { NO_INPUT } from '../sim/GameSimulation.js';
+import { SOUND_CATEGORIES, mergeSoundLists } from '../managers/SoundStore.js';
 
 /** Modalità della partita dimostrativa (nessuno alla tastiera, niente computer) */
 const DEMO_MODE = 'dimostrazione';
@@ -28,7 +29,7 @@ const KEY_CAPS_LIFT = 12;
  *
  * I browser non lasciano suonare una pagina finché non la si tocca (clic o
  * tasto): fino ad allora l'animazione è muta e in basso a destra c'è
- * "Clicca qui per sentire i suoni", che accende l'audio senza uscire.
+ * "Accendi i suoni", che accende l'audio senza uscire.
  *
  * È la schermata iniziale del gioco (clic o INVIO aprono il menu), ma si può
  * usare ovunque si aspetti, per esempio in una sala d'attesa:
@@ -87,6 +88,7 @@ export class HowToPlayScene extends GameScene {
     this.exiting = false;
 
     this.createOverlay();
+    this.createSoundPanelPreview();
     this.createAudioButton();
     this.bindExit();
   }
@@ -100,13 +102,14 @@ export class HowToPlayScene extends GameScene {
   }
 
   /**
-   * "Clicca qui per sentire i suoni": il clic sblocca l'audio (lo fa Phaser a
+   * "Accendi i suoni": il clic sblocca l'audio (lo fa Phaser a
    * ogni clic o tasto sulla pagina) ma non esce dall'animazione
    */
   createAudioButton() {
     this.audioButton = null;
     if (!this.soundManager || !this.audioLocked()) return;
-    const button = this.add.text(this.gameWidth - 12, this.gameHeight - 12, '🔈 Clicca qui per sentire i suoni', {
+    // Testo corto: non deve coprire la riga dei crediti
+    const button = this.add.text(this.gameWidth - 12, this.gameHeight - 12, '🔈 Accendi i suoni', {
       fontSize: '16px', fill: '#ffffff', fontStyle: 'bold', backgroundColor: '#1a1a2ecc',
       padding: { x: 10, y: 6 }
     }).setOrigin(1, 1).setDepth(DEPTH + 1);
@@ -251,6 +254,118 @@ export class HowToPlayScene extends GameScene {
   }
 
   // ------------------------------------------------------------------
+  // Schermata dei suoni ("Esclamazioni", voce 5 del menu)
+  // ------------------------------------------------------------------
+
+  /**
+   * Copia disegnata del pannello "Esclamazioni" (ui/SoundPanel.js, che è HTML
+   * e non si può mostrare dentro l'animazione), con le categorie e i file veri.
+   * Un riquadro giallo passa da un pulsante all'altro.
+   */
+  createSoundPanelPreview() {
+    const W = 660;
+    const H = 330;
+    const cx = this.gameWidth / 2;
+    const top = this.panelY - 55 - 4 - H; // poco sopra la didascalia, sotto "Clicca per giocare"
+    const box = this.add.container(cx - W / 2, top).setDepth(DEPTH).setVisible(false);
+    const left = 18;
+    const font = (size, color, bold = false) => ({ fontFamily: 'Arial, sans-serif', fontSize: `${size}px`, fill: color, fontStyle: bold ? 'bold' : 'normal' });
+
+    const bg = this.add.graphics();
+    bg.fillStyle(0x000000, 0.45);
+    bg.fillRoundedRect(6, 8, W, H, 10);
+    bg.fillStyle(0x1a1a2e, 1);
+    bg.fillRoundedRect(0, 0, W, H, 10);
+    bg.lineStyle(3, 0xffd700, 1);
+    bg.strokeRoundedRect(0, 0, W, H, 10);
+    box.add(bg);
+    box.add(this.add.text(left, 12, '🔊 Esclamazioni', font(22, '#ffd700', true)));
+    box.add(this.add.text(left, 42, 'Aggiungi, sostituisci o togli i suoni del gioco (.wav, .mp3, .ogg). Restano salvati in questo browser.',
+      { ...font(12, '#bbbbbb'), wordWrap: { width: W - 2 * left } }));
+
+    const buttons = [];
+    const button = (x, y, label, fill) => {
+      const t = this.add.text(x + 8, y + 4, label, font(12, '#ffffff'));
+      const w = Math.ceil(t.width) + 16;
+      const g = this.add.graphics();
+      g.fillStyle(fill, 1);
+      g.fillRoundedRect(x, y, w, 22, 4);
+      g.lineStyle(1, 0x666666, 1);
+      g.strokeRoundedRect(x, y, w, 22, 4);
+      box.add([g, t]);
+      buttons.push({ x, y, w });
+      return x + w + 6;
+    };
+
+    // Due categorie vere, con i loro file (al massimo 2)
+    let manifest = null;
+    try { manifest = this.cache.json.get('sounds-manifest'); } catch (e) { manifest = null; }
+    const lists = manifest ? mergeSoundLists(manifest) : {};
+    let y = 76;
+    for (const id of ['byte-hig', 'jump']) {
+      const category = SOUND_CATEGORIES.find(c => c.id === id);
+      if (!category) continue;
+      const line = this.add.graphics();
+      line.lineStyle(1, 0x333333, 1);
+      line.lineBetween(left, y, W - left, y);
+      box.add(line);
+      box.add(this.add.text(left, y + 8, category.label, font(14, '#ffe680', true)));
+      y += 32;
+      const entries = (lists[id] || []).slice(0, 2);
+      const names = entries.length ? entries.map(e => e.name) : ['(suono)'];
+      for (const name of names) {
+        box.add(this.add.text(left, y + 4, name, font(13, '#ffffff')));
+        const tag = this.add.text(left + 210, y + 5, 'originale', { ...font(11, '#cccccc'), backgroundColor: '#333333', padding: { x: 6, y: 1 } });
+        box.add(tag);
+        let x = left + 290;
+        x = button(x, y, '▶ Ascolta', 0x333333);
+        x = button(x, y, 'Sostituisci', 0x333333);
+        button(x, y, 'Togli', 0x5a2727);
+        y += 26;
+      }
+      button(left, y + 2, '+ Aggiungi suoni', 0x2d5a27);
+      y += 34;
+    }
+    const footerY = H - 36;
+    const line = this.add.graphics();
+    line.lineStyle(1, 0x333333, 1);
+    line.lineBetween(0, footerY - 8, W, footerY - 8);
+    box.add(line);
+    button(left, footerY, 'Ripristina suoni originali', 0x5a2727);
+    const closeLabel = 'Chiudi (ESC)';
+    const probe = this.add.text(0, 0, closeLabel, font(12, '#ffffff'));
+    const closeW = Math.ceil(probe.width) + 16;
+    probe.destroy();
+    button(W - left - closeW, footerY, closeLabel, 0x333333);
+
+    // Riquadro che "preme" a turno ▶ Ascolta e + Aggiungi suoni
+    const focus = this.add.graphics();
+    box.add(focus);
+    const targets = buttons.filter((b, i) => i % 3 === 0 || b.w > 100).slice(0, 6);
+    let step = 0;
+    const moveFocus = () => {
+      const b = targets[step++ % targets.length];
+      if (!b) return;
+      focus.clear();
+      focus.lineStyle(3, 0xffd700, 1);
+      focus.strokeRoundedRect(b.x - 3, b.y - 3, b.w + 6, 28, 6);
+    };
+    moveFocus();
+    this.soundPreviewTimer = this.time.addEvent({ delay: 900, loop: true, callback: moveFocus, paused: true });
+    this.soundPreview = box;
+  }
+
+  setSoundPanelPreviewVisible(visible) {
+    if (!this.soundPreview || this.soundPreview.visible === visible) return;
+    this.soundPreview.setVisible(visible);
+    this.soundPreviewTimer.paused = !visible;
+    if (visible) {
+      this.soundPreview.setAlpha(0);
+      this.tweens.add({ targets: this.soundPreview, alpha: 1, duration: 250 });
+    }
+  }
+
+  // ------------------------------------------------------------------
   // Uscita
   // ------------------------------------------------------------------
 
@@ -293,6 +408,7 @@ export class HowToPlayScene extends GameScene {
     const ui = this.director.ui;
 
     if (ui.chapterIndex >= 0 && ui.chapterIndex !== this.shownChapter) this.showChapter(ui.chapterIndex);
+    this.setSoundPanelPreviewVisible(!this.freePlay && !!ui.chapter && ui.chapter.id === 'suoni');
     this.keyCaps.forEach(cap => this.drawKeyCap(cap, ui.pressed.includes(cap.label)));
 
     // Mirino: angolo e potenza decisi dal copione

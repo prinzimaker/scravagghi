@@ -93,6 +93,12 @@ export const CHAPTERS = [
     text: 'Si apre in aria mentre scende e fa piovere 10 bombette.'
   },
   {
+    id: 'suoni',
+    title: 'I suoni li scegli tu',
+    keys: ['5'],
+    text: 'Nel menu, voce 5 "Esclamazioni": ogni giocatore può ascoltare, aggiungere, sostituire o togliere i suoni del gioco.'
+  },
+  {
     id: 'fine',
     title: 'Tocca a te!',
     text: 'Due giocatori sullo stesso PC oppure contro il computer: facile, medio o difficile.'
@@ -240,6 +246,9 @@ export class HowToPlayDirector {
   *finale() {
     this.ui.selector = null;
     this.resetAim();
+    // La schermata dei suoni (la disegna HowToPlayScene durante questa didascalia)
+    yield* this.nextChapter('suoni');
+    yield* this.wait(480);
     yield* this.nextChapter('fine');
     yield* this.wait(330);
   }
