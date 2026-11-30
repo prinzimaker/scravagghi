@@ -98,12 +98,57 @@ Es. lanciare una palla di cacca è un attacco e deve essere fatto entro i 10sec.
 
 ### 🏆 Condizione di Vittoria
 
-- Vince la partita la squadra che:
+- Vince il livello la squadra che:
   - **uccide tutti gli scarabei dell’altra fazione**
 
 Non esistono pareggi:
 - ogni partita termina con una squadra vincente
 - l’ambiente e il tempo impediscono stalli infiniti
+
+---
+
+### 🔢 Punteggio
+
+Ogni scarafaggio guadagna o perde punti durante il livello:
+
+| Cosa succede | Punti |
+|---|---|
+| Colpire uno scarafaggio **avversario** | **+100** per ogni 1% di vita tolta |
+| Uccidere uno scarafaggio avversario | **+500** in più |
+| Camminare | **-1** per ogni passo di gioco (1/60 di secondo) in cui si cammina |
+| Saltare | **-5** per ogni salto |
+
+Il danno si calcola sulla vita massima: togliere il 30% della vita vale **+3.000 punti**.
+Colpire i propri compagni o sé stessi non dà punti.
+Il punteggio di una squadra è la somma dei suoi scarafaggi e **può essere negativo**
+(per esempio se si cammina tanto e si colpisce poco).
+
+---
+
+### 🪜 Livelli in sequenza
+
+Una partita è una **serie di livelli**:
+
+1. Quando un livello finisce (una squadra perde tutti gli scarafaggi) compare il **riepilogo del livello**:
+   - chi ha vinto il livello;
+   - i punti di ogni scarafaggio **in questo livello** e **in totale**;
+   - i punti di ogni squadra nel livello e il **totale della serie** (positivo o negativo);
+   - quanti livelli ha vinto ogni squadra e chi è in testa.
+2. Dal riepilogo si sceglie:
+   - **INVIO** (o N): **prossimo livello**, su un campo nuovo, con tutti gli scarafaggi di nuovo al 100%
+     di vita; i punti delle squadre **continuano** dal totale;
+   - **P**: rivedi il livello appena giocato (alla fine si torna allo stesso riepilogo);
+   - **S**: salva la registrazione **di questo livello** (un file per livello);
+   - **Q**: **smetti**.
+3. Si va avanti finché qualcuno smette. Allora compare il **riepilogo della serie**: i punti di ogni
+   livello, il totale e i livelli vinti. **Vince la serie la squadra con più punti in totale**
+   (se i totali sono uguali è pareggio). Poi **R** inizia una serie nuova da zero, **M** torna al menu.
+
+Durante il gioco, in alto a sinistra, si vede sempre il numero del livello e i punti totali delle due
+squadre (compresi quelli fatti nel livello in corso).
+
+Online si va al livello successivo solo quando **tutti e due** i giocatori premono INVIO; se uno dei due
+preme Q la serie finisce per tutti e due.
 
 ---
 

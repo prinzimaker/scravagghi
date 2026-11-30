@@ -66,11 +66,13 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 | **C** | Salta |
 | **SPAZIO** | Tieni premuto per caricare la potenza (2 s = massimo), rilascia per sparare |
 | **INVIO** | Apre il selettore armi; ← → per scegliere, INVIO per confermare, ESC per annullare |
-| **R** | Nuova partita nella stessa modalità (dopo la fine) |
-| **M** | Torna al menu delle modalità (dopo la fine) |
+| **INVIO** (o N) | A fine livello: prossimo livello, i punti delle squadre continuano |
+| **Q** | A fine livello: smetti (riepilogo della serie) |
+| **R** | Dopo aver smesso: nuova serie da zero nella stessa modalità |
+| **M** | Dopo aver smesso: torna al menu delle modalità |
 | **ESC** | Nel menu: torna alla schermata iniziale |
-| **P** | Rivedi la partita appena finita (replay) |
-| **S** | Salva la registrazione della partita in un file `.json` (dopo la fine) |
+| **P** | A fine livello: rivedi il livello appena finito (replay) |
+| **S** | A fine livello: salva la registrazione del livello in un file `.json` |
 | **L** | Carica e rivedi una registrazione salvata (in qualunque momento) |
 
 ### Regole implementate
@@ -93,8 +95,13 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 5. **Acqua**: in fondo allo schermo c'è l'acqua. Chi ci finisce dentro annega.
 6. **Casse di armi**: 5-7 casse nascoste sotto terra. Si scoprono scavando con le esplosioni
    e si raccolgono passandoci sopra.
-7. **Punteggio**: chi spara guadagna punti per i danni fatti agli avversari (percentuale di danno × 100).
-8. **Vittoria**: vince la squadra che elimina tutti gli scarafaggi avversari.
+7. **Punteggio**: chi spara guadagna 100 punti per ogni 1% di vita tolta agli avversari
+   e +500 per ogni avversario ucciso; camminare costa 1 punto per passo di gioco, saltare 5.
+   Il punteggio può andare sotto zero.
+8. **Vittoria e livelli**: vince il livello la squadra che elimina tutti gli scarafaggi avversari.
+   Poi si passa al livello successivo (campo nuovo, vita piena) e i punti delle squadre si sommano
+   (`sim/Series.js`), finché qualcuno smette con **Q**: vince la serie chi ha più punti in totale.
+   Ogni livello ha la sua registrazione; dentro c'è anche il numero del livello e i punti di partenza.
 
 ### Armi
 

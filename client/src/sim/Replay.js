@@ -14,7 +14,8 @@ import { GameSimulation, NO_INPUT } from './GameSimulation.js';
  *   seed, width, height,
  *   frames: [[tick, inputBits | null, actions | null], ...],
  *   checkpoints: { "<tick>": "<hash>" },
- *   endTick, finalHash
+ *   endTick, finalHash,
+ *   series: { level, totals, playerTotals, history }   (facoltativo, vedi Series.js)
  * }
  * inputBits: 1 = sinistra, 2 = destra, 4 = timer in pausa.
  */
@@ -50,6 +51,7 @@ export class ReplayRecorder {
     this.frames = [];
     this.checkpoints = {};
     this.lastBits = 0;
+    this.series = null; // serie di livelli (Series.js): la imposta la scena
   }
 
   /**
@@ -81,6 +83,8 @@ export class ReplayRecorder {
       version: REPLAY_VERSION,
       seed: this.seed,
       ...(this.meteo ? { meteo: this.meteo } : {}),
+      // Livello della serie e punti delle squadre prima di questo livello (solo informazione)
+      ...(this.series ? { series: this.series } : {}),
       width: this.width,
       height: this.height,
       frames: this.frames,
