@@ -1,4 +1,4 @@
-import { NO_INPUT } from './GameSimulation.js';
+import { NO_INPUT, TURN_TIME_MS, TIMEOUT_PENALTY } from './GameSimulation.js';
 import { findBestShot } from './ComputerPlayer.js';
 import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
 
@@ -28,8 +28,9 @@ export const CHAPTERS = [
   },
   {
     id: 'tempo',
-    title: '10 secondi per turno',
-    text: 'Il tempo scorre in alto a sinistra. Se finisce, lo scarabeo perde il 25% della vita.'
+    // Valori presi dalle regole (GameSimulation), così il testo resta giusto se cambiano
+    title: `${TURN_TIME_MS / 1000} secondi per turno`,
+    text: `Il tempo scorre in alto a sinistra. Se finisce, lo scarabeo perde il ${Math.round(TIMEOUT_PENALTY * 100)}% della vita.`
   },
   {
     id: 'cammina',
