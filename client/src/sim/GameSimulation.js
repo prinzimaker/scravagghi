@@ -746,6 +746,10 @@ export class GameSimulation {
     // a parità di input (replay identici)
     const crater = this.terrain.excavate(x, y, radius, this.seed + this.tick * 7919 + salt * 104729);
     this.emit('terrainChanged', { x, y, radius: crater.maxRadius });
+
+    // La terra rimasta sospesa nel vuoto cade giù (vedi TerrainMask.settleFloating)
+    const { falls, dust } = this.terrain.settleFloating(crater);
+    if (falls.length || dust.length) this.emit('terrainFell', { falls, dust });
     this.crates.onTerrainChanged();
 
     const damages = Physics.applyExplosionDamage(x, y, radius, this.physicsTargets(), weaponDef);

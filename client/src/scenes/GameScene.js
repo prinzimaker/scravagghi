@@ -495,6 +495,9 @@ export class GameScene extends Phaser.Scene {
         case 'terrainChanged':
           this.terrainRenderer.onExcavate(event.x, event.y, event.radius);
           break;
+        case 'terrainFell':
+          this.terrainRenderer.onTerrainFell(event);
+          break;
         case 'crateRevealed':
           this.crateView.onRevealed(event);
           break;

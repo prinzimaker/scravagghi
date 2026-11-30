@@ -74,6 +74,9 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
    qualche zolla staccata, come terra che si sbriciola: il bordo arriva fino a 1,3 volte il raggio
    dell'arma (i danni usano il raggio normale). La forma del cratere dipende solo dal seed della partita
    e dal passo di gioco (`TerrainMask.excavate`), quindi i replay restano identici.
+   Un pezzo di terra che dopo un'esplosione resta staccato (niente a destra, a sinistra e sotto che lo
+   colleghi al resto del terreno) cade giù tutto intero finché non si appoggia (`TerrainMask.settleFloating`);
+   le briciole sotto i 12 pixel spariscono. Anche questo è deterministico.
    Gli scarafaggi e le casse che restano senza terreno sotto cadono.
 5. **Acqua**: in fondo allo schermo c'è l'acqua. Chi ci finisce dentro annega.
 6. **Casse di armi**: 5-7 casse nascoste sotto terra. Si scoprono scavando con le esplosioni
