@@ -10,7 +10,7 @@ import { GameSimulation, NO_INPUT } from './GameSimulation.js';
  *
  * Formato (JSON):
  * {
- *   format: 'scravagghi-replay', version: 1,
+ *   format: 'scravagghi-replay', version: 2,
  *   seed, width, height,
  *   frames: [[tick, inputBits | null, actions | null], ...],
  *   checkpoints: { "<tick>": "<hash>" },
@@ -19,7 +19,9 @@ import { GameSimulation, NO_INPUT } from './GameSimulation.js';
  * inputBits: 1 = sinistra, 2 = destra, 4 = timer in pausa.
  */
 export const REPLAY_FORMAT = 'scravagghi-replay';
-export const REPLAY_VERSION = 1;
+// 2: bomba a grappolo, bomba a mano che si accende prima del lancio (le partite
+// registrate con la versione 1 non si rigiocherebbero identiche)
+export const REPLAY_VERSION = 2;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

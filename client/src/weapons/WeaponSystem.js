@@ -8,7 +8,8 @@ export const WeaponType = {
   PISTOL: 'pistol',
   GRENADE: 'grenade',
   DYNAMITE: 'dynamite',
-  BAZOOKA: 'bazooka'
+  BAZOOKA: 'bazooka',
+  CLUSTER_BOMB: 'cluster_bomb'
 };
 
 /**
@@ -24,6 +25,7 @@ export const CrateContents = [
   { type: WeaponType.BAZOOKA, amount: 2, icon: '🚀', name: '+2 Razzi' },
   { type: WeaponType.PISTOL, amount: 5, icon: '🔫', name: '+5 Proiettili' },
   { type: WeaponType.PISTOL, amount: 10, icon: '🔫', name: '+10 Proiettili' },
+  { type: WeaponType.CLUSTER_BOMB, amount: 1, icon: '🎆', name: '+1 Bomba a grappolo' },
   { healPercent: 30, icon: '🩹', name: 'Kit medico +30%' },
   { healPercent: 50, icon: '💊', name: 'Kit medico +50%' }
 ];
@@ -154,6 +156,32 @@ export const WeaponDefinitions = {
     instantFire: true, // Spara sempre alla massima velocità (grilletto)
     // Tipo di lancio
     launchType: 'shoot'
+  },
+
+  [WeaponType.CLUSTER_BOMB]: {
+    name: 'Bomba a Grappolo',
+    icon: '🎆',
+    description: 'Si apre in aria e fa piovere 10 bombette',
+    // I valori di danno e raggio sono quelli di OGNI BOMBETTA:
+    // 15% della vita massima a ogni scarafaggio preso, senza calo con la distanza
+    damage: 15,
+    flatDamage: true,
+    maxAmmo: 3,
+    startingAmmo: 1,
+    // Fisica della bomba (prima di aprirsi)
+    gravity: 980,
+    maxVelocity: speed(800), // 894 px/s, come la pallina
+    arcFactor: 1.0,
+    explosionRadius: 18, // cratere di ogni bombetta (frastagliato come gli altri)
+    bounces: false,
+    explodeOnImpact: true, // se tocca qualcosa prima del punto più alto, si apre lì
+    delayedExplosion: false,
+    explosionDelay: 0,
+    knockbackMultiplier: 0.6,
+    bombPrep: true, // si accende (suono della miccia) prima del lancio
+    // Si apre in aria mentre scende, ~110 px sopra il terreno (mai prima di 0,3 s)
+    cluster: { count: 10, burstMinTicks: 18 },
+    launchType: 'throw'
   }
 };
 
@@ -290,7 +318,7 @@ export class WeaponSelector {
     this.container.setDepth(100); // Sempre sopra tutto
 
     // Sfondo della barra
-    const barWidth = 420;
+    const barWidth = Object.keys(WeaponDefinitions).length * 70 + 40;
     const barHeight = 80;
     const bg = this.scene.add.rectangle(0, 0, barWidth, barHeight, 0x000000, 0.85);
     bg.setStrokeStyle(2, 0xffffff, 0.8);

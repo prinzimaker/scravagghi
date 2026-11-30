@@ -37,8 +37,8 @@ Il menu chiede come giocare (tasti **1-4** o clic):
 |-------|----------|
 | **1** | Due giocatori sullo stesso PC (Verde contro Rosso, a turno sulla stessa tastiera) |
 | **2** | Contro il computer, facile: usa solo la pallina di cacca e sbaglia spesso la mira |
-| **3** | Contro il computer, medio: usa anche pistola e bomba a mano, sbaglia meno |
-| **4** | Contro il computer, difficile: usa anche il bazooka, mira quasi perfetta |
+| **3** | Contro il computer, medio: usa anche pistola, bomba a mano e bomba a grappolo, sbaglia meno |
+| **4** | Contro il computer, difficile: usa anche il bazooka (e la bomba a grappolo), mira quasi perfetta |
 
 Con il tasto **5** (o un clic sulla voce) si apre il pannello **Esclamazioni**: vedi sotto.
 
@@ -90,6 +90,11 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 | 💣 Bomba a Mano | 3 / 3 | Rimbalza, esplode dopo 5 s; intanto si può scappare |
 | 🧨 Dinamite | 5 / 5 | Si posa dove sei, esplode dopo 5 s; intanto si può scappare |
 | 🚀 Bazooka | 3 / 3 | Molto veloce, gittata lunga, esplosione grande |
+| 🎆 Bomba a Grappolo | 1 / 3 | Si lancia come la pallina; mentre scende si apre in aria (~110 px sopra il terreno, o prima se tocca qualcosa) e fa piovere **10 bombette**. Ogni bombetta esplode appena tocca il terreno o uno scarafaggio, scava un piccolo cratere frastagliato e toglie il **15% della vita** a ogni scarafaggio che prende (senza calo con la distanza) |
+
+La bomba a grappolo si trova anche nelle casse (+1). È deterministica come il resto: il ventaglio
+delle bombette dipende dal seed del turno e ogni bombetta avanza a passi di 1/60 s
+(`src/sim/Cluster.js`), quindi i replay restano identici e il computer può prevedere dove cadranno.
 
 La gittata delle armi da lancio è del 25% più lunga dei valori originali (`RANGE_MULTIPLIER`):
 la velocità massima di ogni arma è moltiplicata per √1,25, perché in un tiro a parabola la gittata
@@ -132,7 +137,8 @@ gli originali per tutti, si mettono i file nelle cartelle di `public/sounds/` (v
 `src/sim/ComputerPlayer.js` non cambia lo stato della partita: a ogni passo guarda la simulazione
 e risponde come un giocatore, con i tasti di movimento e le stesse azioni (`selectWeapon`, `shoot`).
 Per scegliere il colpo prova tutti gli angoli (e le potenze) delle armi che conosce, calcola con
-le stesse regole del gioco dove esploderebbe ciascuno e sceglie quello che fa più danni agli avversari
+le stesse regole del gioco dove esploderebbe ciascuno (per la bomba a grappolo, dove cadrebbero
+tutte e 10 le bombette) e sceglie quello che fa più danni agli avversari
 senza colpire la propria squadra, preferendo i colpi che restano buoni anche sbagliando un po'.
 Se nessun colpo arriva, fa qualche passo verso il nemico più vicino (mai verso l'acqua) e riprova.
 Poi aggiunge l'errore di mira del livello scelto, con un generatore casuale che parte dal seed
@@ -153,6 +159,7 @@ client/
 │   │   ├── CrateField.js          # Casse di armi nascoste
 │   │   ├── GameState.js           # Fotografia dello stato e impronta (hash)
 │   │   ├── ComputerPlayer.js      # Avversario controllato dal computer (3 difficoltà)
+│   │   ├── Cluster.js             # Bomba a grappolo: apertura in aria e bombette
 │   │   └── Replay.js              # Registrazione e riproduzione delle partite
 │   ├── scenes/
 │   │   └── GameScene.js           # Disegna la partita, legge i tasti, suoni e interfaccia
@@ -218,7 +225,9 @@ npm test   # test della simulazione, senza browser
 
 Ogni partita viene registrata (`src/sim/Replay.js`): seed, e per ogni passo in cui cambia
 qualcosa i tasti di movimento e le azioni, più un'impronta dello stato ogni 5 secondi di gioco.
-Una partita intera occupa pochi KB. Rivedendola, la simulazione deve ripassare per le stesse
+Una partita intera occupa pochi KB. Il registro è alla versione 2 (bomba a grappolo e bomba a mano
+che si accende prima del lancio): le registrazioni della versione 1 non si caricano più, perché non
+si rigiocherebbero identiche. Rivedendola, la simulazione deve ripassare per le stesse
 impronte: alla fine il gioco dice se il replay è identico alla partita originale.
 
 ### Cosa manca rispetto al design
