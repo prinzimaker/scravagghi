@@ -22,7 +22,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 2: bomba a grappolo, bomba a mano che si accende prima del lancio (le partite
 // registrate con la versione 1 non si rigiocherebbero identiche)
 // 3: tempo scaduto toglie il 5% della vita (prima il 25%)
-export const REPLAY_VERSION = 3;
+// 4: quando piove la bomba a mano rimbalza più morbida (terreno bagnato)
+export const REPLAY_VERSION = 4;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {
@@ -43,6 +44,7 @@ export class ReplayRecorder {
   constructor(sim) {
     this.sim = sim;
     this.seed = sim.seed;
+    this.meteo = sim.meteo;
     this.width = sim.width;
     this.height = sim.height;
     this.frames = [];
@@ -78,6 +80,7 @@ export class ReplayRecorder {
       format: REPLAY_FORMAT,
       version: REPLAY_VERSION,
       seed: this.seed,
+      ...(this.meteo ? { meteo: this.meteo } : {}),
       width: this.width,
       height: this.height,
       frames: this.frames,
@@ -115,8 +118,8 @@ export class ReplayPlayer {
    * Nuova simulazione con lo stesso seed e lo stesso campo
    */
   createSimulation() {
-    const { seed, width, height } = this.replay;
-    return new GameSimulation({ seed, width, height });
+    const { seed, width, height, meteo } = this.replay;
+    return new GameSimulation({ seed, width, height, meteo });
   }
 
   /**

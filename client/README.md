@@ -29,9 +29,11 @@ Senza seed si usa l'ora corrente, quindi ogni partita è diversa.
 
 Circa una partita su quattro si gioca sotto la pioggia: cielo coperto, nuvole grigie,
 lampi sullo sfondo con il tuono che arriva dopo, gocce che schizzano sul terreno.
-Lo decide il seed (stesso seed = stesso tempo, anche nei replay e online) ed è solo
-grafica e suono: la fisica non cambia. Per provarlo: `?meteo=pioggia` o `?meteo=sereno`
-(solo nelle partite locali; es. `?seed=42` piove già da solo). Pioggia e tuoni si
+Lo decide il seed (stesso seed = stesso tempo, anche nei replay e online).
+Il terreno bagnato è più molle: **la bomba a mano rimbalza più bassa e più corta**
+(`WET_BOUNCE` in `src/sim/Weather.js`); il computer ne tiene conto quando mira.
+Per provarlo: `?meteo=pioggia` o `?meteo=sereno` (solo nelle partite locali, e finisce
+nel registro della partita; es. `?seed=42` piove già da solo). Pioggia e tuoni si
 possono sostituire dal menu → 5 Esclamazioni.
 
 ## 🎯 Come si gioca

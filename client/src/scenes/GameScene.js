@@ -1,6 +1,5 @@
 import { TerrainRenderer } from '../terrain/TerrainRenderer.js';
 import { renderGardenBackground } from '../terrain/BackgroundRenderer.js';
-import { weatherForSeed } from '../sim/Weather.js';
 import { WeatherView } from '../views/WeatherView.js';
 import { AimController } from '../input/AimController.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
@@ -127,7 +126,9 @@ export class GameScene extends Phaser.Scene {
       const seedParam = Number(new URLSearchParams(window.location.search).get('seed'));
       if (Number.isFinite(data.seed) && data.seed > 0) this.gameSeed = data.seed;
       else this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
-      this.sim = new GameSimulation({ seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight });
+      this.sim = new GameSimulation({
+        seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight, meteo: this.weatherOverride(data)
+      });
       this.recorder = new ReplayRecorder(this.sim);
     }
     this.simAccumulator = 0;
@@ -139,7 +140,8 @@ export class GameScene extends Phaser.Scene {
     this.titleScreen = null;
 
     // Grafica
-    this.weather = weatherForSeed(this.gameSeed, this.weatherOverride(data));
+    // Il tempo lo decide la simulazione (seed, o ?meteo nelle prove locali)
+    this.weather = this.sim.weather;
     this.renderWormsBackground();
     this.terrainRenderer = new TerrainRenderer(this, this.sim.terrain, this.gameSeed);
     this.weatherView = new WeatherView(this, this.weather, {
@@ -1162,8 +1164,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Prove locali: ?meteo=pioggia o ?meteo=sereno forza il tempo.
-   * Mai online né nei replay: lì conta solo il seed.
+   * Prove locali: ?meteo=pioggia o ?meteo=sereno forza il tempo (anche i
+   * rimbalzi). Mai online; nei replay vale quello scritto nel registro.
    */
   weatherOverride(data = {}) {
     if (data.online || data.replay) return null;

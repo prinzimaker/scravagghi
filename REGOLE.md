@@ -75,6 +75,11 @@ Ogni turno segue questa struttura:
 
 Se il timer di 10 secondi scade **senza attacco**, il turno termina automaticamente e lo scarafaggio perde il **5% della vita**.
 
+### 🌧️ Pioggia e terreno bagnato
+
+Circa una partita su quattro si gioca sotto la pioggia (lo decide il campo di gioco, quindi è uguale per tutti i giocatori, anche online e nei replay).
+Con la pioggia il terreno è bagnato e molle: **la bomba a mano rimbalza più bassa e più corta** (a ogni rimbalzo tiene circa il 55% della spinta verso l'alto e l'80% di quella in avanti rispetto al terreno asciutto), quindi si ferma prima. Le altre armi non rimbalzano e non cambiano.
+
 ## Esempi
 
 Uno scarafaggio scava fin sotto un altro scarafaggio, posiziona e accende la dinamite (entro 10 sec) e poi scappa mentre la miccia sta andando (anche se è fuori dai 10 sec, in realtà poi c'è un tempo in cui l'attacco ha una azione "terza" e poi termina. 

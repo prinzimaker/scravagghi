@@ -66,7 +66,7 @@ export const CHAPTERS = [
     id: 'bomba',
     title: 'Bomba a mano',
     keys: ['SPAZIO', '←', '→'],
-    text: 'Rimbalza ed esplode dopo 5 secondi: intanto lo scarabeo può scappare.'
+    text: 'Rimbalza ed esplode dopo 5 secondi: intanto lo scarabeo può scappare. Se piove, la terra bagnata la fa rimbalzare meno.'
   },
   {
     id: 'dinamite',

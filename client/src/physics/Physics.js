@@ -18,9 +18,11 @@ export class Physics {
    * @param {Array<{x, y, hp, isAlive}>} beetles - Array di scarabei per collision detection
    * @param {DeterministicRandom} rng - Generatore casuale deterministico
    * @param {Object} weaponDef - Definizione dell'arma (opzionale)
+   * @param {{normal:number, tangent:number}|null} surface - terreno bagnato (vedi
+   *   Weather.WET_BOUNCE): rimbalzi più morbidi; null = terreno asciutto
    * @returns {Object} Risultato della simulazione
    */
-  static simulateShot(startX, startY, angle, power, maxVelocity, terrain, beetles, rng, weaponDef = null) {
+  static simulateShot(startX, startY, angle, power, maxVelocity, terrain, beetles, rng, weaponDef = null, surface = null) {
     // Usa i valori dell'arma se disponibili, altrimenti default
     const gravity = weaponDef ? weaponDef.gravity : Physics.GRAVITY;
     const actualMaxVelocity = weaponDef ? weaponDef.maxVelocity : maxVelocity;
@@ -78,8 +80,17 @@ export class Physics {
           const dotProduct = vx * normal.x + vy * normal.y;
           // Velocità con cui la bomba batte contro il terreno (serve al suono del rimbalzo)
           const impactSpeed = Math.abs(dotProduct);
-          vx = (vx - 2 * dotProduct * normal.x) * bounceDecay;
-          vy = (vy - 2 * dotProduct * normal.y) * bounceDecay;
+          if (surface) {
+            // Terreno bagnato: la parte che "rimbalza" (lungo la normale) e quella
+            // che scivola (lungo il terreno) perdono di più
+            const nx = dotProduct * normal.x;
+            const ny = dotProduct * normal.y;
+            vx = ((vx - nx) * surface.tangent - nx * surface.normal) * bounceDecay;
+            vy = ((vy - ny) * surface.tangent - ny * surface.normal) * bounceDecay;
+          } else {
+            vx = (vx - 2 * dotProduct * normal.x) * bounceDecay;
+            vy = (vy - 2 * dotProduct * normal.y) * bounceDecay;
+          }
 
           // Torna alla posizione precedente e sposta leggermente nella direzione della normale
           x = prevX + normal.x * 2;
