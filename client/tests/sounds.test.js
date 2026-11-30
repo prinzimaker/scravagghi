@@ -42,6 +42,7 @@ test('suoni di partenza: 3 varianti per preparazione, lancio e rimbalzo, 1 per p
     assert.equal(manifestFiles(manifest, id).length, 3, id);
   }
   assert.equal(manifestFiles(manifest, 'walk').length, 1);
+  assert.deepEqual(manifestFiles(manifest, 'jump'), ['BOING.WAV']);
   assert.equal(manifestFiles(manifest, 'clock-tic').length, 1);
   assert.equal(manifestFiles(manifest, 'boom-bomb').length, 1);
   assert.equal(manifestFiles(manifest, 'boom-dynamite').length, 1);

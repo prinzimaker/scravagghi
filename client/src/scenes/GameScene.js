@@ -514,6 +514,7 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'jumped':
           if (view) view.setAction('jump');
+          if (this.soundManager) this.soundManager.onJump();
           break;
         case 'jumpEnded':
           if (view) view.setAction(null);

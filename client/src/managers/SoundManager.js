@@ -14,7 +14,8 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/frust/      - Frustrazione (timeout, miss)
  * /sounds/poop/prep/, /sounds/poop/throw/ - Preparazione e lancio della pallina
  * /sounds/bomb/prep/, /sounds/bomb/throw/ - Preparazione e lancio delle bombe
- * /sounds/bomb/bounce/ - "Ding" metallico a ogni rimbalzo della bomba
+ * /sounds/bomb/bounce/ - Colpo di metallo sordo a ogni rimbalzo della bomba
+ * /sounds/jump/       - "BOING!" quando lo scarafaggio salta
  * /sounds/boom/bomb/, /sounds/boom/dynamite/ - Botto della bomba a mano e del candelotto
  * /sounds/boom/cluster/, /sounds/boom/bomblet/ - Bomba a grappolo che si apre, bombette
  * /sounds/walk/       - Passi (ripetuti mentre si cammina)
@@ -203,12 +204,15 @@ export class SoundManager {
   /** EVENT: lo scarafaggio prepara una bomba (accende la miccia) */
   onBombPrep() { this.playEffect('bomb-prep'); }
 
+  /** EVENT: lo scarafaggio salta (BOING!) */
+  onJump() { this.playEffect('jump'); }
+
   /** EVENT: lo scarafaggio lancia una bomba */
   onBombThrow() { this.playEffect('bomb-throw'); }
 
   /**
-   * EVENT: la bomba rimbalza. Più il colpo è debole, più il "ding" è piano
-   * e un po' più basso. Ogni ding è un suono a sé, così i rimbalzi vicini
+   * EVENT: la bomba rimbalza. Più il colpo è debole, più il colpo è piano
+   * e un po' più basso. Ogni colpo è un suono a sé, così i rimbalzi vicini
    * si sovrappongono invece di tagliarsi.
    * @param {number} strength - forza del rimbalzo, da 0 a 1
    */

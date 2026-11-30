@@ -24,11 +24,12 @@ export const SOUND_CATEGORIES = [
   { id: 'poop-throw', folder: 'poop/throw', label: 'Lancio della pallina' },
   { id: 'bomb-prep', folder: 'bomb/prep', label: 'Preparazione della bomba (miccia)' },
   { id: 'bomb-throw', folder: 'bomb/throw', label: 'Lancio della bomba' },
-  { id: 'bomb-bounce', folder: 'bomb/bounce', label: 'Rimbalzo della bomba (ding metallico)' },
+  { id: 'bomb-bounce', folder: 'bomb/bounce', label: 'Rimbalzo della bomba (metallo sordo, martellata)' },
   { id: 'boom-bomb', folder: 'boom/bomb', label: 'Esplosione della bomba a mano (botto forte)' },
   { id: 'boom-dynamite', folder: 'boom/dynamite', label: 'Esplosione del candelotto di dinamite (botto forte)' },
   { id: 'boom-cluster', folder: 'boom/cluster', label: 'La bomba a grappolo si apre in aria (botto)' },
   { id: 'boom-bomblet', folder: 'boom/bomblet', label: 'Bombette che esplodono (botti in serie)' },
+  { id: 'jump', folder: 'jump', label: 'Salto dello scarafaggio (BOING!)' },
   { id: 'walk', folder: 'walk', label: 'Passi (si ripete mentre lo scarafaggio cammina)' },
   { id: 'clock-tic', folder: 'clock/tic', label: 'Tempo che passa: "tic" (sempre più forte)' },
   { id: 'clock-tac', folder: 'clock/tac', label: 'Tempo che passa: "tac" (sempre più forte)' }
@@ -39,7 +40,7 @@ const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.ogg'];
 
 /**
  * File della categoria nel manifest sounds.json
- * ({ byte: { low, med, hig }, kill, frust, poop: { prep, throw }, bomb: { prep, throw, bounce }, boom: { bomb, dynamite, cluster, bomblet }, walk, clock: { tic, tac } }):
+ * ({ byte: { low, med, hig }, kill, frust, poop: { prep, throw }, bomb: { prep, throw, bounce }, boom: { bomb, dynamite, cluster, bomblet }, jump, walk, clock: { tic, tac } }):
  * la cartella "byte/low" corrisponde a manifest.byte.low
  */
 export function manifestFiles(manifest, categoryId) {

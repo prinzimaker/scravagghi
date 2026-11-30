@@ -112,7 +112,7 @@ il contenuto possibile delle casse è in `CrateContents`, nello stesso file.
 
 Dal menu, voce **5 Esclamazioni**, si gestiscono i suoni che il gioco fa sentire, divisi per categoria:
 colpito con danno basso, medio o alto, scarafaggio morto, frustrazione (tempo scaduto o colpo a vuoto),
-preparazione e lancio della pallina, preparazione (miccia), lancio e rimbalzo delle bombe, passi, tic tac del tempo, botti della bomba a mano, del candelotto e della bomba a grappolo.
+preparazione e lancio della pallina, preparazione (miccia), lancio e rimbalzo delle bombe, salto, passi, tic tac del tempo, botti della bomba a mano, del candelotto e della bomba a grappolo.
 Per ogni suono si può **ascoltare**, **sostituire** con un altro file o **togliere**; con
 **+ Aggiungi suoni** si caricano nuovi file (.wav, .mp3, .ogg, massimo 3 MB l'uno, anche più di uno insieme).
 Durante la partita, per ogni evento si sceglie a caso uno dei suoni della categoria:
@@ -123,7 +123,8 @@ Durante la partita, per ogni evento si sceglie a caso uno dei suoni della catego
 | Lancia la pallina | `poop/throw` | 3 varianti (LANCIO1-3) |
 | Accende una bomba (bomba a mano, dinamite) | `bomb/prep` | 3 varianti (MICCIA1-3) |
 | Lancia la bomba (bomba a mano) | `bomb/throw` | 3 varianti (TIRO1-3) |
-| La bomba a mano rimbalza ("ding" metallico; più il colpo è debole, più è piano e un po' più basso) | `bomb/bounce` | 3 varianti (DING1-3) |
+| La bomba a mano rimbalza (colpo di metallo sordo, come una martellata; più il colpo è debole, più è piano e un po' più basso) | `bomb/bounce` | 3 varianti (COLPO1-3) |
+| Lo scarafaggio salta ("BOING!") | `jump` | 1 suono (BOING) |
 | Cammina (il suono si ripete finché si muove) | `walk` | 1 suono (PASSI) |
 | Esplode la bomba a mano (botto forte, a tutto volume) | `boom/bomb` | 1 suono (BOMBA) |
 | Esplode il candelotto di dinamite (botto forte, più lungo e cupo) | `boom/dynamite` | 1 suono (CANDELOTTO) |
