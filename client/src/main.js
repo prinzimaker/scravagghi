@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GameScene } from './scenes/GameScene.js';
+import { HowToPlayScene } from './scenes/HowToPlayScene.js';
 
 /**
  * Configurazione principale di Phaser
@@ -10,7 +11,8 @@ const config = {
   height: 600,
   parent: 'game-container',
   backgroundColor: '#1a1a2e',
-  scene: [GameScene],
+  // GameScene parte per prima (carica i suoni), poi mostra HowToPlayScene come schermata iniziale
+  scene: [GameScene, HowToPlayScene],
   pixelArt: false,
   antialias: true,
   scale: {

@@ -46,6 +46,14 @@ Azioni principali:
 
 ---
 
+## 🎬 Come si gioca (animazione iniziale)
+
+La schermata iniziale è una partita dimostrativa che si gioca da sola, in loop e senza suoni, con una didascalia per ogni cosa: squadre, tempo del turno, camminare (← →), saltare (C), mirare (↑ ↓), caricare e lanciare (SPAZIO), scegliere l'arma (INVIO), bomba a mano, dinamite, bazooka, casse e bomba a grappolo. Clic o INVIO aprono il menu.
+
+Il copione è in `client/src/sim/HowToPlayScript.js` (senza Phaser, provato da `npm test`), la grafica in `client/src/scenes/HowToPlayScene.js`. La scena si può riusare dove si aspetta (per esempio una sala d'attesa): `this.scene.launch('HowToPlayScene', { prompt: 'In attesa…', exitOnInput: false })` e poi `this.scene.stop('HowToPlayScene')`.
+
+---
+
 ## 🪲 Movimento e Fisica degli Scarabei
 
 Gli scarabei si muovono in modo **credibile e ispirato alla realtà**:
