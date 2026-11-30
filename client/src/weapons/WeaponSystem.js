@@ -29,6 +29,15 @@ export const CrateContents = [
 ];
 
 /**
+ * Gittata delle armi da lancio rispetto ai valori originali (+25%).
+ * In un tiro parabolico la gittata cresce col quadrato della velocità,
+ * quindi la velocità massima si moltiplica per √1,25 (~1,118).
+ */
+export const RANGE_MULTIPLIER = 1.25;
+const SPEED_FOR_RANGE = Math.sqrt(RANGE_MULTIPLIER);
+const speed = (base) => Math.round(base * SPEED_FOR_RANGE);
+
+/**
  * Definizioni delle armi con le loro caratteristiche
  */
 export const WeaponDefinitions = {
@@ -41,7 +50,7 @@ export const WeaponDefinitions = {
     startingAmmo: Infinity,
     // Fisica del proiettile
     gravity: 980, // Gravità normale
-    maxVelocity: 800, // Velocità massima
+    maxVelocity: speed(800), // Velocità massima (894 px/s)
     arcFactor: 1.0, // Fattore arco (riferimento base)
     explosionRadius: 40,
     // Comportamento speciale
@@ -63,7 +72,7 @@ export const WeaponDefinitions = {
     startingAmmo: 10,
     // Fisica del proiettile - molto meno gravità per traiettoria dritta
     gravity: 245, // 1/4 della gravità = arco 4x più lungo
-    maxVelocity: 1500, // Velocità alta per proiettile veloce
+    maxVelocity: speed(1500), // Velocità alta per proiettile veloce (1677 px/s)
     arcFactor: 4.0, // Arco 4 volte più lungo
     explosionRadius: 4, // Cratere minimo (10% della pallina di cacca)
     // Comportamento speciale
@@ -86,7 +95,7 @@ export const WeaponDefinitions = {
     startingAmmo: 3,
     // Fisica del proiettile
     gravity: 980,
-    maxVelocity: 700,
+    maxVelocity: speed(700), // 783 px/s
     arcFactor: 1.0,
     explosionRadius: 60,
     // Comportamento speciale
@@ -132,7 +141,7 @@ export const WeaponDefinitions = {
     startingAmmo: 3,
     // Fisica del proiettile - gravità bassissima per gittata lunga
     gravity: 120, // Gravità molto bassa
-    maxVelocity: 2000, // Velocità altissima
+    maxVelocity: speed(2000), // Velocità altissima (2236 px/s)
     arcFactor: 8.0, // Arco molto lungo
     explosionRadius: 80, // Esplosione grande
     // Comportamento speciale

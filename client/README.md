@@ -64,8 +64,12 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 2. **Timer**: 10 secondi per turno, come in `REGOLE.md`. Il tempo si ferma mentre carichi il colpo o scegli l'arma.
 3. **Vita**: 100 HP per scarafaggio. Il danno di un'arma è una percentuale degli HP massimi
    e diminuisce con la distanza dal centro dell'esplosione. Le esplosioni spingono via gli scarafaggi.
-4. **Terreno distruttibile**: le esplosioni scavano crateri. Gli scarafaggi e le casse che restano
-   senza terreno sotto cadono.
+4. **Terreno impervio e distruttibile**: la mappa ha colline alte e strette, creste a punta e dirupi
+   (sempre generata dal seed). Le esplosioni scavano crateri irregolari, con il bordo frastagliato e
+   qualche zolla staccata, come terra che si sbriciola: il bordo arriva fino a 1,3 volte il raggio
+   dell'arma (i danni usano il raggio normale). La forma del cratere dipende solo dal seed della partita
+   e dal passo di gioco (`TerrainMask.excavate`), quindi i replay restano identici.
+   Gli scarafaggi e le casse che restano senza terreno sotto cadono.
 5. **Acqua**: in fondo allo schermo c'è l'acqua. Chi ci finisce dentro annega.
 6. **Casse di armi**: 5-7 casse nascoste sotto terra. Si scoprono scavando con le esplosioni
    e si raccolgono passandoci sopra.
@@ -81,6 +85,12 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 | 💣 Bomba a Mano | 3 / 3 | Rimbalza, esplode dopo 5 s; intanto si può scappare |
 | 🧨 Dinamite | 5 / 5 | Si posa dove sei, esplode dopo 5 s; intanto si può scappare |
 | 🚀 Bazooka | 3 / 3 | Molto veloce, gittata lunga, esplosione grande |
+
+La gittata delle armi da lancio è del 25% più lunga dei valori originali (`RANGE_MULTIPLIER`):
+la velocità massima di ogni arma è moltiplicata per √1,25, perché in un tiro a parabola la gittata
+cresce col quadrato della velocità.
+
+Gli scarafaggi misurano 28×17 px (`Beetle.WIDTH`/`HEIGHT`), più piccoli rispetto ai 40×24 di prima.
 
 Danni, raggi, velocità e spinta sono in `src/weapons/WeaponSystem.js` (`WeaponDefinitions`);
 il contenuto possibile delle casse è in `CrateContents`, nello stesso file.

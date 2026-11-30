@@ -83,6 +83,14 @@ Realizzare un *artillery game 2D* con:
   - suddivisione in chunk
   - aggiornamento solo delle aree modificate
 
+### Stato attuale (client)
+- `TerrainMask` è una maschera di pixel (1 = terra). `excavate(x, y, raggio, seed)` scava un cratere
+  irregolare: profilo del bordo a 28 punti casuali (78-115% del raggio, con "morsi" fino al 130%),
+  grana fine per pixel, zolle staccate sul bordo, poi pulizia dei granelli isolati.
+- Niente `Math.random` né trigonometria nel cratere: `DeterministicRandom` + hash interi, così la
+  stessa partita produce sempre lo stesso terreno (replay e futuro multiplayer).
+- `TerrainRenderer` ridisegna solo il rettangolo toccato (`maxRadius` restituito da `excavate`).
+
 ---
 
 ## 🔊 Sistema Audio

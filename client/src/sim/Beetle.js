@@ -5,8 +5,9 @@ import { WeaponInventory } from '../weapons/WeaponSystem.js';
  * Il disegno è in views/BeetleView.js, che legge questi dati.
  */
 export class Beetle {
-  static WIDTH = 40;
-  static HEIGHT = 24;
+  // Più piccoli di prima (40x24): il campo sembra più grande, come negli artillery
+  static WIDTH = 28;
+  static HEIGHT = 17;
 
   constructor(id, name, teamId, teamElement, x, y) {
     this.id = id;
