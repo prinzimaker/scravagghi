@@ -1,4 +1,5 @@
 import { TerrainMask } from '../terrain/TerrainMask.js';
+import { weatherForSeed, bounceSurface } from './Weather.js';
 import { BeetlePhysics } from '../physics/BeetlePhysics.js';
 import { Physics } from '../physics/Physics.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
@@ -49,9 +50,15 @@ export class GameSimulation {
    * @param {number} options.seed
    * @param {number} [options.width=1200]
    * @param {number} [options.height=600]
+   * @param {string} [options.meteo] - 'pioggia' o 'sereno' per forzare il tempo
+   *   (solo prove locali; finisce nel registro della partita)
    */
-  constructor({ seed, width = 1200, height = 600 }) {
+  constructor({ seed, width = 1200, height = 600, meteo = null }) {
     this.seed = seed;
+    // Il tempo dipende dal seed: con la pioggia i rimbalzi sono più morbidi
+    this.meteo = meteo === 'pioggia' || meteo === 'sereno' ? meteo : null;
+    this.weather = weatherForSeed(seed, this.meteo);
+    this.surface = bounceSurface(this.weather);
     this.width = width;
     this.height = height;
     this.waterLevel = height - 40;
@@ -570,7 +577,7 @@ export class GameSimulation {
 
     const result = Physics.simulateShot(
       startX, startY, angle, power, weaponDef.maxVelocity,
-      this.terrain, this.physicsTargets(), rng, weaponDef
+      this.terrain, this.physicsTargets(), rng, weaponDef, this.surface
     );
 
     const isTimed = weaponDef.delayedExplosion && !weaponDef.explodeOnImpact;
@@ -650,7 +657,7 @@ export class GameSimulation {
     const startY = beetle.position.y - beetle.height;
     const result = Physics.simulateShot(
       startX, startY, angle, power, weaponDef.maxVelocity,
-      this.terrain, this.physicsTargets(), null, weaponDef
+      this.terrain, this.physicsTargets(), null, weaponDef, this.surface
     );
     const burst = findClusterBurst(result, weaponDef.cluster.burstMinTicks, this.terrain);
     const trajectory = result.trajectory;

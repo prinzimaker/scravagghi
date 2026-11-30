@@ -78,7 +78,7 @@ export function predictExplosion(sim, beetle, weaponType, angle, power, targets 
   const startY = beetle.position.y - beetle.height;
   const result = Physics.simulateShot(
     startX, startY, angle, power, weaponDef.maxVelocity,
-    sim.terrain, targets, null, weaponDef
+    sim.terrain, targets, null, weaponDef, sim.surface
   );
 
   const isTimed = weaponDef.delayedExplosion && !weaponDef.explodeOnImpact;
@@ -109,7 +109,7 @@ export function predictImpacts(sim, beetle, weaponType, angle, power, targets = 
   const startY = beetle.position.y - beetle.height;
   const result = Physics.simulateShot(
     startX, startY, angle, power, weaponDef.maxVelocity,
-    sim.terrain, targets, null, weaponDef
+    sim.terrain, targets, null, weaponDef, sim.surface
   );
   const burst = findClusterBurst(result, weaponDef.cluster.burstMinTicks, sim.terrain);
   if (!burst) return [];

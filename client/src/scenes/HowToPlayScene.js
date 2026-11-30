@@ -72,7 +72,7 @@ export class HowToPlayScene extends GameScene {
     this.soundManager = this.options.sound ? new SoundManager(this) : null;
     if (this.soundManager) this.soundManager.masterVolume = Math.max(0, Math.min(1, this.options.volume));
     this.audioButtonPressed = false;
-    super.create({ mode: DEMO_MODE, seed: HOW_TO_PLAY_SEED });
+    super.create({ mode: DEMO_MODE, seed: HOW_TO_PLAY_SEED, weather: 'sereno' }); // il copione è fatto col sereno
 
     // La tastiera non gioca: niente "carica replay" e niente fine partita
     this.input.keyboard.off('keydown-L');
