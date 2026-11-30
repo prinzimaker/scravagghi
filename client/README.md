@@ -85,7 +85,7 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 
 | Arma | Munizioni iniziali / max | Comportamento |
 |------|------------------------|---------------|
-| 💩 Pallina di Cacca | infinite | Arco parabolico, esplode all'impatto |
+| 💩 Pallina di Cacca | infinite | Arco parabolico, esplode all'impatto. In volo è una pallina di sterco disegnata (`views/DungBall.js`) che gira su se stessa |
 | 🔫 Pistola | 10 / 20 | Arco molto teso e lungo, cratere minimo |
 | 💣 Bomba a Mano | 3 / 3 | Rimbalza, esplode dopo 5 s; intanto si può scappare |
 | 🧨 Dinamite | 5 / 5 | Si posa dove sei, esplode dopo 5 s; intanto si può scappare |
@@ -158,7 +158,8 @@ client/
 │   │   └── GameScene.js           # Disegna la partita, legge i tasti, suoni e interfaccia
 │   ├── views/
 │   │   ├── BeetleView.js          # Disegno e animazione di uno scarafaggio
-│   │   └── CrateView.js           # Disegno delle casse
+│   │   ├── CrateView.js           # Disegno delle casse
+│   │   └── DungBall.js            # Pallina di sterco disegnata (in volo e mentre si prepara)
 │   ├── physics/
 │   │   ├── BeetlePhysics.js       # Appoggio, camminata, salto, caduta, annegamento
 │   │   └── Physics.js             # Traiettorie dei proiettili e danni delle esplosioni

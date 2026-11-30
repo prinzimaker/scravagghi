@@ -10,6 +10,7 @@ import { CrateView } from '../views/CrateView.js';
 import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
 import { ComputerPlayer, Difficulty, DIFFICULTY_SETTINGS } from '../sim/ComputerPlayer.js';
 import { SoundPanel } from '../ui/SoundPanel.js';
+import { createDungBall, DUNG_BALL_RADIUS } from '../views/DungBall.js';
 
 const MAX_TICKS_PER_FRAME = 15;
 
@@ -543,7 +544,10 @@ export class GameScene extends Phaser.Scene {
     const weaponDef = WeaponDefinitions[weaponType];
     let sprite;
 
-    if (weaponType === WeaponType.PISTOL) {
+    if (weaponType === WeaponType.POOP_BALL) {
+      // PALLINA DI STERCO: disegnata, rotola in aria mentre vola
+      sprite = createDungBall(this, x, y);
+    } else if (weaponType === WeaponType.PISTOL) {
       // PISTOLA: proiettile piccolo e giallo/dorato
       sprite = this.add.graphics();
       sprite.fillStyle(0xffdd00, 1);
@@ -594,7 +598,7 @@ export class GameScene extends Phaser.Scene {
       countdownText.setDepth(15);
     }
 
-    this.projectileSprites.set(id, { sprite, countdownText, weaponType });
+    this.projectileSprites.set(id, { sprite, countdownText, weaponType, lastX: x, lastY: y, spin: 0 });
   }
 
   removeProjectileSprite(id) {
@@ -617,7 +621,15 @@ export class GameScene extends Phaser.Scene {
       entry.sprite.setPosition(p.x, drawY);
       if (p.weaponType === WeaponType.BAZOOKA || p.weaponType === WeaponType.PISTOL) {
         entry.sprite.setRotation(p.rotation);
+      } else if (p.weaponType === WeaponType.POOP_BALL) {
+        // Rotola: gira di (strada fatta / raggio), nel verso del moto orizzontale
+        const dx = p.x - entry.lastX;
+        const dist = Math.hypot(dx, p.y - entry.lastY);
+        entry.spin += (dx >= 0 ? 1 : -1) * dist / DUNG_BALL_RADIUS;
+        entry.sprite.setRotation(entry.spin);
       }
+      entry.lastX = p.x;
+      entry.lastY = p.y;
       if (entry.countdownText && p.countdown !== null) {
         entry.countdownText.setText(`${p.countdown}`);
         entry.countdownText.setPosition(p.x, drawY - 25);
@@ -633,8 +645,7 @@ export class GameScene extends Phaser.Scene {
     const view = this.beetleViews.get(beetleId);
     const duration = ticks / SIM_HZ * 1000;
 
-    const poopBall = this.add.text(beetle.position.x, beetle.position.y - 5, '💩', { fontSize: '16px' });
-    poopBall.setOrigin(0.5);
+    const poopBall = createDungBall(this, beetle.position.x, beetle.position.y - 5);
     poopBall.setDepth(15);
     poopBall.setScale(0.3);
     poopBall.setAlpha(0);
