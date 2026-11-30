@@ -112,7 +112,7 @@ il contenuto possibile delle casse è in `CrateContents`, nello stesso file.
 
 Dal menu, voce **5 Esclamazioni**, si gestiscono i suoni che il gioco fa sentire, divisi per categoria:
 colpito con danno basso, medio o alto, scarafaggio morto, frustrazione (tempo scaduto o colpo a vuoto),
-preparazione e lancio della pallina, preparazione (miccia), lancio e rimbalzo delle bombe, passi.
+preparazione e lancio della pallina, preparazione (miccia), lancio e rimbalzo delle bombe, passi, tic tac del tempo, botti della bomba a mano, del candelotto e della bomba a grappolo.
 Per ogni suono si può **ascoltare**, **sostituire** con un altro file o **togliere**; con
 **+ Aggiungi suoni** si caricano nuovi file (.wav, .mp3, .ogg, massimo 3 MB l'uno, anche più di uno insieme).
 Durante la partita, per ogni evento si sceglie a caso uno dei suoni della categoria:
@@ -125,6 +125,11 @@ Durante la partita, per ogni evento si sceglie a caso uno dei suoni della catego
 | Lancia la bomba (bomba a mano) | `bomb/throw` | 3 varianti (TIRO1-3) |
 | La bomba a mano rimbalza ("ding" metallico; più il colpo è debole, più è piano e un po' più basso) | `bomb/bounce` | 3 varianti (DING1-3) |
 | Cammina (il suono si ripete finché si muove) | `walk` | 1 suono (PASSI) |
+| Esplode la bomba a mano (botto forte, a tutto volume) | `boom/bomb` | 1 suono (BOMBA) |
+| Esplode il candelotto di dinamite (botto forte, più lungo e cupo) | `boom/dynamite` | 1 suono (CANDELOTTO) |
+| La bomba a grappolo si apre in aria (botto) | `boom/cluster` | 1 suono (APERTURA) |
+| Ogni bombetta esplode su terreno o scarafaggio (botti in serie, al massimo 3 nello stesso istante) | `boom/bomblet` | 3 varianti (BOTTO1-3) |
+| Il tempo del turno passa: "tic" e "tac" alternati ogni mezzo secondo, da piano a sempre più forte (si ferma quando si ferma il tempo) | `clock/tic`, `clock/tac` | 1 suono ciascuno (TIC, TAC) |
 
 Questi suoni di partenza sono **segnaposto sintetici** (rumore e onde semplici), generati da
 `scripts/generate-effect-sounds.js`: vanno sostituiti con registrazioni vere, dal pannello o

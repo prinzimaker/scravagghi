@@ -6,7 +6,11 @@
  *   sounds/bomb/prep   preparazione della bomba, miccia (3 varianti)
  *   sounds/bomb/throw  lancio della bomba (3 varianti)
  *   sounds/bomb/bounce rimbalzo della bomba, "ding" metallico (3 varianti)
+ *   sounds/boom/bomb, sounds/boom/dynamite  botto della bomba a mano e del candelotto (1 ciascuno)
+ *   sounds/boom/cluster  la bomba a grappolo si apre in aria (1)
+ *   sounds/boom/bomblet  botti delle bombette (3 varianti)
  *   sounds/walk        passi (1 suono, ripetuto mentre si cammina)
+ *   sounds/clock/tic, sounds/clock/tac  tic tac del tempo del turno (1 suono ciascuno)
  *
  * Sono file WAV fatti con rumore e onde semplici, sempre uguali (seed fisso).
  * Si possono sostituire con suoni veri mettendo i file nelle cartelle,
@@ -140,6 +144,47 @@ function ding(v) {
   return out;
 }
 
+/**
+ * Botto: schiocco iniziale, colpo basso che scende di tono e rombo di rumore
+ * che si spegne piano. Saturato apposta per suonare il più forte possibile.
+ */
+function boom({ seed, dur, thump, rumble, crackle }) {
+  const r = rng(seed);
+  const out = [];
+  let lp = 0;
+  let lp2 = 0;
+  let phase = 0;
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    const n = r() * 2 - 1;
+    lp += 0.12 * (n - lp);
+    lp2 += 0.03 * (lp - lp2);
+    phase += 2 * Math.PI * thump * (0.45 + 0.55 * Math.exp(-t / 0.12)) / RATE;
+    const crack = n * Math.exp(-t / 0.025) * 1.5;
+    const body = Math.sin(phase) * Math.exp(-t / 0.35) * 1.6;
+    const roar = (lp * 2 + lp2 * 6) * Math.exp(-t / rumble);
+    const pops = r() < crackle * Math.exp(-t / 0.6) ? (r() * 2 - 1) * 2 : 0;
+    const v = (crack + body + roar + pops) * Math.min(1, t / 0.002) * Math.min(1, (dur - t) / 0.2);
+    out.push(Math.tanh(v * 2.5));
+  }
+  return out;
+}
+
+/** Tic tac: colpetto di legno, il "tac" un po' più basso e pieno */
+function clock(freq, seed) {
+  const r = rng(seed);
+  const dur = 0.09;
+  const out = [];
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    const body = Math.sin(2 * Math.PI * freq * t) * Math.exp(-t / 0.018)
+      + 0.4 * Math.sin(2 * Math.PI * freq * 2.3 * t) * Math.exp(-t / 0.008);
+    const click = t < 0.003 ? (r() * 2 - 1) * (1 - t / 0.003) : 0;
+    out.push(body + click * 0.7);
+  }
+  return out;
+}
+
 /** Passi: due piccoli colpetti secchi (si ripete mentre si cammina) */
 function walk() {
   const r = rng(500);
@@ -166,6 +211,14 @@ for (let v = 0; v < 3; v++) {
   jobs.push([`bomb/throw/TIRO${v + 1}.WAV`, whoosh(400 + v, 0.35 + 0.05 * v, 0.03, 0.22 + 0.06 * v, 140 + 30 * v)]);
 }
 jobs.push(['walk/PASSI.WAV', walk()]);
+jobs.push(['boom/bomb/BOMBA.WAV', boom({ seed: 800, dur: 1.4, thump: 70, rumble: 0.35, crackle: 0.002 })]);
+jobs.push(['boom/dynamite/CANDELOTTO.WAV', boom({ seed: 801, dur: 2.2, thump: 48, rumble: 0.6, crackle: 0.006 })]);
+jobs.push(['boom/cluster/APERTURA.WAV', boom({ seed: 802, dur: 1.0, thump: 110, rumble: 0.18, crackle: 0.01 })]);
+for (let v = 0; v < 3; v++) {
+  jobs.push([`boom/bomblet/BOTTO${v + 1}.WAV`, boom({ seed: 810 + v, dur: 0.6, thump: [95, 120, 80][v], rumble: 0.12, crackle: 0.003 })]);
+}
+jobs.push(['clock/tic/TIC.WAV', clock(1900, 700)]);
+jobs.push(['clock/tac/TAC.WAV', clock(1250, 701)]);
 
 for (const [rel, samples] of jobs) {
   writeWav(path.join(SOUNDS_DIR, rel), samples);

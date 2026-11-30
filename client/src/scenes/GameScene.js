@@ -492,10 +492,14 @@ export class GameScene extends Phaser.Scene {
           this.addProjectileSprite(event);
           if (event.kind === 'flying') this.playThrowSound(event.weaponType);
           break;
+        case 'clockTick':
+          if (this.soundManager) this.soundManager.onClockTick(event.tock, event.urgency);
+          break;
         case 'bounced':
           if (this.soundManager) this.soundManager.onBombBounce(event.strength);
           break;
         case 'clusterBurst':
+          if (this.soundManager) this.soundManager.onClusterOpen();
           this.showClusterBurst(event);
           break;
         case 'clusterFinished':
@@ -754,7 +758,8 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: splash, scaleX: 3, scaleY: 1.5, alpha: 0, duration: 400, onComplete: () => splash.destroy() });
   }
 
-  showExplosion({ x, y, radius, hits, bomblet }) {
+  showExplosion({ x, y, radius, hits, bomblet, weaponType }) {
+    if (this.soundManager) this.soundManager.onExplosion(weaponType, bomblet);
     const explosion = this.add.circle(x, y, radius, 0xff6600, 0.7);
     explosion.setDepth(1);
     this.tweens.add({

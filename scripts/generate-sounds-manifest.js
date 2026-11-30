@@ -63,7 +63,17 @@ function generateManifest() {
       throw: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/throw')),
       bounce: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/bounce'))
     },
-    walk: getAudioFiles(path.join(SOUNDS_DIR, 'walk'))
+    boom: {
+      bomb: getAudioFiles(path.join(SOUNDS_DIR, 'boom/bomb')),
+      dynamite: getAudioFiles(path.join(SOUNDS_DIR, 'boom/dynamite')),
+      cluster: getAudioFiles(path.join(SOUNDS_DIR, 'boom/cluster')),
+      bomblet: getAudioFiles(path.join(SOUNDS_DIR, 'boom/bomblet'))
+    },
+    walk: getAudioFiles(path.join(SOUNDS_DIR, 'walk')),
+    clock: {
+      tic: getAudioFiles(path.join(SOUNDS_DIR, 'clock/tic')),
+      tac: getAudioFiles(path.join(SOUNDS_DIR, 'clock/tac'))
+    }
   };
 
   // Conta i file totali
@@ -75,7 +85,9 @@ function generateManifest() {
     manifest.frust.length +
     manifest.poop.prep.length + manifest.poop.throw.length +
     manifest.bomb.prep.length + manifest.bomb.throw.length + manifest.bomb.bounce.length +
-    manifest.walk.length;
+    manifest.boom.bomb.length + manifest.boom.dynamite.length +
+    manifest.boom.cluster.length + manifest.boom.bomblet.length +
+    manifest.walk.length + manifest.clock.tic.length + manifest.clock.tac.length;
 
   if (totalFiles === 0) {
     console.log('⚠️ No audio files found in /sounds/ directories');
@@ -104,7 +116,9 @@ function generateManifest() {
   console.log(`   - Frust: ${manifest.frust.length} files`);
   console.log(`   - Poop prep/throw: ${manifest.poop.prep.length}/${manifest.poop.throw.length} files`);
   console.log(`   - Bomb prep/throw/bounce: ${manifest.bomb.prep.length}/${manifest.bomb.throw.length}/${manifest.bomb.bounce.length} files`);
+  console.log(`   - Boom bomb/dynamite/cluster/bomblet: ${manifest.boom.bomb.length}/${manifest.boom.dynamite.length}/${manifest.boom.cluster.length}/${manifest.boom.bomblet.length} files`);
   console.log(`   - Walk: ${manifest.walk.length} files`);
+  console.log(`   - Clock tic/tac: ${manifest.clock.tic.length}/${manifest.clock.tac.length} files`);
   console.log(`   Total: ${totalFiles} audio files`);
   console.log('');
 

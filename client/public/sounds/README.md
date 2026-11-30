@@ -37,7 +37,15 @@ Il giocatore deve poter capire cosa è successo anche senza guardare lo schermo.
    │    ├── prep/     ← Accende la bomba (miccia)
    │    ├── throw/    ← Lancia la bomba
    │    └── bounce/   ← "Ding" metallico a ogni rimbalzo della bomba
-   └── walk/          ← Passi (ripetuti mentre cammina)
+   ├── boom/
+   │    ├── bomb/     ← Botto della bomba a mano
+   │    ├── dynamite/ ← Botto del candelotto di dinamite
+   │    ├── cluster/  ← La bomba a grappolo si apre in aria
+   │    └── bomblet/  ← Botti delle bombette
+   ├── walk/          ← Passi (ripetuti mentre cammina)
+   └── clock/
+        ├── tic/      ← Tic del tempo che passa (sempre più forte)
+        └── tac/      ← Tac del tempo che passa
 ```
 
 ---
