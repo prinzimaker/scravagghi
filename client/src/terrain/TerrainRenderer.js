@@ -8,6 +8,7 @@
  * il costo per fotogramma resta quello di disegnare una texture.
  */
 import { Noise } from '../utils/Noise.js';
+import { TerrainMask } from './TerrainMask.js';
 
 export class TerrainRenderer {
   static OUTLINE_COLOR = [0x2a, 0x1a, 0x0a];
@@ -43,6 +44,7 @@ export class TerrainRenderer {
     this.imageData = this.context.createImageData(this.width, this.height);
 
     this.computeBaseColors();
+    this.computeMarbleColors();
     this.computeGrass();
     this.redrawRegion(0, 0, this.width, this.height);
 
@@ -110,6 +112,42 @@ export class TerrainRenderer {
       }
     }
     this.drawRoots();
+  }
+
+  /**
+   * Rocce di marmo: bianco caldo con venature grigie e un bordo più scuro.
+   * I colori stanno in baseColors, quindi si spostano con la roccia quando
+   * cade o rotola.
+   */
+  computeMarbleColors() {
+    const n = this.noise;
+    const w = this.width;
+    const data = this.terrain.data;
+    const MARBLE = TerrainMask.MARBLE;
+    for (let p = 0; p < data.length; p++) {
+      if (data[p] !== MARBLE) continue;
+      const x = p % w;
+      const y = (p - x) / w;
+      const grain = n.hash(x, y);
+      const cloud = n.fbm2(x / 7 + 500, y / 7 + 500, 3);
+      // Venature: linee storte che attraversano la roccia
+      const vein = Math.abs(Math.sin((x * 0.8 + y * 0.5) / 2.2 + cloud * 7));
+      let r = 176 + cloud * 52 + grain * 12;
+      let g = 178 + cloud * 50 + grain * 12;
+      let b = 184 + cloud * 48 + grain * 12;
+      if (vein < 0.12) { r = 92; g = 98; b = 112; }
+      else if (vein < 0.28) { r -= 40; g -= 38; b -= 30; }
+      // Luce dall'alto: la parte alta della roccia più chiara
+      if (data[p - w] !== MARBLE) { r += 30; g += 30; b += 28; }
+      // Bordo della roccia più scuro (si vede dove tocca la terra)
+      const edge = data[p - 1] !== MARBLE || data[p + 1] !== MARBLE ||
+                   data[p - w] !== MARBLE || data[p + w] !== MARBLE;
+      const k = edge ? 0.72 : 1;
+      const i = p * 3;
+      this.baseColors[i] = r * k;
+      this.baseColors[i + 1] = g * k;
+      this.baseColors[i + 2] = b * k;
+    }
   }
 
   /**
@@ -359,7 +397,92 @@ export class TerrainRenderer {
     }
   }
 
+  /**
+   * Un masso di marmo si stacca dal terreno (evento 'rockLifted'): la
+   * maschera è già vuota lì; i suoi colori diventano un'immagine che la
+   * scena muove con updateRocks.
+   */
+  onRockLifted({ id, pixels, minX, minY, width, height, cx, cy }) {
+    const w = this.width;
+    if (!this.rockSprites) this.rockSprites = new Map();
+    const key = `${this.textureKey}-rock-${TerrainRenderer.fallCounter++}`;
+    const tex = this.scene.textures.createCanvas(key, width, height);
+    const ctx = tex.getContext();
+    const img = ctx.createImageData(width, height);
+    for (const p of pixels) {
+      const x = p % w - minX;
+      const y = Math.floor(p / w) - minY;
+      const o = (y * width + x) * 4;
+      img.data[o] = this.baseColors[p * 3];
+      img.data[o + 1] = this.baseColors[p * 3 + 1];
+      img.data[o + 2] = this.baseColors[p * 3 + 2];
+      img.data[o + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    tex.refresh();
+    // Gira attorno al baricentro (+0,5: centro del pixel)
+    const sprite = this.scene.add.image(minX + cx + 0.5, minY + cy + 0.5, key)
+      .setOrigin((cx + 0.5) / width, (cy + 0.5) / height)
+      .setDepth(this.image.depth + 0.5);
+    this.rockSprites.set(id, { sprite, key, cx, cy, colors: pixels.map(p => [
+      this.baseColors[p * 3], this.baseColors[p * 3 + 1], this.baseColors[p * 3 + 2]
+    ]) });
+
+    this.removeUnsupportedGrass(minX, minY - 10, minX + width, minY + height);
+    this.redrawRegion(minX - 1, minY - 10, minX + width + 1, minY + height + 1);
+  }
+
+  /**
+   * Posizione e rotazione dei massi in movimento (dalla simulazione)
+   */
+  updateRocks(moving) {
+    if (!this.rockSprites) return;
+    for (const rock of moving) {
+      const entry = this.rockSprites.get(rock.id);
+      if (!entry) continue;
+      entry.sprite.setPosition(rock.ax + rock.cx + 0.5, rock.ay + rock.cy + 0.5);
+      entry.sprite.setRotation(rock.angle);
+    }
+  }
+
+  /**
+   * Il masso si è fermato (evento 'rockLanded'): torna a far parte del
+   * terreno, con i colori nella posizione (e rotazione) finale
+   */
+  onRockLanded({ id, to, minX, minY, maxX, maxY }) {
+    const entry = this.rockSprites && this.rockSprites.get(id);
+    if (!entry) return;
+    to.forEach((p, i) => {
+      if (p < 0) return;
+      const c = entry.colors[i];
+      this.baseColors[p * 3] = c[0];
+      this.baseColors[p * 3 + 1] = c[1];
+      this.baseColors[p * 3 + 2] = c[2];
+    });
+    this.removeRockSprite(id);
+    this.removeUnsupportedGrass(minX, minY - 10, maxX, maxY);
+    this.redrawRegion(minX - 1, minY - 10, maxX + 1, maxY + 1);
+  }
+
+  /**
+   * Il masso è finito in acqua
+   */
+  onRockSank({ id }) {
+    this.removeRockSprite(id);
+  }
+
+  removeRockSprite(id) {
+    const entry = this.rockSprites && this.rockSprites.get(id);
+    if (!entry) return;
+    entry.sprite.destroy();
+    if (this.scene.textures.exists(entry.key)) this.scene.textures.remove(entry.key);
+    this.rockSprites.delete(id);
+  }
+
   destroy() {
+    if (this.rockSprites) {
+      for (const id of [...this.rockSprites.keys()]) this.removeRockSprite(id);
+    }
     this.hidden = null;
     if (this.image) this.image.destroy();
     if (this.scene.textures.exists(this.textureKey)) {

@@ -808,6 +808,23 @@ export class GameScene extends Phaser.Scene {
         case 'terrainFell':
           this.terrainRenderer.onTerrainFell(event);
           break;
+        case 'rockLifted':
+          this.terrainRenderer.onRockLifted(event);
+          break;
+        case 'rockLanded':
+          this.terrainRenderer.onRockLanded(event);
+          break;
+        case 'rockSank':
+          this.terrainRenderer.onRockSank(event);
+          this.showSplash(event);
+          break;
+        case 'rockBump':
+          // Il masso sbatte: colpo sordo, più piano se lento
+          if (this.soundManager) this.soundManager.onBombBounce(event.strength);
+          break;
+        case 'crushed':
+          this.showCrush(event);
+          break;
         case 'crateRevealed':
           this.crateView.onRevealed(event);
           break;
@@ -1108,6 +1125,45 @@ export class GameScene extends Phaser.Scene {
       if (anyDeath) this.soundManager.onDeath();
       else if (maxIntensity) this.soundManager.onDamage(maxIntensity);
     }
+  }
+
+  /**
+   * Terra o marmo caduti addosso a uno scarafaggio
+   */
+  showCrush({ beetleId, percent, material, killed }) {
+    const beetle = this.sim.getBeetle(beetleId);
+    const view = this.beetleViews.get(beetleId);
+    if (view) view.updateSprite();
+    if (killed && view) view.fadeOut(this);
+    if (this.soundManager) {
+      if (killed) this.soundManager.onDeath();
+      else this.soundManager.onDamage(this.soundManager.calculateIntensity(
+        Math.ceil(beetle.maxHealth * percent / 100), beetle.maxHealth));
+    }
+
+    const what = material === 'marmo' ? '🪨 Schiacciato!' : '🟫 Sepolto!';
+    const text = this.add.text(
+      beetle.position.x,
+      beetle.position.y - 30,
+      killed ? `💀 ${what}` : `-${percent}% ${what}`,
+      {
+        fontSize: '18px',
+        fill: killed ? '#ffffff' : '#ff4444',
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 3
+      }
+    );
+    text.setOrigin(0.5);
+    text.setDepth(20);
+    this.tweens.add({
+      targets: text,
+      y: beetle.position.y - 100,
+      alpha: 0,
+      duration: 2400,
+      ease: 'Quad.easeOut',
+      onComplete: () => text.destroy()
+    });
   }
 
   showTimeout({ beetleId, penalty }) {
@@ -2000,6 +2056,7 @@ export class GameScene extends Phaser.Scene {
       if (view.isAlive()) view.animate(delta, this.getSlopeAngle(view.beetle));
     });
     this.updateProjectileSprites();
+    this.terrainRenderer.updateRocks(this.sim.rocks.moving);
 
     // Passi: il suono si ripete mentre lo scarafaggio di turno cammina
     if (this.soundManager) {

@@ -36,6 +36,13 @@ Per provarlo: `?meteo=pioggia` o `?meteo=sereno` (solo nelle partite locali, e f
 nel registro della partita; es. `?seed=42` piove già da solo). Pioggia e tuoni si
 possono sostituire dal menu → 5 Esclamazioni.
 
+### 🪨 Rocce di marmo e frane
+
+Nella terra ci sono alcune rocce di marmo (`src/sim/Rocks.js`, valore 2 nella maschera
+del terreno). Resistono di più alle esplosioni; quando restano scoperte cadono, scivolano
+e rotolano; terra e marmo che cadono addosso schiacciano gli scarafaggi (regole e numeri
+in `REGOLE.md`). Con la pioggia i massi scivolano sul fango (`ROCK_GROUND.mud`).
+
 ## 🎯 Come si gioca
 
 ### Modalità

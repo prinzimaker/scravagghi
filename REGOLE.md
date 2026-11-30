@@ -80,6 +80,18 @@ Se il timer di 10 secondi scade **senza attacco**, il turno termina automaticame
 Circa una partita su quattro si gioca sotto la pioggia (lo decide il campo di gioco, quindi è uguale per tutti i giocatori, anche online e nei replay).
 Con la pioggia il terreno è bagnato e molle: **la bomba a mano rimbalza più bassa e più corta** (a ogni rimbalzo tiene circa il 55% della spinta verso l'alto e l'80% di quella in avanti rispetto al terreno asciutto), quindi si ferma prima. Le altre armi non rimbalzano e non cambiano.
 
+### 🪨 Rocce di marmo, frane e schiacciamento
+
+- In ogni partita ci sono **da 3 a 6 rocce di marmo** sepolte nella terra, in posti a caso (sempre gli stessi per lo stesso campo, quindi uguali online e nei replay). Si vedono come macchie bianco-grigie con le venature.
+- Il marmo **si rompe meno della terra**: un'esplosione lo sbriciola solo vicino al centro (entro circa il 40% del raggio del cratere), mentre la terra salta fino al bordo.
+- **Quando una roccia viene scoperta** (un'esplosione o una frana le toglie la terra sotto o di lato) si stacca e diventa un masso: cade, scivola e rotola giù per la collina come un masso vero, e quando si ferma torna a far parte del terreno. Una roccia ancora ben piantata nella terra resta dov'è; se è quasi tutta scoperta, o resta appesa solo di lato, la poca terra che la tiene si sbriciola e lei cade.
+- **Volume di uno scarafaggio** = l'area del suo rettangolo, 28 × 17 = 476 pixel.
+- **Terra che cade addosso** (frana): si conta la terra caduta sopra lo scarafaggio (nelle colonne che occupa). Sotto un volume-scarafaggio non fa niente; da un volume in su toglie il **50% della vita per ogni volume-scarafaggio** (1 volume = 50%, 2 volumi = morto).
+- **Marmo che cade addosso**: toglie il **100% della vita per ogni volume-scarafaggio** di roccia. Un masso grande quanto lo scarafaggio lo uccide, uno grande la metà toglie il 50%. Per un masso che rotola o cade conta tutta la roccia; se lo scarafaggio sopravvive viene spinto via.
+- Chi ha sparato prende i punti come per un'esplosione (se lo scarafaggio schiacciato è avversario).
+- **Con la pioggia** il fango cambia la fisica dei massi: la terra bagnata tiene meno le rocce, che si staccano prima; in discesa scivolano (invece di rotolare) anche su pendenze più dolci e vanno più veloci; non rimbalzano e, arrivati in piano, il fango le frena prima.
+- Il turno dopo parte quando tutti i massi si sono fermati.
+
 ## Esempi
 
 Uno scarafaggio scava fin sotto un altro scarafaggio, posiziona e accende la dinamite (entro 10 sec) e poi scappa mentre la miccia sta andando (anche se è fuori dai 10 sec, in realtà poi c'è un tempo in cui l'attacco ha una azione "terza" e poi termina. 
