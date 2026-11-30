@@ -19,10 +19,11 @@ import { encodeInput, decodeInput } from '../sim/Replay.js';
  * Messaggi tra i giocatori (passano dal server così come sono):
  *  {t:'in', g, upTo, f:[[tick, bits|null, actions|null], ...]}  passi confermati fino a upTo
  *  {t:'hash', g, tick, h}    impronta dello stato a quel passo
- *  (g = numero della partita, per scartare i messaggi di quella prima della rivincita)
+ *  (g = numero della partita, per scartare i messaggi del livello prima)
  *  {t:'aim', a, p}           mirino di chi è di turno (solo per mostrarlo)
- *  {t:'start', seed}         nuova partita (lo manda chi ha creato la stanza)
- *  {t:'rematch'}             chiede la rivincita
+ *  {t:'start', seed}         livello successivo (lo manda chi ha creato la stanza)
+ *  {t:'next', level}         a fine livello: voglio andare avanti
+ *  {t:'quit'}                a fine livello: smetto (fine della serie)
  */
 export const CHECK_EVERY = 300;
 /** Chi guarda e resta indietro di più di tanti passi recupera più in fretta */

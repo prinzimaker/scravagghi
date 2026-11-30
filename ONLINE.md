@@ -11,8 +11,10 @@ Due giocatori, ognuno sul proprio computer, si sfidano dal browser.
    Gioca con il **Team Rosso**.
 3. La partita parte da sola. Nel proprio turno si gioca come sempre; nel turno dell'avversario
    si guarda quello che fa (anche dove sta mirando).
-4. A fine partita: **R** chiede la rivincita (parte quando la chiedono tutti e due),
-   **M** esce dalla stanza, **S** salva la registrazione.
+4. A fine livello compare il riepilogo con i punti del livello e quelli totali.
+   **INVIO** chiede di passare al **livello successivo** (parte quando lo chiedono tutti e due, su un
+   campo nuovo e con i punti che continuano), **S** salva la registrazione del livello,
+   **Q** smette: la serie finisce per tutti e due e si vede il riepilogo finale (poi **M** torna al menu).
 
 Se uno dei due chiude la pagina o perde la connessione, l'altro viene avvisato.
 

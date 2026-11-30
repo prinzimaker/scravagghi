@@ -15,6 +15,9 @@ import { createDungBall, DUNG_BALL_RADIUS } from '../views/DungBall.js';
 import { OnlinePanel } from '../ui/OnlinePanel.js';
 import { LockstepSession, CATCH_UP_SLACK } from '../net/LockstepSession.js';
 import { roomCodeFromUrl } from '../net/OnlineConnection.js';
+import {
+  newSeries, normalizeSeries, levelResult, advanceSeries, levelsWon, seriesLeader, nextLevelSeed, teamScores, signed
+} from '../sim/Series.js';
 
 const MAX_TICKS_PER_FRAME = 15;
 /** Crediti mostrati nella schermata iniziale e nel menu (testo esatto voluto dall'autore) */
@@ -90,6 +93,7 @@ export class GameScene extends Phaser.Scene {
    * @param {boolean} [data.showMenu] - senza modalità: apre subito il menu (tasto M)
    * @param {number} [data.seed] - campo di gioco da usare (altrimenti ?seed=N o uno nuovo)
    * @param {object} [data.online] - partita online: { connection, localTeam, seed, code }
+   * @param {object} [data.series] - serie di livelli in corso (sim/Series.js): livello e punti
    */
   create(data = {}) {
     console.log('🎮 GameScene created');
@@ -132,6 +136,15 @@ export class GameScene extends Phaser.Scene {
       this.recorder = new ReplayRecorder(this.sim);
     }
     this.simAccumulator = 0;
+
+    // Serie di livelli: il punteggio delle squadre continua da un livello all'altro.
+    // Un registro caricato da file porta con sé il suo livello.
+    this.series = normalizeSeries(data.series || (data.replay && data.replay.series) || newSeries());
+    this.levelResult = null;
+    this.endScreen = null;
+    this.endStatusText = null;
+    this.leavingLevel = false;
+    if (this.recorder) this.recorder.series = normalizeSeries(this.series);
 
     // Modalità: dal menu, da una partita precedente (R) o da ?cpu=facile|medio|difficile
     this.mode = data.online ? GameMode.ONLINE : (data.mode === GameMode.ONLINE ? null : data.mode) || GameScene.modeFromUrl();
@@ -203,7 +216,8 @@ export class GameScene extends Phaser.Scene {
     this.createUI();
 
     // Tasti della schermata finale: via quelli di una partita precedente
-    ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-L', 'keydown-M', 'keydown'].forEach(evt => this.input.keyboard.off(evt));
+    ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-L', 'keydown-M', 'keydown-N', 'keydown-Q', 'keydown-ENTER', 'keydown']
+      .forEach(evt => this.input.keyboard.off(evt));
 
     // L: carica una registrazione salvata
     this.input.keyboard.on('keydown-L', () => {
@@ -292,7 +306,7 @@ export class GameScene extends Phaser.Scene {
    * Mostra o nasconde le scritte della partita (turno, timer, arma, mirino)
    */
   setHudVisible(visible) {
-    [this.turnText, this.timerText, this.instructionsText, this.currentPlayerText, this.currentWeaponText]
+    [this.turnText, this.timerText, this.seriesText, this.instructionsText, this.currentPlayerText, this.currentWeaponText]
       .forEach(el => { if (el) el.setVisible(visible); });
     if (this.aimController && !visible) this.aimController.setVisible(false);
   }
@@ -495,7 +509,9 @@ export class GameScene extends Phaser.Scene {
       send: (m) => online.connection.send(m), localTeam: online.localTeam, game: online.seed
     });
     this.onlineEnded = false;
-    this.rematch = { local: false, remote: false };
+    // A fine livello si va avanti quando lo vogliono tutti e due
+    this.nextLevel = { local: false, remote: false };
+    this.opponentQuit = false;
     this.waitingSince = null;
     this.waitingText = null;
     this.lastAimSent = { at: 0, angle: null, power: null };
@@ -514,12 +530,19 @@ export class GameScene extends Phaser.Scene {
       case 'disconnected':
         this.endOnline('Collegamento con il server perso');
         break;
-      case 'rematch':
-        this.rematch.remote = true;
-        this.tryRematch();
+      case 'next':
+        // L'avversario vuole passare al livello successivo
+        this.nextLevel.remote = true;
+        if (this.levelResult && !this.nextLevel.local) this.setEndStatus('L\'avversario vuole andare avanti: premi INVIO');
+        this.tryNextLevel();
+        break;
+      case 'quit':
+        // L'avversario ha smesso: fine della serie (appena finito anche qui il livello)
+        this.opponentQuit = true;
+        if (this.levelResult) this.showSeriesEnd('L\'avversario ha smesso');
         break;
       case 'start':
-        // Rivincita decisa da chi ha creato la stanza
+        // Livello successivo, campo scelto da chi ha creato la stanza
         if (Number.isFinite(message.seed)) this.restartOnline(message.seed);
         break;
       default:
@@ -532,12 +555,19 @@ export class GameScene extends Phaser.Scene {
    */
   endOnline(reason) {
     if (this.onlineEnded) return;
+    // L'avversario ha smesso ed è uscito: il livello qui finisce con i passi già arrivati
+    if (this.opponentQuit) {
+      this.online.connection.close();
+      return;
+    }
     this.onlineEnded = true;
     this.online.connection.close();
     this.hideWaitingNotice();
     if (this.aimController) this.aimController.stopAiming();
     if (this.sim.phase === 'gameOver') {
-      this.showMessage(reason);
+      // A fine livello non si può più andare avanti: riepilogo della serie
+      if (this.levelResult) this.showSeriesEnd(reason);
+      else this.showMessage(reason);
       return;
     }
     const text = this.add.text(this.gameWidth / 2, this.gameHeight / 2, `${reason}\n\nM torna al menu`, {
@@ -550,26 +580,47 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Fine partita online: R chiede la rivincita, si gioca quando la vogliono tutti e due
+   * Fine livello online: INVIO chiede di andare avanti, si va quando lo vogliono tutti e due
    */
-  requestRematch() {
-    if (this.onlineEnded || this.rematch.local) return;
-    this.rematch.local = true;
-    this.online.connection.send({ t: 'rematch' });
-    this.showMessage(this.rematch.remote ? 'Rivincita!' : 'Rivincita chiesta: aspetto l\'avversario…');
-    this.tryRematch();
+  requestNextLevel() {
+    if (this.onlineEnded || this.opponentQuit || this.nextLevel.local) return;
+    this.nextLevel.local = true;
+    this.lockstep.flush();
+    this.online.connection.send({ t: 'next', level: this.series.level });
+    this.setEndStatus(this.nextLevel.remote ? 'Si va avanti!' : 'Aspetto che anche l\'avversario voglia andare avanti…');
+    this.tryNextLevel();
   }
 
-  tryRematch() {
-    if (!this.rematch.local || !this.rematch.remote) return;
-    if (this.online.localTeam !== 0) return; // la nuova mappa la sceglie chi ha creato la stanza
+  tryNextLevel() {
+    if (!this.nextLevel.local || !this.nextLevel.remote) return;
+    if (this.online.localTeam !== 0) return; // il nuovo campo lo sceglie chi ha creato la stanza
     const seed = 1 + Math.floor(Math.random() * 999999999);
     this.online.connection.send({ t: 'start', seed });
     this.restartOnline(seed);
   }
 
+  /**
+   * Nuovo livello online: i punti continuano (calcolati uguali nei due browser)
+   */
   restartOnline(seed) {
-    this.scene.restart({ online: { ...this.online, seed } });
+    if (this.leavingLevel) return;
+    const result = this.levelResult || levelResult(this.series, this.sim);
+    this.leavingLevel = true;
+    this.scene.restart({ online: { ...this.online, seed }, series: advanceSeries(this.series, result) });
+  }
+
+  /**
+   * Online, Q a fine livello: si smette, l'avversario vede il riepilogo della serie
+   */
+  quitOnlineSeries() {
+    if (this.onlineEnded) return;
+    this.lockstep.flush();
+    this.online.connection.send({ t: 'quit' });
+    this.onlineEnded = true;
+    this.hideWaitingNotice();
+    this.showSeriesEnd('Hai smesso');
+    // Chiude dopo un attimo: l'avversario deve ricevere "quit" prima di "uscito"
+    this.time.delayedCall(1500, () => this.online.connection.close());
   }
 
   /**
@@ -1350,6 +1401,15 @@ export class GameScene extends Phaser.Scene {
       padding: { x: 8, y: 4 }
     });
 
+    // Livello e punti delle squadre (totale della serie, compreso questo livello)
+    this.seriesText = this.add.text(20, 92, '', {
+      fontSize: '14px',
+      fill: '#ffffff',
+      fontStyle: 'bold',
+      backgroundColor: '#000000aa',
+      padding: { x: 8, y: 3 }
+    });
+
     // Legenda comandi (in alto a destra, piccola)
     this.instructionsText = this.add.text(this.gameWidth - 10, 85,
       '↑↓ Angolo | ←→ Muovi | C Salta | SPAZIO Spara | ENTER Armi | L Carica replay', {
@@ -1476,134 +1536,286 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Schermata di fine partita con la classifica
+   * Fine del livello: riepilogo con i punti del livello e quelli totali della serie
+   * @param {number} winnerTeam - 0, 1 o -1 (pareggio)
+   * @param {string} [title] - al posto del vincitore (registrazione finita a metà)
    */
   showGameOver(winnerTeam, title = null) {
-    const winnerText = title ||
-      (winnerTeam === 0 || winnerTeam === 1 ? `Team ${this.teamLabel(winnerTeam)} vince!` : 'Pareggio!');
+    this.levelResult = levelResult(this.series, this.sim);
+    // Online l'avversario ha già smesso: si va dritti al riepilogo della serie
+    if (this.lockstep && this.opponentQuit) {
+      this.showSeriesEnd('L\'avversario ha smesso');
+      return;
+    }
+    this.showLevelSummary(this.levelResult, title);
+  }
 
-    // Ordina i giocatori per punteggio (dal più alto al più basso)
-    const sortedPlayers = [...this.players].sort((a, b) => b.score - a.score);
+  /**
+   * Toglie la schermata di fine livello / fine serie
+   */
+  clearEndScreen() {
+    if (this.endScreen) this.endScreen.destroy(true);
+    this.endScreen = null;
+    this.endStatusText = null;
+  }
 
-    // Overlay vittoria
-    const overlay = this.add.rectangle(
-      this.gameWidth / 2,
-      this.gameHeight / 2,
-      this.gameWidth,
-      this.gameHeight,
-      0x000000,
-      0.85
-    );
-    overlay.setDepth(200);
+  /**
+   * Crea il contenitore della schermata finale con lo sfondo scuro
+   */
+  createEndScreen() {
+    this.clearEndScreen();
+    this.endScreen = this.add.container(0, 0);
+    this.endScreen.setDepth(200);
+    this.endScreen.add(this.add.rectangle(
+      this.gameWidth / 2, this.gameHeight / 2, this.gameWidth, this.gameHeight, 0x000000, 0.85
+    ));
+    return this.endScreen;
+  }
 
-    // Titolo vittoria
-    const winText = this.add.text(
-      this.gameWidth / 2,
-      80,
-      `${title ? "⏹" : "🏆"} ${winnerText}`,
-      {
-        fontSize: '42px',
-        fill: winnerTeam === 0 ? '#44ff44' : winnerTeam === 1 ? '#ff4444' : '#ffff00',
-        fontStyle: 'bold',
-        stroke: '#000000',
-        strokeThickness: 4
-      }
-    );
-    winText.setOrigin(0.5);
-    winText.setDepth(201);
+  /**
+   * Testo nella schermata finale
+   */
+  endText(x, y, text, style = {}, originX = 0.5) {
+    const label = this.add.text(x, y, text, { fontSize: '20px', fill: '#ffffff', fontStyle: 'bold', ...style });
+    label.setOrigin(originX, 0.5);
+    this.endScreen.add(label);
+    return label;
+  }
 
-    // Titolo classifica
-    const scoreTitle = this.add.text(
-      this.gameWidth / 2,
-      140,
-      '📊 CLASSIFICA FINALE',
-      {
-        fontSize: '28px',
-        fill: '#ffffff',
-        fontStyle: 'bold'
-      }
-    );
-    scoreTitle.setOrigin(0.5);
-    scoreTitle.setDepth(201);
+  /**
+   * Barra dei comandi in fondo alla schermata finale
+   */
+  endCommands(text) {
+    const bar = this.endText(this.gameWidth / 2, this.gameHeight - 45, text, {
+      fontSize: '19px', fontStyle: 'normal', backgroundColor: '#333333', padding: { x: 18, y: 10 }
+    });
+    return bar;
+  }
 
-    // Mostra punteggi di tutti i giocatori
-    let yPos = 190;
-    sortedPlayers.forEach((player, index) => {
-      const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : '  ';
-      const teamColor = player.team_id === 0 ? '#44ff44' : '#ff4444';
-      const teamBadge = player.team_id === 0 ? '🟢' : '🔴';
-      const status = player.isAlive() ? '' : ' 💀';
+  /**
+   * Tasti della schermata finale: toglie quelli vecchi e mette i nuovi
+   * @param {object} bindings - { R: fn, N: fn, ... }
+   */
+  bindEndKeys(bindings) {
+    const keyboard = this.input.keyboard;
+    ['R', 'P', 'S', 'M', 'N', 'Q', 'ENTER'].forEach(key => keyboard.off(`keydown-${key}`));
+    this.leavingLevel = false;
+    Object.entries(bindings).forEach(([key, action]) => {
+      keyboard.on(`keydown-${key}`, () => {
+        if (this.leavingLevel) return;
+        action();
+      });
+    });
+  }
 
-      const scoreText = this.add.text(
-        this.gameWidth / 2,
-        yPos,
-        `${medal} ${teamBadge} ${player.name}${status}: ${player.score.toLocaleString()} punti`,
-        {
-          fontSize: '22px',
-          fill: teamColor,
-          fontStyle: 'bold',
-          stroke: '#000000',
-          strokeThickness: 2
-        }
-      );
-      scoreText.setOrigin(0.5);
-      scoreText.setDepth(201);
-      yPos += 40;
+  /**
+   * Registro del livello appena giocato (o di quello che si sta rivedendo)
+   */
+  currentReplay() {
+    return this.replayPlayer ? this.replayPlayer.replay : this.recorder.toJSON();
+  }
+
+  /**
+   * Riepilogo di fine livello e scelte: avanti, rivedi, salva, smetti
+   */
+  showLevelSummary(result, title = null) {
+    this.createEndScreen();
+    const cx = this.gameWidth / 2;
+    const teamColor = (team) => (team === 0 ? '#44ff44' : '#ff4444');
+    const winnerLine = title ||
+      (result.winnerTeam === 0 || result.winnerTeam === 1
+        ? `Il Team ${this.teamLabel(result.winnerTeam)} vince il livello!`
+        : 'Livello pari!');
+
+    this.endText(cx, 48, `🏁 Livello ${result.level} finito`, {
+      fontSize: '36px', fill: '#ffd700', stroke: '#000000', strokeThickness: 4
+    });
+    this.endText(cx, 92, winnerLine, {
+      fontSize: '24px', fill: result.winnerTeam === 0 || result.winnerTeam === 1 ? teamColor(result.winnerTeam) : '#ffff00'
     });
 
-    // Calcola punteggio totale per team
-    const team0Score = this.players.filter(p => p.team_id === 0).reduce((sum, p) => sum + p.score, 0);
-    const team1Score = this.players.filter(p => p.team_id === 1).reduce((sum, p) => sum + p.score, 0);
+    // Tabella: giocatore | punti del livello | punti totali della serie
+    const colName = 300;
+    const colLevel = 720;
+    const colTotal = 880;
+    const header = { fontSize: '15px', fill: '#aaaaaa' };
+    this.endText(colName, 140, 'Giocatore', header, 0);
+    this.endText(colLevel, 140, 'Questo livello', header);
+    this.endText(colTotal, 140, 'Totale', header);
 
-    // Mostra totali team
-    yPos += 20;
-    const teamScoreText = this.add.text(
-      this.gameWidth / 2,
-      yPos,
-      `Team Verde: ${team0Score.toLocaleString()} pts  |  Team Rosso: ${team1Score.toLocaleString()} pts`,
-      {
-        fontSize: '18px',
-        fill: '#aaaaaa',
-        fontStyle: 'bold'
-      }
-    );
-    teamScoreText.setOrigin(0.5);
-    teamScoreText.setDepth(201);
+    let y = 172;
+    [...result.players].sort((a, b) => b.score - a.score).forEach(player => {
+      const style = { fontSize: '20px', fill: teamColor(player.team) };
+      const badge = player.team === 0 ? '🟢' : '🔴';
+      this.endText(colName, y, `${badge} ${player.name}${player.alive ? '' : ' 💀'}`, style, 0);
+      this.endText(colLevel, y, signed(player.score), style);
+      this.endText(colTotal, y, signed(player.total), style);
+      y += 32;
+    });
 
-    // Istruzioni restart
-    const restartText = this.add.text(
-      this.gameWidth / 2,
-      this.gameHeight - 50,
-      'R nuova partita  ·  M menu  ·  P rivedi  ·  S salva registrazione  ·  L carica',
-      {
-        fontSize: '20px',
-        fill: '#ffffff',
-        backgroundColor: '#333333',
-        padding: { x: 20, y: 10 }
-      }
-    );
-    restartText.setOrigin(0.5);
-    restartText.setDepth(201);
+    // Squadre: punti del livello, totale (anche negativo) e livelli vinti
+    const history = [...this.series.history, { winnerTeam: result.winnerTeam }];
+    const won = levelsWon(history);
+    const line = this.add.rectangle(cx + 30, y - 6, 700, 2, 0x666666);
+    this.endScreen.add(line);
+    y += 18;
+    [0, 1].forEach(team => {
+      const style = { fontSize: '22px', fill: teamColor(team) };
+      this.endText(colName, y, `Team ${this.teamLabel(team)}`, style, 0);
+      this.endText(colLevel, y, signed(result.teamScores[team]), style);
+      this.endText(colTotal, y, signed(result.totals[team]), style);
+      this.endText(colTotal + 80, y, `livelli vinti: ${won[team]}`, { fontSize: '15px', fill: '#cccccc' }, 0);
+      y += 36;
+    });
 
-    // Registro di questa partita (o quello che si sta rivedendo)
-    const replay = this.replayPlayer ? this.replayPlayer.replay : this.recorder.toJSON();
-    const keyboard = this.input.keyboard;
-    ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-M'].forEach(evt => keyboard.off(evt));
-    // R ricomincia nella stessa modalità, M torna al menu
-    keyboard.on('keydown-S', () => this.downloadReplay(replay));
+    // Chi è in testa nella serie
+    const leader = seriesLeader(result.totals);
+    const gap = Math.abs(result.totals[0] - result.totals[1]);
+    this.endText(cx, y + 18, leader === -1
+      ? 'Le squadre sono pari'
+      : `In testa: Team ${this.teamLabel(leader)} con ${gap.toLocaleString('it-IT')} punti di vantaggio`,
+    { fontSize: '18px', fill: leader === -1 ? '#ffff00' : teamColor(leader), fontStyle: 'normal' });
+
+    // Riga per i messaggi (online: "aspetto l'avversario")
+    this.endStatusText = this.endText(cx, this.gameHeight - 95, '', { fontSize: '17px', fill: '#ffe680', fontStyle: 'normal' });
+
+    const replay = this.currentReplay();
+    const save = () => this.downloadReplay(replay);
+
     if (this.lockstep) {
-      // Online: R rivincita (se la vuole anche l'avversario), M esce dalla stanza
-      restartText.setText('R rivincita  ·  M esci  ·  S salva registrazione');
-      keyboard.on('keydown-R', () => this.requestRematch());
-      keyboard.once('keydown-M', () => {
-        this.online.connection.close();
-        this.scene.restart({ replay: null, mode: null, showMenu: true });
+      // Online: si va avanti quando lo vogliono tutti e due
+      this.endCommands('INVIO prossimo livello  ·  S salva registrazione  ·  Q smetti');
+      const next = () => this.requestNextLevel();
+      this.bindEndKeys({ ENTER: next, N: next, S: save, Q: () => this.quitOnlineSeries() });
+      if (this.nextLevel && this.nextLevel.remote) this.setEndStatus('L\'avversario vuole andare avanti: premi INVIO');
+      return;
+    }
+
+    if (title) {
+      // Registrazione finita a metà livello: non si può andare avanti
+      this.endCommands('P rivedi  ·  S salva  ·  R nuova partita  ·  M menu  ·  L carica');
+      this.bindEndKeys({
+        P: () => this.leaveLevel({ replay, mode: this.mode, series: this.series }),
+        S: save,
+        R: () => this.leaveLevel({ replay: null, mode: this.mode || GameMode.TWO_PLAYERS }),
+        M: () => this.leaveLevel({ replay: null, mode: null, showMenu: true })
       });
       return;
     }
-    keyboard.once('keydown-R', () => this.scene.restart({ replay: null, mode: this.mode }));
-    keyboard.once('keydown-M', () => this.scene.restart({ replay: null, mode: null, showMenu: true }));
-    keyboard.once('keydown-P', () => this.scene.restart({ replay, mode: this.mode }));
+
+    this.endCommands('INVIO prossimo livello  ·  P rivedi  ·  S salva registrazione  ·  Q smetti');
+    const next = () => this.goToNextLevel();
+    this.bindEndKeys({
+      ENTER: next,
+      N: next,
+      P: () => this.leaveLevel({ replay, mode: this.mode, series: this.series }),
+      S: save,
+      Q: () => this.showSeriesEnd()
+    });
+  }
+
+  /**
+   * Riga dei messaggi nella schermata di fine livello
+   */
+  setEndStatus(text) {
+    if (this.endStatusText) this.endStatusText.setText(text);
+  }
+
+  /**
+   * Lascia questo livello (una volta sola, anche se si premono due tasti insieme)
+   */
+  leaveLevel(data) {
+    if (this.leavingLevel) return;
+    this.leavingLevel = true;
+    this.scene.restart(data);
+  }
+
+  /**
+   * Livello successivo (stesso PC o contro il computer): campo nuovo, punti che continuano
+   */
+  goToNextLevel() {
+    const result = this.levelResult || levelResult(this.series, this.sim);
+    const series = advanceSeries(this.series, result);
+    this.leaveLevel({
+      replay: null,
+      // Un registro caricato da file non dice contro chi si giocava: si continua in due
+      mode: this.mode || GameMode.TWO_PLAYERS,
+      series,
+      seed: nextLevelSeed(this.sim.seed, series.level)
+    });
+  }
+
+  /**
+   * Fine della serie: chi ha vinto e i punti di ogni livello
+   * @param {string} [note] - riga in più (es. "L'avversario ha smesso")
+   */
+  showSeriesEnd(note = null) {
+    const result = this.levelResult || levelResult(this.series, this.sim);
+    const series = advanceSeries(this.series, result);
+    this.createEndScreen();
+    const cx = this.gameWidth / 2;
+    const teamColor = (team) => (team === 0 ? '#44ff44' : '#ff4444');
+    const leader = seriesLeader(series.totals);
+    const played = series.history.length;
+
+    this.endText(cx, 48, leader === -1 ? '🤝 Fine della serie: pareggio!' : `🏆 Fine della serie: vince il Team ${this.teamLabel(leader)}!`, {
+      fontSize: '30px', fill: leader === -1 ? '#ffff00' : teamColor(leader), stroke: '#000000', strokeThickness: 4
+    });
+    this.endText(cx, 90, `${played} ${played === 1 ? 'livello giocato' : 'livelli giocati'}${note ? `  ·  ${note}` : ''}`, {
+      fontSize: '18px', fill: '#cccccc', fontStyle: 'normal'
+    });
+
+    // Tabella dei livelli: gli ultimi che entrano nello schermo
+    const colLevel = 380;
+    const colGreen = 560;
+    const colRed = 720;
+    const colWinner = 880;
+    const header = { fontSize: '15px', fill: '#aaaaaa' };
+    this.endText(colLevel, 132, 'Livello', header);
+    this.endText(colGreen, 132, 'Verde', header);
+    this.endText(colRed, 132, 'Rosso', header);
+    this.endText(colWinner, 132, 'Vince', header);
+
+    const MAX_ROWS = 8;
+    const rows = series.history.slice(-MAX_ROWS);
+    let y = 160;
+    if (series.history.length > MAX_ROWS) {
+      this.endText(cx, y, `… ${series.history.length - MAX_ROWS} livelli prima`, { fontSize: '14px', fill: '#888888', fontStyle: 'normal' });
+      y += 24;
+    }
+    rows.forEach(h => {
+      const style = { fontSize: '18px', fontStyle: 'normal' };
+      this.endText(colLevel, y, String(h.level), { ...style, fill: '#ffffff' });
+      this.endText(colGreen, y, signed(h.teamScores[0]), { ...style, fill: teamColor(0) });
+      this.endText(colRed, y, signed(h.teamScores[1]), { ...style, fill: teamColor(1) });
+      this.endText(colWinner, y, h.winnerTeam === 0 ? '🟢' : h.winnerTeam === 1 ? '🔴' : '=', { ...style, fill: '#ffffff' });
+      y += 28;
+    });
+
+    const won = levelsWon(series.history);
+    this.endScreen.add(this.add.rectangle(cx + 30, y - 4, 620, 2, 0x666666));
+    y += 22;
+    this.endText(colLevel, y, 'Totale', { fontSize: '22px', fill: '#ffd700' });
+    this.endText(colGreen, y, signed(series.totals[0]), { fontSize: '22px', fill: teamColor(0) });
+    this.endText(colRed, y, signed(series.totals[1]), { fontSize: '22px', fill: teamColor(1) });
+    y += 32;
+    this.endText(cx, y, `Livelli vinti: Verde ${won[0]}  ·  Rosso ${won[1]}`, { fontSize: '16px', fill: '#cccccc', fontStyle: 'normal' });
+
+    if (this.lockstep) {
+      this.endCommands('M torna al menu');
+      this.bindEndKeys({
+        M: () => {
+          this.online.connection.close();
+          this.leaveLevel({ replay: null, mode: null, showMenu: true });
+        }
+      });
+      return;
+    }
+    this.endCommands('R nuova serie  ·  M menu  ·  L carica una registrazione');
+    this.bindEndKeys({
+      R: () => this.leaveLevel({ replay: null, mode: this.mode || GameMode.TWO_PLAYERS }),
+      M: () => this.leaveLevel({ replay: null, mode: null, showMenu: true })
+    });
   }
 
   /**
@@ -1694,6 +1906,12 @@ export class GameScene extends Phaser.Scene {
     const seconds = Math.ceil(sim.turnTimeLeft / 1000);
     this.timerText.setText(`${seconds}s`);
     this.timerText.setColor(seconds <= 3 ? '#ff0000' : '#ffff00');
+
+    if (this.seriesText) {
+      const level = teamScores(sim);
+      const total = [this.series.totals[0] + level[0], this.series.totals[1] + level[1]];
+      this.seriesText.setText(`Livello ${this.series.level}  ·  Punti: Verde ${signed(total[0])}  ·  Rosso ${signed(total[1])}`);
+    }
 
     const beetle = sim.activeBeetle;
     if (beetle && this.currentPlayerText) {
