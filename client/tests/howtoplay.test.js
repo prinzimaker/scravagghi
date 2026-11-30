@@ -1,7 +1,8 @@
 // Animazione "Come si gioca": `npm test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GameSimulation } from '../src/sim/GameSimulation.js';
+import { GameSimulation, TIMEOUT_PENALTY, TURN_TIME_MS, NO_INPUT } from '../src/sim/GameSimulation.js';
+import { ComputerPlayer, Difficulty } from '../src/sim/ComputerPlayer.js';
 import { HowToPlayDirector, HOW_TO_PLAY_SEED, CHAPTERS } from '../src/sim/HowToPlayScript.js';
 
 console.log = () => {};
@@ -69,4 +70,25 @@ test('stessa dimostrazione ogni volta', () => {
   const b = playDemo();
   assert.equal(a.sim.hash(), b.sim.hash());
   assert.equal(a.sim.tick, b.sim.tick);
+});
+
+test('la didascalia del tempo usa i valori delle regole', () => {
+  const tempo = CHAPTERS.find(c => c.id === 'tempo');
+  assert.ok(tempo.text.includes(`${Math.round(TIMEOUT_PENALTY * 100)}% della vita`), tempo.text);
+  assert.ok(tempo.title.startsWith(`${TURN_TIME_MS / 1000} secondi`), tempo.title);
+});
+
+test('dopo la spiegazione le squadre giocano da sole (come nel finale della scena)', () => {
+  const { sim } = playDemo();
+  const computers = [0, 1].map(teamId => new ComputerPlayer({ teamId, difficulty: Difficulty.MEDIUM }));
+  const startTurn = sim.turn;
+  let shots = 0;
+  // 25 s di partita libera: almeno un colpo sparato e il turno che passa
+  for (let i = 0; i < 60 * 25 && sim.phase !== 'gameOver'; i++) {
+    const computer = computers.find(c => c.controls(sim));
+    sim.step(computer ? computer.nextInput(sim) : NO_INPUT);
+    shots += sim.drainEvents().filter(e => e.type === 'explosion').length;
+  }
+  assert.ok(shots > 0, 'nessun colpo nella partita libera');
+  assert.ok(sim.turn > startTurn || sim.phase === 'gameOver', 'il turno non passa mai');
 });

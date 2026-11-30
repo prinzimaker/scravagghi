@@ -1,14 +1,31 @@
 import { GameScene, CREDIT_TEXT, HOW_TO_PLAY_KEY } from './GameScene.js';
 import { HowToPlayDirector, HOW_TO_PLAY_SEED, CHAPTERS } from '../sim/HowToPlayScript.js';
+import { SoundManager } from '../managers/SoundManager.js';
+import { ComputerPlayer, Difficulty } from '../sim/ComputerPlayer.js';
+import { NO_INPUT } from '../sim/GameSimulation.js';
 
 /** Modalità della partita dimostrativa (nessuno alla tastiera, niente computer) */
 const DEMO_MODE = 'dimostrazione';
 const DEPTH = 240;
+/** Volume dei suoni durante l'animazione (3/4 del volume pieno) */
+export const HOW_TO_PLAY_VOLUME = 0.75;
+/** Dopo la spiegazione gli scarabei giocano da soli per questi secondi, poi si ricomincia */
+export const FREE_PLAY_SECONDS = 10;
+/** Se allo scadere c'è un colpo in volo si aspetta che finisca, ma non oltre questi secondi in più */
+const FREE_PLAY_GRACE_SECONDS = 6;
+/** Tasti freccia: disegnati come frecce vere, più leggibili del carattere */
+const ARROW_KEYS = { '←': 180, '→': 0, '↑': -90, '↓': 90 };
+const KEY_CAP_H = 44;
 
 /**
  * Animazione "Come si gioca": una partita vera che si gioca da sola
  * (sim/HowToPlayScript.js) con le didascalie e i tasti da usare.
- * Gira in loop, senza suoni.
+ * Alla fine gli scarabei giocano da soli per 10 secondi (con l'IA del computer),
+ * poi si ricomincia. Gira in loop, con i suoni del gioco a 3/4 del volume.
+ *
+ * I browser non lasciano suonare una pagina finché non la si tocca (clic o
+ * tasto): fino ad allora l'animazione è muta e in basso a destra c'è
+ * "Clicca qui per sentire i suoni", che accende l'audio senza uscire.
  *
  * È la schermata iniziale del gioco (clic o INVIO aprono il menu), ma si può
  * usare ovunque si aspetti, per esempio in una sala d'attesa:
@@ -23,6 +40,7 @@ const DEPTH = 240;
  * - prompt: testo che lampeggia in alto (null = nessuno). Predefinito: "Clicca per giocare"
  * - exitOnInput: clic, INVIO o SPAZIO escono (predefinito true)
  * - exitTo: {key, data} scena da avviare all'uscita (predefinito: il menu di GameScene)
+ * - sound: suoni accesi (predefinito true); volume: da 0 a 1 (predefinito 0,75)
  * - loop: ricomincia da capo alla fine (predefinito true); senza loop alla fine
  *   emette l'evento 'howtoplay-finished' sulla scena
  * All'uscita emette l'evento 'howtoplay-exit'.
@@ -33,7 +51,7 @@ export class HowToPlayScene extends GameScene {
   }
 
   /**
-   * Nessun caricamento: i suoni li carica GameScene e la dimostrazione è muta
+   * Nessun caricamento: i suoni li ha già caricati GameScene, che parte per prima
    */
   preload() {}
 
@@ -42,10 +60,15 @@ export class HowToPlayScene extends GameScene {
       prompt: data.prompt === undefined ? 'Clicca per giocare' : data.prompt,
       exitOnInput: data.exitOnInput !== false,
       exitTo: data.exitTo || { key: 'GameScene', data: { showMenu: true } },
-      loop: data.loop !== false
+      loop: data.loop !== false,
+      sound: data.sound !== false,
+      volume: Number.isFinite(data.volume) ? data.volume : HOW_TO_PLAY_VOLUME
     };
 
-    this.soundManager = null; // muta
+    // Suoni del gioco, più piano (GameScene.create li prepara con soundManager.create())
+    this.soundManager = this.options.sound ? new SoundManager(this) : null;
+    if (this.soundManager) this.soundManager.masterVolume = Math.max(0, Math.min(1, this.options.volume));
+    this.audioButtonPressed = false;
     super.create({ mode: DEMO_MODE, seed: HOW_TO_PLAY_SEED });
 
     // La tastiera non gioca: niente "carica replay" e niente fine partita
@@ -56,11 +79,39 @@ export class HowToPlayScene extends GameScene {
     this.director = new HowToPlayDirector(this.sim);
     this.inputSource = () => this.director.step();
     this.shownChapter = -1;
+    this.freePlay = null;
     this.finished = false;
     this.exiting = false;
 
     this.createOverlay();
+    this.createAudioButton();
     this.bindExit();
+  }
+
+  /**
+   * Il browser tiene l'audio spento finché non si tocca la pagina: niente suoni
+   * fino ad allora (altrimenti partirebbero tutti insieme allo sblocco)
+   */
+  audioLocked() {
+    return !!(this.sound && this.sound.locked);
+  }
+
+  /**
+   * "Clicca qui per sentire i suoni": il clic sblocca l'audio (lo fa Phaser a
+   * ogni clic o tasto sulla pagina) ma non esce dall'animazione
+   */
+  createAudioButton() {
+    this.audioButton = null;
+    if (!this.soundManager || !this.audioLocked()) return;
+    const button = this.add.text(this.gameWidth - 12, this.gameHeight - 12, '🔈 Clicca qui per sentire i suoni', {
+      fontSize: '16px', fill: '#ffffff', fontStyle: 'bold', backgroundColor: '#1a1a2ecc',
+      padding: { x: 10, y: 6 }
+    }).setOrigin(1, 1).setDepth(DEPTH + 1);
+    button.setInteractive({ useHandCursor: true });
+    button.on('pointerover', () => button.setColor('#ffd700'));
+    button.on('pointerout', () => button.setColor('#ffffff'));
+    button.on('pointerdown', () => { this.audioButtonPressed = true; });
+    this.audioButton = button;
   }
 
   /** Nessuno gioca alla tastiera: il mirino si muove da solo */
@@ -96,7 +147,7 @@ export class HowToPlayScene extends GameScene {
 
     // Riquadro della didascalia, in basso
     const panelW = 780;
-    const panelH = 104;
+    const panelH = 110;
     const panelY = this.gameHeight - 50 - panelH / 2;
     this.panelY = panelY;
     this.panelRaised = false;
@@ -118,7 +169,7 @@ export class HowToPlayScene extends GameScene {
     this.textLabel = this.add.text(left, -panelH / 2 + 58, '', {
       fontSize: '15px', fill: '#dddddd', wordWrap: { width: panelW - 40 }
     });
-    this.keysRow = this.add.container(panelW / 2 - 20, -panelH / 2 + 38);
+    this.keysRow = this.add.container(panelW / 2 - 20, -panelH / 2 + 40);
     this.panel.add([this.stepLabel, this.titleLabel, this.textLabel, this.keysRow]);
     overlay.add(this.panel);
 
@@ -136,16 +187,18 @@ export class HowToPlayScene extends GameScene {
     this.keyCaps = [];
     let x = 0;
     [...keys].reverse().forEach(label => {
-      const w = label.length > 2 ? 18 + label.length * 10 : 38;
+      const arrow = label in ARROW_KEYS;
+      const w = arrow ? 54 : (label.length > 2 ? 24 + label.length * 12 : KEY_CAP_H);
       x -= w;
       const g = this.add.graphics();
-      const text = this.add.text(x + w / 2, 0, label, {
-        fontSize: '15px', fontStyle: 'bold', fill: '#1a1a2e'
+      // Le frecce si disegnano (drawKeyCap): il carattere sarebbe troppo piccolo
+      const text = this.add.text(x + w / 2, 0, arrow ? '' : label, {
+        fontSize: '20px', fontStyle: 'bold', fill: '#1a1a2e'
       }).setOrigin(0.5);
       const cap = { label, g, text, x, w, lit: null };
       this.keysRow.add([g, text]);
       this.keyCaps.push(cap);
-      x -= 8;
+      x -= 10;
     });
     this.titleLabel.setWordWrapWidth(780 - 40 + x - 10);
   }
@@ -154,7 +207,7 @@ export class HowToPlayScene extends GameScene {
     if (cap.lit === lit) return;
     cap.lit = lit;
     const { g, x, w } = cap;
-    const h = 32;
+    const h = KEY_CAP_H;
     const dy = lit ? 2 : 0;
     g.clear();
     if (!lit) {
@@ -165,7 +218,22 @@ export class HowToPlayScene extends GameScene {
     g.fillRoundedRect(x, -h / 2 + dy, w, h, 6);
     g.lineStyle(2, 0x3d1a00, 1);
     g.strokeRoundedRect(x, -h / 2 + dy, w, h, 6);
+    if (cap.label in ARROW_KEYS) this.drawArrow(g, x + w / 2, dy, ARROW_KEYS[cap.label]);
     cap.text.setY(dy);
+  }
+
+  /** Freccia grande (asta e punta) centrata in (cx, cy), girata di `deg` gradi */
+  drawArrow(g, cx, cy, deg) {
+    const rad = deg * Math.PI / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const pt = (px, py) => ({ x: cx + px * cos - py * sin, y: cy + px * sin + py * cos });
+    // Verso destra: asta da -14 a 2, punta da 2 a 15
+    const shaft = [pt(-14, -4), pt(3, -4), pt(3, 4), pt(-14, 4)];
+    const head = [pt(15, 0), pt(1, -12), pt(1, 12)];
+    g.fillStyle(0x1a1a2e, 1);
+    g.fillPoints(shaft, true);
+    g.fillPoints(head, true);
   }
 
   showChapter(index) {
@@ -192,6 +260,11 @@ export class HowToPlayScene extends GameScene {
   }
 
   exit() {
+    // Il clic sul pulsante dei suoni non fa uscire
+    if (this.audioButtonPressed) {
+      this.audioButtonPressed = false;
+      return;
+    }
     if (this.exiting) return;
     this.exiting = true;
     this.events.emit('howtoplay-exit');
@@ -204,6 +277,14 @@ export class HowToPlayScene extends GameScene {
   // ------------------------------------------------------------------
 
   update(time, delta) {
+    if (this.soundManager) {
+      const locked = this.audioLocked();
+      this.soundManager.enabled = !locked;
+      if (!locked && this.audioButton) {
+        this.audioButton.destroy();
+        this.audioButton = null;
+      }
+    }
     super.update(time, delta);
     if (!this.director) return;
     const ui = this.director.ui;
@@ -238,14 +319,47 @@ export class HowToPlayScene extends GameScene {
       this.tweens.add({ targets: this.panel, y: this.panelY - (raise ? 105 : 0), duration: 200, ease: 'Sine.easeInOut' });
     }
 
-    if (this.director.done && !this.finished) {
-      this.finished = true;
-      if (this.options.loop) {
-        this.cameras.main.fadeOut(400, 0, 0, 0);
-        this.cameras.main.once('camerafadeoutcomplete', () => this.scene.restart(this.options));
-      } else {
-        this.events.emit('howtoplay-finished');
-      }
+    if (this.director.done && !this.freePlay && !this.finished) this.startFreePlay();
+    if (this.freePlay && !this.finished) this.updateFreePlay(delta);
+  }
+
+  // ------------------------------------------------------------------
+  // Finale: partita libera, poi si ricomincia
+  // ------------------------------------------------------------------
+
+  /** Finita la spiegazione, le due squadre giocano da sole con l'IA del computer */
+  startFreePlay() {
+    const computers = [0, 1].map(teamId => new ComputerPlayer({ teamId, difficulty: Difficulty.MEDIUM }));
+    this.freePlay = { computers, elapsed: 0 };
+    this.inputSource = () => {
+      const computer = computers.find(c => c.controls(this.sim));
+      return computer ? computer.nextInput(this.sim) : NO_INPUT;
+    };
+    this.director.ui.aim = null;
+    this.stepLabel.setText('PARTITA DIMOSTRATIVA');
+    this.titleLabel.setText('Ora giocano da soli');
+    this.textLabel.setText('Tra poco la spiegazione ricomincia.');
+    this.buildKeyCaps([]);
+  }
+
+  updateFreePlay(delta) {
+    const play = this.freePlay;
+    // Il mirino segue la "mira" del computer di turno (GameScene usa this.computer)
+    this.computer = play.computers.find(c => c.controls(this.sim)) || null;
+    play.elapsed += delta / 1000;
+    const calm = this.sim.phase === 'aiming' || this.sim.phase === 'gameOver';
+    if (play.elapsed >= FREE_PLAY_SECONDS && (calm || play.elapsed >= FREE_PLAY_SECONDS + FREE_PLAY_GRACE_SECONDS)) {
+      this.finish();
+    }
+  }
+
+  finish() {
+    this.finished = true;
+    if (this.options.loop) {
+      this.cameras.main.fadeOut(400, 0, 0, 0);
+      this.cameras.main.once('camerafadeoutcomplete', () => this.scene.restart(this.options));
+    } else {
+      this.events.emit('howtoplay-finished');
     }
   }
 }
