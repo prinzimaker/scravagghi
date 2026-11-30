@@ -29,7 +29,9 @@ Senza seed si usa l'ora corrente, quindi ogni partita è diversa.
 
 ### Modalità
 
-All'avvio un menu chiede come giocare (tasti **1-4** o clic):
+All'avvio si vede subito il campo di gioco già disegnato (mappa, scarafaggi, titolo) con la scritta
+**Clicca per giocare**. Un clic (oppure INVIO) apre il menu; nel menu **ESC** torna alla schermata iniziale.
+Il menu chiede come giocare (tasti **1-4** o clic):
 
 | Tasto | Modalità |
 |-------|----------|
@@ -53,6 +55,7 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 | **INVIO** | Apre il selettore armi; ← → per scegliere, INVIO per confermare, ESC per annullare |
 | **R** | Nuova partita nella stessa modalità (dopo la fine) |
 | **M** | Torna al menu delle modalità (dopo la fine) |
+| **ESC** | Nel menu: torna alla schermata iniziale |
 | **P** | Rivedi la partita appena finita (replay) |
 | **S** | Salva la registrazione della partita in un file `.json` (dopo la fine) |
 | **L** | Carica e rivedi una registrazione salvata (in qualunque momento) |
