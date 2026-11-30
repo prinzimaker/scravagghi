@@ -1,0 +1,13 @@
+# Configurazione per Cloudflare Workers: `npx wrangler deploy` (vedi ONLINE.md)
+name = "scravagghi-online"
+main = "cloudflare/worker.js"
+compatibility_date = "2025-06-01"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+# Durable Object con SQLite: è il tipo disponibile nel piano gratuito
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lobby"]

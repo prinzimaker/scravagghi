@@ -1,0 +1,22 @@
+{
+  "name": "scravagghi-online-server",
+  "version": "0.1.0",
+  "description": "Stanze per le partite online 1 contro 1 di Scravagghi",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node src/node-server.js",
+    "test": "node --test tests/*.test.js",
+    "cloudflare:dev": "wrangler dev",
+    "cloudflare:deploy": "wrangler deploy"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

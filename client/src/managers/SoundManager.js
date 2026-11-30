@@ -20,11 +20,15 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/boom/cluster/, /sounds/boom/bomblet/ - Bomba a grappolo che si apre, bombette
  * /sounds/walk/       - Passi (ripetuti mentre si cammina)
  * /sounds/clock/tic/, /sounds/clock/tac/ - Tic tac del tempo del turno
+ * /sounds/clock/gong/ - GONG quando il tempo scade
  *
  * A questi si aggiungono (o si tolgono) i suoni scelti dal giocatore nel
  * pannello "Esclamazioni", salvati nel browser (vedi SoundStore.js).
  */
 /** Categorie delle "voci": ne suona una alla volta */
+/** Volume del primo tic tac, in decibel sotto il volume pieno */
+const CLOCK_MIN_DB = -45;
+
 const VOICE_CATEGORIES = ['byte-low', 'byte-med', 'byte-hig', 'kill', 'frust'];
 
 /** Botto dedicato per arma (le altre armi non hanno ancora un botto loro) */
@@ -254,7 +258,9 @@ export class SoundManager {
 
   /**
    * EVENT: il tempo del turno passa (ogni mezzo secondo, "tic" e "tac" alternati).
-   * Parte piano e diventa sempre più forte man mano che il tempo finisce.
+   * Parte quasi impercettibile (-45 dB) e cresce in modo logaritmico: i decibel
+   * salgono in modo regolare, così all'orecchio aumenta sempre allo stesso passo
+   * fino al volume pieno allo scadere.
    * @param {boolean} tock - true per il "tac"
    * @param {number} urgency - da 0 (turno appena iniziato) a 1 (tempo scaduto)
    */
@@ -262,8 +268,14 @@ export class SoundManager {
     if (!this.enabled) return;
     const u = Math.max(0, Math.min(1, urgency));
     this.playOverlapping(tock ? 'clock-tac' : 'clock-tic', {
-      volume: this.masterVolume * (0.08 + 0.92 * u * u)
+      volume: this.masterVolume * Math.pow(10, CLOCK_MIN_DB * (1 - u) / 20)
     });
+  }
+
+  /** EVENT: tempo scaduto, tocca a un altro scarafaggio (GONG) */
+  onTimeUp() {
+    if (!this.enabled) return;
+    this.playOverlapping('gong', { volume: this.masterVolume });
   }
 
   /**

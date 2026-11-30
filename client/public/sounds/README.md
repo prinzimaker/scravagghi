@@ -46,7 +46,8 @@ Il giocatore deve poter capire cosa è successo anche senza guardare lo schermo.
    ├── walk/          ← Passi (ripetuti mentre cammina)
    └── clock/
         ├── tic/      ← Tic del tempo che passa (sempre più forte)
-        └── tac/      ← Tac del tempo che passa
+        ├── tac/      ← Tac del tempo che passa
+        └── gong/     ← GONG quando il tempo scade
 ```
 
 ---

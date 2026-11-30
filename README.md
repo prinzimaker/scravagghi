@@ -415,6 +415,8 @@ Il gioco gira nel browser: **gioca su <https://prinzimaker.github.io/scravagghi/
 Per provarlo in locale: `cd client && npm ci && npm run dev`.
 Per creare la versione da distribuire (`npm run build`) e per sapere dove pubblicarla
 vedi [PUBBLICARE.md](PUBBLICARE.md).
+Per giocare online 1 contro 1 (stanza con codice) e pubblicare il server gratuito su Cloudflare,
+vedi [ONLINE.md](ONLINE.md).
 
 ---
 

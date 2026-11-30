@@ -56,6 +56,8 @@ Da fare **una volta sola** nelle impostazioni del repository:
 
 Dopo un paio di minuti il gioco è online. Lo stato di ogni pubblicazione si vede nella scheda Actions.
 
+> Il gioco online (1 contro 1) ha bisogno anche di un piccolo server: vedi [ONLINE.md](ONLINE.md).
+
 ## 4. Altri posti dove pubblicarla
 
 Tutte queste strade sono gratuite. Basta caricare il **contenuto** di `client/dist/`.

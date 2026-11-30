@@ -49,6 +49,7 @@ test('suoni di partenza: 3 varianti per preparazione, lancio e rimbalzo, 1 per p
   assert.equal(manifestFiles(manifest, 'boom-cluster').length, 1);
   assert.equal(manifestFiles(manifest, 'boom-bomblet').length, 3);
   assert.equal(manifestFiles(manifest, 'clock-tac').length, 1);
+  assert.deepEqual(manifestFiles(manifest, 'gong'), ['GONG.WAV']);
 });
 
 test('una categoria può restare vuota', () => {
