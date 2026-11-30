@@ -11,6 +11,9 @@ import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
 import { ComputerPlayer, Difficulty, DIFFICULTY_SETTINGS } from '../sim/ComputerPlayer.js';
 import { SoundPanel } from '../ui/SoundPanel.js';
 import { createDungBall, DUNG_BALL_RADIUS } from '../views/DungBall.js';
+import { OnlinePanel } from '../ui/OnlinePanel.js';
+import { LockstepSession, CATCH_UP_SLACK } from '../net/LockstepSession.js';
+import { roomCodeFromUrl } from '../net/OnlineConnection.js';
 
 const MAX_TICKS_PER_FRAME = 15;
 /** Crediti mostrati nella schermata iniziale e nel menu (testo esatto voluto dall'autore) */
@@ -19,9 +22,16 @@ export const CREDIT_TEXT = 'Scravagghi is a open source game by Aldo Prinzi';
 // Modalità di gioco: due giocatori sullo stesso PC, oppure contro il computer
 export const GameMode = {
   TWO_PLAYERS: 'due',
+  ONLINE: 'online', // contro un giocatore su un altro computer (vedi net/LockstepSession.js)
   ...Difficulty // 'facile' | 'medio' | 'difficile' = contro il computer
 };
 const COMPUTER_TEAM = 1; // il computer gioca con il Team Rosso
+/** Online: ogni quanto si manda all'avversario dove si sta mirando (ms) */
+const AIM_SEND_EVERY_MS = 120;
+/** Online: dopo quanto si avvisa che si aspetta l'avversario (ms) */
+const WAITING_NOTICE_MS = 1500;
+/** Il link con ?stanza= apre il pannello online una volta sola */
+let inviteLinkUsed = false;
 
 /**
  * Scena principale: disegna la partita e raccoglie l'input.
@@ -35,6 +45,9 @@ const COMPUTER_TEAM = 1; // il computer gioca con il Team Rosso
  *
  * Contro il computer, nei turni del Team Rosso l'input arriva da
  * sim/ComputerPlayer.js invece che dalla tastiera.
+ *
+ * Online, nei turni dell'avversario l'input arriva dalla rete
+ * (net/LockstepSession.js): i due browser giocano la stessa simulazione.
  */
 export class GameScene extends Phaser.Scene {
   constructor() {
@@ -68,6 +81,7 @@ export class GameScene extends Phaser.Scene {
    * @param {object} [data.replay] - registro da rivedere invece di una partita nuova
    * @param {string} [data.mode] - modalità (GameMode); senza, si mostra la schermata iniziale
    * @param {boolean} [data.showMenu] - senza modalità: apre subito il menu (tasto M)
+   * @param {object} [data.online] - partita online: { connection, localTeam, seed, code }
    */
   create(data = {}) {
     console.log('🎮 GameScene created');
@@ -86,10 +100,19 @@ export class GameScene extends Phaser.Scene {
     this.recorder = null;
     this.replayLabel = null;
     this.replayEnded = false;
+    this.online = null;
+    this.lockstep = null;
+    this.onlinePanel = null;
     if (data.replay) {
       this.replayPlayer = new ReplayPlayer(data.replay);
       this.sim = this.replayPlayer.createSimulation();
       this.gameSeed = data.replay.seed;
+    } else if (data.online) {
+      // Online: la mappa la sceglie chi ha creato la stanza
+      this.gameSeed = data.online.seed;
+      this.sim = new GameSimulation({ seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight });
+      this.recorder = new ReplayRecorder(this.sim);
+      this.setupOnline(data.online);
     } else {
       // ?seed=123 nell'URL ripete la stessa mappa (utile per i test)
       const seedParam = Number(new URLSearchParams(window.location.search).get('seed'));
@@ -100,7 +123,7 @@ export class GameScene extends Phaser.Scene {
     this.simAccumulator = 0;
 
     // Modalità: dal menu, da una partita precedente (R) o da ?cpu=facile|medio|difficile
-    this.mode = data.mode || GameScene.modeFromUrl();
+    this.mode = data.online ? GameMode.ONLINE : (data.mode === GameMode.ONLINE ? null : data.mode) || GameScene.modeFromUrl();
     this.computer = null;
     this.menu = null;
     this.titleScreen = null;
@@ -165,7 +188,9 @@ export class GameScene extends Phaser.Scene {
     ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-L', 'keydown-M', 'keydown'].forEach(evt => this.input.keyboard.off(evt));
 
     // L: carica una registrazione salvata
-    this.input.keyboard.on('keydown-L', () => this.loadReplayFile());
+    this.input.keyboard.on('keydown-L', () => {
+      if (!this.lockstep) this.loadReplayFile();
+    });
 
     if (this.replayPlayer) {
       this.replayLabel = this.add.text(this.gameWidth / 2, 110, '▶ REPLAY', {
@@ -182,13 +207,18 @@ export class GameScene extends Phaser.Scene {
     // ESC nel menu: torna alla schermata iniziale
     this.input.keyboard.off('keydown-ESC');
     this.input.keyboard.on('keydown-ESC', () => {
-      if (this.menu) this.showTitleScreen();
+      if (this.menu && !this.onlinePanel && !this.soundPanel) this.showTitleScreen();
     });
 
     if (this.replayPlayer || this.mode) {
       this.startMatch();
     } else if (data.showMenu) {
       this.showModeMenu();
+    } else if (roomCodeFromUrl() && !inviteLinkUsed) {
+      // Link di invito (?stanza=ABCD): entra subito nella stanza
+      inviteLinkUsed = true;
+      this.showModeMenu();
+      this.openOnlinePanel(roomCodeFromUrl());
     } else {
       this.showTitleScreen();
     }
@@ -332,12 +362,18 @@ export class GameScene extends Phaser.Scene {
       { key: '2', mode: GameMode.EASY, text: '2  Contro il computer: facile' },
       { key: '3', mode: GameMode.MEDIUM, text: '3  Contro il computer: medio' },
       { key: '4', mode: GameMode.HARD, text: '4  Contro il computer: difficile' },
-      { key: '5', panel: true, text: '5  Esclamazioni (gestisci i suoni)', color: '#9fd7ff' }
+      { key: '5', panel: true, text: '5  Esclamazioni (gestisci i suoni)', color: '#9fd7ff' },
+      { key: '6', online: true, text: '6  Gioca online (contro un amico)', color: '#ffe680' }
     ];
-    const choose = (option) => (option.panel ? this.openSoundPanel() : this.chooseMode(option.mode));
+    const choose = (option) => {
+      if (this.onlinePanel || this.soundPanel) return;
+      if (option.panel) this.openSoundPanel();
+      else if (option.online) this.openOnlinePanel();
+      else this.chooseMode(option.mode);
+    };
     options.forEach((option, i) => {
       const color = option.color || '#ffffff';
-      const label = this.add.text(cx - 200, cy - 80 + i * 44, option.text, {
+      const label = this.add.text(cx - 200, cy - 88 + i * 38, option.text, {
         fontSize: '22px', fill: color, fontStyle: 'bold'
       });
       label.setInteractive({ useHandCursor: true });
@@ -346,10 +382,10 @@ export class GameScene extends Phaser.Scene {
       label.on('pointerdown', () => choose(option));
       menu.add(label);
     });
-    menu.add(this.add.text(cx, cy + 150, 'Contro il computer giochi tu con il Team Verde', {
+    menu.add(this.add.text(cx, cy + 152, 'Contro il computer giochi tu con il Team Verde', {
       fontSize: '14px', fill: '#aaaaaa'
     }).setOrigin(0.5));
-    menu.add(this.add.text(cx, cy + 172, 'ESC torna alla schermata iniziale', {
+    menu.add(this.add.text(cx, cy + 174, 'ESC torna alla schermata iniziale', {
       fontSize: '13px', fill: '#888888'
     }).setOrigin(0.5));
 
@@ -387,11 +423,173 @@ export class GameScene extends Phaser.Scene {
     this.startMatch();
   }
 
+  // ===================================================================
+  // Partita online
+  // ===================================================================
+
+  /**
+   * Pannello "Gioca online": crea una stanza o entra con un codice
+   * @param {string} [joinCode] - codice dal link di invito
+   */
+  openOnlinePanel(joinCode) {
+    if (this.onlinePanel) return;
+    this.input.keyboard.enabled = false;
+    this.onlinePanel = new OnlinePanel({
+      joinCode,
+      onStart: (online) => {
+        this.onlinePanel = null;
+        this.input.keyboard.enabled = true;
+        // Il link di invito non serve più (ricaricando la pagina non si rientra)
+        if (roomCodeFromUrl() && window.history && window.history.replaceState) {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('stanza');
+          window.history.replaceState(null, '', url.toString());
+        }
+        this.scene.restart({ online });
+      },
+      onClose: () => {
+        this.onlinePanel = null;
+        this.input.keyboard.enabled = true;
+      }
+    });
+    this.onlinePanel.open();
+  }
+
+  /**
+   * Prepara la partita online: sessione lockstep e messaggi dell'avversario
+   */
+  setupOnline(online) {
+    this.online = online;
+    this.lockstep = new LockstepSession({
+      send: (m) => online.connection.send(m), localTeam: online.localTeam, game: online.seed
+    });
+    this.onlineEnded = false;
+    this.rematch = { local: false, remote: false };
+    this.waitingSince = null;
+    this.waitingText = null;
+    this.lastAimSent = { at: 0, angle: null, power: null };
+    this.desyncShown = false;
+
+    const unsubscribe = online.connection.onMessage(message => this.onOnlineMessage(message));
+    this.events.once('shutdown', unsubscribe);
+  }
+
+  onOnlineMessage(message) {
+    if (this.lockstep.receive(message)) return;
+    switch (message.t) {
+      case 'peerLeft':
+        this.endOnline('L\'avversario ha lasciato la partita');
+        break;
+      case 'disconnected':
+        this.endOnline('Collegamento con il server perso');
+        break;
+      case 'rematch':
+        this.rematch.remote = true;
+        this.tryRematch();
+        break;
+      case 'start':
+        // Rivincita decisa da chi ha creato la stanza
+        if (Number.isFinite(message.seed)) this.restartOnline(message.seed);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
+   * L'avversario se n'è andato: la partita si ferma, M torna al menu
+   */
+  endOnline(reason) {
+    if (this.onlineEnded) return;
+    this.onlineEnded = true;
+    this.online.connection.close();
+    this.hideWaitingNotice();
+    if (this.aimController) this.aimController.stopAiming();
+    if (this.sim.phase === 'gameOver') {
+      this.showMessage(reason);
+      return;
+    }
+    const text = this.add.text(this.gameWidth / 2, this.gameHeight / 2, `${reason}\n\nM torna al menu`, {
+      fontSize: '26px', fill: '#ffffff', align: 'center', backgroundColor: '#000000dd', padding: { x: 24, y: 16 }
+    });
+    text.setOrigin(0.5);
+    text.setDepth(300);
+    this.input.keyboard.off('keydown-M');
+    this.input.keyboard.once('keydown-M', () => this.scene.restart({ mode: null, showMenu: true }));
+  }
+
+  /**
+   * Fine partita online: R chiede la rivincita, si gioca quando la vogliono tutti e due
+   */
+  requestRematch() {
+    if (this.onlineEnded || this.rematch.local) return;
+    this.rematch.local = true;
+    this.online.connection.send({ t: 'rematch' });
+    this.showMessage(this.rematch.remote ? 'Rivincita!' : 'Rivincita chiesta: aspetto l\'avversario…');
+    this.tryRematch();
+  }
+
+  tryRematch() {
+    if (!this.rematch.local || !this.rematch.remote) return;
+    if (this.online.localTeam !== 0) return; // la nuova mappa la sceglie chi ha creato la stanza
+    const seed = 1 + Math.floor(Math.random() * 999999999);
+    this.online.connection.send({ t: 'start', seed });
+    this.restartOnline(seed);
+  }
+
+  restartOnline(seed) {
+    this.scene.restart({ online: { ...this.online, seed } });
+  }
+
+  /**
+   * Avviso "aspetto l'avversario" se i suoi passi tardano ad arrivare
+   */
+  updateWaitingNotice(waiting, time) {
+    if (!waiting || this.onlineEnded) {
+      this.waitingSince = null;
+      this.hideWaitingNotice();
+      return;
+    }
+    if (this.waitingSince === null) this.waitingSince = time;
+    if (time - this.waitingSince > WAITING_NOTICE_MS && !this.waitingText) {
+      this.waitingText = this.add.text(this.gameWidth / 2, 140, '⏳ Aspetto l\'avversario…', {
+        fontSize: '20px', fill: '#ffffff', backgroundColor: '#000000aa', padding: { x: 12, y: 6 }
+      });
+      this.waitingText.setOrigin(0.5);
+      this.waitingText.setDepth(150);
+    }
+  }
+
+  hideWaitingNotice() {
+    if (this.waitingText) this.waitingText.destroy();
+    this.waitingText = null;
+  }
+
+  /**
+   * Online: manda il nostro mirino all'avversario, mostra il suo
+   */
+  updateOnlineAim(time) {
+    const aim = this.aimController;
+    if (!aim || !aim.isAiming || this.sim.phase !== 'aiming') return;
+    if (this.isHumanTurn()) {
+      const changed = aim.angle !== this.lastAimSent.angle || aim.power !== this.lastAimSent.power;
+      if (changed && time - this.lastAimSent.at >= AIM_SEND_EVERY_MS) {
+        this.lockstep.sendAim(aim.angle, aim.power);
+        this.lastAimSent = { at: time, angle: aim.angle, power: aim.power };
+      }
+    } else if (aim.locked && this.lockstep.remoteAim) {
+      aim.angle = this.lockstep.remoteAim.angle;
+      aim.power = this.lockstep.remoteAim.power;
+      aim.updateGraphics();
+    }
+  }
+
   /**
    * Il turno è di una persona alla tastiera? (no durante replay e turni del computer)
    */
   isHumanTurn() {
     if (this.replayPlayer || this.inMenus()) return false;
+    if (this.lockstep) return !this.onlineEnded && this.lockstep.isLocalTurn(this.sim);
     return !(this.computer && this.computer.controls(this.sim));
   }
 
@@ -400,6 +598,7 @@ export class GameScene extends Phaser.Scene {
    */
   teamLabel(teamId) {
     const name = teamId === 0 ? 'Verde' : 'Rosso';
+    if (this.lockstep) return teamId === this.lockstep.localTeam ? `${name} (tu)` : `${name} (avversario)`;
     return DIFFICULTY_SETTINGS[this.mode] && teamId === COMPUTER_TEAM ? `${name} (computer)` : name;
   }
 
@@ -416,7 +615,8 @@ export class GameScene extends Phaser.Scene {
    * Manda un'azione alla simulazione (applicata al prossimo passo)
    */
   sendAction(action) {
-    this.sim.queueAction(action);
+    if (this.lockstep) this.lockstep.queueLocalAction(action);
+    else this.sim.queueAction(action);
   }
 
   /**
@@ -460,6 +660,7 @@ export class GameScene extends Phaser.Scene {
         case 'turnStarted': {
           const beetle = this.sim.activeBeetle;
           this.beetleViews.forEach(v => v.updateSprite());
+          if (this.lockstep) this.lockstep.remoteAim = null;
           if (!this.replayPlayer) {
             this.aimController.startAiming(beetle.position.x, beetle.position.y - beetle.height, beetle.team_id === 1);
             // Nel turno del computer il mirino si vede ma la tastiera non spara
@@ -1289,10 +1490,20 @@ export class GameScene extends Phaser.Scene {
     const keyboard = this.input.keyboard;
     ['keydown-R', 'keydown-P', 'keydown-S', 'keydown-M'].forEach(evt => keyboard.off(evt));
     // R ricomincia nella stessa modalità, M torna al menu
+    keyboard.on('keydown-S', () => this.downloadReplay(replay));
+    if (this.lockstep) {
+      // Online: R rivincita (se la vuole anche l'avversario), M esce dalla stanza
+      restartText.setText('R rivincita  ·  M esci  ·  S salva registrazione');
+      keyboard.on('keydown-R', () => this.requestRematch());
+      keyboard.once('keydown-M', () => {
+        this.online.connection.close();
+        this.scene.restart({ replay: null, mode: null, showMenu: true });
+      });
+      return;
+    }
     keyboard.once('keydown-R', () => this.scene.restart({ replay: null, mode: this.mode }));
     keyboard.once('keydown-M', () => this.scene.restart({ replay: null, mode: null, showMenu: true }));
     keyboard.once('keydown-P', () => this.scene.restart({ replay, mode: this.mode }));
-    keyboard.on('keydown-S', () => this.downloadReplay(replay));
   }
 
   /**
@@ -1473,26 +1684,51 @@ export class GameScene extends Phaser.Scene {
     // Simulazione a passi fissi: quanti passi servono per il tempo trascorso
     this.simAccumulator += Math.min(delta, 250) / 1000;
     let ticks = 0;
-    while (this.simAccumulator >= SIM_DT && ticks < MAX_TICKS_PER_FRAME && !this.replayEnded && !this.inMenus()) {
+    // Online, chi guarda e resta indietro recupera qualche passo in più
+    let catchUp = this.lockstep && !this.lockstep.isLocalTurn(this.sim)
+      ? Math.max(0, this.lockstep.backlog(this.sim) - CATCH_UP_SLACK) : 0;
+    while ((this.simAccumulator >= SIM_DT || catchUp > 0) && ticks < MAX_TICKS_PER_FRAME &&
+           !this.replayEnded && !this.inMenus()) {
       const tick = this.sim.tick + 1;
       let input;
-      if (this.replayPlayer) input = this.replayPlayer.inputFor(tick, this.sim);
+      if (this.lockstep) {
+        if (this.onlineEnded || !this.lockstep.canStep(this.sim)) {
+          // I passi dell'avversario non sono ancora arrivati: si aspetta
+          this.simAccumulator = Math.min(this.simAccumulator, SIM_DT);
+          break;
+        }
+        input = this.lockstep.inputFor(this.sim, this.readInput());
+      } else if (this.replayPlayer) input = this.replayPlayer.inputFor(tick, this.sim);
       else if (this.inputSource) input = this.inputSource(tick);
       else if (this.computer && this.computer.controls(this.sim)) input = this.computer.nextInput(this.sim);
       else input = this.readInput();
 
       const actions = this.sim.step(input);
       if (this.recorder) this.recorder.record(this.sim.tick, input, actions);
+      if (this.lockstep) this.lockstep.afterStep(this.sim);
       this.processSimEvents();
 
       if (this.replayPlayer) {
         this.replayPlayer.check(this.sim.tick, this.sim);
         if (this.replayPlayer.isFinished(this.sim.tick)) this.finishReplay();
       }
-      this.simAccumulator -= SIM_DT;
+      if (this.simAccumulator >= SIM_DT) this.simAccumulator -= SIM_DT;
+      else catchUp--;
       ticks++;
     }
     if (ticks === MAX_TICKS_PER_FRAME) this.simAccumulator = 0;
+
+    if (this.lockstep) {
+      this.lockstep.flush(time);
+      const waiting = !this.inMenus() && this.sim.phase !== 'gameOver' && !this.lockstep.canStep(this.sim);
+      this.updateWaitingNotice(waiting, time);
+      this.updateOnlineAim(time);
+      if (this.lockstep.desync && !this.desyncShown) {
+        this.desyncShown = true;
+        console.warn('⚠️ Partita online fuori sincrono', this.lockstep.desync);
+        this.showMessage('⚠️ Le due partite non coincidono più');
+      }
+    }
 
     // Disegno
     this.beetleViews.forEach(view => {

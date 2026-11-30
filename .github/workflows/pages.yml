@@ -34,6 +34,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # Indirizzo del server per giocare online (vedi ONLINE.md); senza, la voce online avvisa che non è attiva
+          VITE_ONLINE_SERVER: ${{ vars.ONLINE_SERVER_URL }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
