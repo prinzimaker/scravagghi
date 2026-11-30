@@ -403,7 +403,8 @@ Apri una **Issue** o **Discussion** per:
 
 ## 📦 Giocare e pubblicare
 
-Il gioco gira nel browser. Per provarlo: `cd client && npm ci && npm run dev`.
+Il gioco gira nel browser: **gioca su <https://prinzimaker.github.io/scravagghi/>**.
+Per provarlo in locale: `cd client && npm ci && npm run dev`.
 Per creare la versione da distribuire (`npm run build`) e per sapere dove pubblicarla
 vedi [PUBBLICARE.md](PUBBLICARE.md).
 
