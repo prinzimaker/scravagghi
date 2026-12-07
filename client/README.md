@@ -84,7 +84,7 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 
 ### Regole implementate
 
-1. **Squadre**: Verde (Giuseppe, Giorgio) contro Rossa (Aldus, Giovanna). Le squadre si alternano,
+1. **Squadre**: Verde (Aldus, Ale, i giocatori umani) contro Rossa (Giuseppe, Giovanna, il computer). Le squadre si alternano,
    e in ogni squadra gli scarafaggi vivi giocano a rotazione.
 2. **Timer**: 10 secondi per turno, come in `REGOLE.md`. Il tempo si ferma mentre carichi il colpo o scegli l'arma.
    Se scade, lo scarafaggio perde il **5% della vita** (GONG) e tocca all'altra squadra.

@@ -39,8 +39,8 @@ const NEXT_TURN_TICKS = 60;
 const GAME_OVER_TICKS = 90;
 
 const TEAM_SETUP = [
-  { names: ['Giuseppe', 'Giorgio'], startX: 150 },
-  { names: ['Aldus', 'Giovanna'], startX: 950 }
+  { names: ['Aldus', 'Ale'], startX: 150 },        // Verde: i giocatori umani
+  { names: ['Giuseppe', 'Giovanna'], startX: 950 } // Rossa: il computer (o il secondo giocatore)
 ];
 
 /** Ammorbidimento del profilo del terreno (vedi generateTerrain) */
