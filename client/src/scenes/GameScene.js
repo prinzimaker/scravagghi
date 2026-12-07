@@ -29,7 +29,11 @@ export const GameMode = {
   ONLINE: 'online', // contro un giocatore su un altro computer (vedi net/LockstepSession.js)
   ...Difficulty // 'facile' | 'medio' | 'difficile' = contro il computer
 };
-const COMPUTER_TEAM = 1; // il computer gioca con il Team Rosso
+const COMPUTER_TEAM = 1;
+/** Pannello del turno: al centro, sotto il titolo (x si calcola in updateUI) */
+const HUD_TURN = Object.freeze({ x: 500, y: 60, gap: 10 });
+/** Riga "Livello · Punti": in alto a sinistra, più in alto del turno */
+const HUD_SERIES_Y = 12; // il computer gioca con il Team Rosso
 /** Chiave della scena con l'animazione "Come si gioca" (scenes/HowToPlayScene.js) */
 export const HOW_TO_PLAY_KEY = 'HowToPlayScene';
 /** Online: ogni quanto si manda all'avversario dove si sta mirando (ms) */
@@ -1472,8 +1476,9 @@ export class GameScene extends Phaser.Scene {
       ease: 'Sine.easeInOut'
     });
 
-    // Pannello turno (in alto a sinistra, sotto il titolo)
-    this.turnText = this.add.text(20, 60, 'Turno 1 - Team Verde', {
+    // Pannello turno: al centro, appena sotto il titolo (richiesta di Aldus);
+    // turno e timer si ricentrano in updateUI quando cambia la larghezza
+    this.turnText = this.add.text(HUD_TURN.x, HUD_TURN.y, 'Turno 1 - Team Verde', {
       fontSize: '18px',
       fill: '#fff',
       fontStyle: 'bold',
@@ -1482,7 +1487,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Timer turno (accanto al turno)
-    this.timerText = this.add.text(200, 60, '10s', {
+    this.timerText = this.add.text(HUD_TURN.x, HUD_TURN.y, '10s', {
       fontSize: '18px',
       fill: '#ffff00',
       fontStyle: 'bold',
@@ -1490,8 +1495,9 @@ export class GameScene extends Phaser.Scene {
       padding: { x: 8, y: 4 }
     });
 
-    // Livello e punti delle squadre (totale della serie, compreso questo livello)
-    this.seriesText = this.add.text(20, 92, '', {
+    // Livello e punti delle squadre (totale della serie, compreso questo livello):
+    // in alto a sinistra, più in alto del turno e sopra il pannello della mira
+    this.seriesText = this.add.text(20, HUD_SERIES_Y, '', {
       fontSize: '14px',
       fill: '#ffffff',
       fontStyle: 'bold',
@@ -1500,7 +1506,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Legenda comandi (in alto a destra, piccola)
-    this.instructionsText = this.add.text(this.gameWidth - 10, 85,
+    this.instructionsText = this.add.text(this.gameWidth - 10, 90,
       '↑↓ Angolo | ←→ Muovi | C Salta | SPAZIO Spara | ENTER Armi | L Carica replay', {
       fontSize: '10px',
       fill: '#888888',
@@ -1947,7 +1953,11 @@ export class GameScene extends Phaser.Scene {
   updateUI() {
     const sim = this.sim;
     this.turnText.setText(`Turno ${sim.turn} - Team ${this.teamLabel(sim.teamId)}`);
-    this.timerText.setX(this.turnText.x + this.turnText.width + 10);
+    this.timerText.setText(`${Math.ceil(sim.turnTimeLeft / 1000)}s`);
+    // Turno e timer centrati insieme sotto il titolo
+    const turnWidth = this.turnText.width + HUD_TURN.gap + this.timerText.width;
+    this.turnText.setX(Math.round((this.gameWidth - turnWidth) / 2));
+    this.timerText.setX(this.turnText.x + this.turnText.width + HUD_TURN.gap);
 
     const seconds = Math.ceil(sim.turnTimeLeft / 1000);
     this.timerText.setText(`${seconds}s`);
