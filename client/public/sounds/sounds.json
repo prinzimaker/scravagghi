@@ -36,7 +36,8 @@
     "VAFFCUL2.WAV"
   ],
   "flyoff": [
-    "GRIDO.WAV"
+    "GRIDO.WAV",
+    "VOLO.mp3"
   ],
   "poop": {
     "prep": [
