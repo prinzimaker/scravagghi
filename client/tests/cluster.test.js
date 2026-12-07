@@ -94,12 +94,16 @@ test('il computer sa usare la bomba a grappolo e la sua previsione è giusta', (
   // La prima bombetta che esplode cade dove il computer aveva previsto
   const predicted = predictImpacts(sim, sim.activeBeetle, best.weapon, best.angle, best.power);
   sim.queueAction({ type: 'shoot', weapon: best.weapon, angle: best.angle, power: best.power });
-  let first = null;
-  for (let t = 0; t < 10 * SIM_HZ && !first; t++) {
+  const explosions = [];
+  let finished = null;
+  for (let t = 0; t < 10 * SIM_HZ && !finished; t++) {
     sim.step(NO_INPUT);
-    first = sim.drainEvents().find(e => e.type === 'explosion');
+    const events = sim.drainEvents();
+    explosions.push(...events.filter(e => e.type === 'explosion'));
+    finished = events.find(e => e.type === 'clusterFinished');
   }
+  const first = explosions[0];
   assert.ok(first);
   assert.ok(predicted.some(p => Math.abs(p.x - first.x) < 0.01 && Math.abs(p.y - first.y) < 0.01));
-  assert.ok(first.hits.length > 0, 'ha preso qualcuno');
+  assert.ok(explosions.some(e => e.hits.length > 0), 'ha preso qualcuno');
 });

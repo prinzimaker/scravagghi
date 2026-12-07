@@ -1,6 +1,37 @@
 import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
 
 /**
+ * Pezzo di traiettoria mostrato mentre si mira con le armi da lancio
+ * (pallina di cacca, bombe): solo l'inizio della curva, non tutta.
+ * - fraction: parte del volo mostrata (del tempo per tornare all'altezza di partenza)
+ * - minSeconds / maxSeconds: limiti della parte mostrata
+ * - dotEvery: un puntino ogni quanti secondi di volo
+ */
+export const TRAJECTORY_PREVIEW = Object.freeze({ fraction: 0.4, minSeconds: 0.2, maxSeconds: 0.9, dotEvery: 1 / 30 });
+
+/**
+ * Punti dell'inizio della traiettoria (senza ostacoli), dalla posizione
+ * (x, y) con angolo in gradi, potenza 0..1 e l'arma.
+ * @returns {Array<{x:number, y:number}>}
+ */
+export function previewTrajectory(x, y, angle, power, weaponDef) {
+  if (!weaponDef || weaponDef.launchType !== 'throw' || power <= 0) return [];
+  const g = weaponDef.gravity;
+  const v = power * weaponDef.maxVelocity;
+  const rad = angle * Math.PI / 180;
+  const vx = Math.cos(rad) * v;
+  const vy = -Math.sin(rad) * v;
+  const flight = vy < 0 ? 2 * -vy / g : 0;
+  const { fraction, minSeconds, maxSeconds, dotEvery } = TRAJECTORY_PREVIEW;
+  const shown = Math.max(minSeconds, Math.min(maxSeconds, flight * fraction));
+  const points = [];
+  for (let t = dotEvery; t <= shown + 1e-9; t += dotEvery) {
+    points.push({ x: x + vx * t, y: y + vy * t + 0.5 * g * t * t });
+  }
+  return points;
+}
+
+/**
  * Gestisce il mirino e l'input dell'utente per sparare
  */
 export class AimController {
@@ -311,6 +342,18 @@ export class AimController {
       endY - Math.sin(arrowAngle2) * arrowSize
     );
     this.aimLine.strokePath();
+
+    // Inizio della curva di gittata (armi da lancio): puntini che sfumano
+    const dots = previewTrajectory(this.shooterX, this.shooterY, this.angle, this.power, this.currentWeaponDef);
+    dots.forEach((p, i) => {
+      const k = i / Math.max(1, dots.length - 1);
+      const r = 3.4 - 1.6 * k;
+      const alpha = 0.95 - 0.6 * k;
+      this.aimLine.fillStyle(0x000000, alpha * 0.45); // bordo scuro: si vede anche sul cielo chiaro
+      this.aimLine.fillCircle(p.x, p.y, r + 1.2);
+      this.aimLine.fillStyle(0xffffff, alpha);
+      this.aimLine.fillCircle(p.x, p.y, r);
+    });
 
     // Barra potenza
     const barWidth = 200;

@@ -11,7 +11,8 @@ console.log = () => {};
  * La dimostrazione dall'inizio alla fine, senza grafica
  */
 function playDemo(seed = HOW_TO_PLAY_SEED) {
-  const sim = new GameSimulation({ seed });
+  // Come HowToPlayScene: il copione è fatto col sereno
+  const sim = new GameSimulation({ seed, meteo: 'sereno' });
   sim.start();
   const director = new HowToPlayDirector(sim);
   const events = [];
@@ -35,7 +36,7 @@ test('la dimostrazione mostra tutte le didascalie, in ordine, e finisce', () => 
 });
 
 test('ogni didascalia resta almeno 4 secondi', () => {
-  const director = new HowToPlayDirector(new GameSimulation({ seed: HOW_TO_PLAY_SEED }));
+  const director = new HowToPlayDirector(new GameSimulation({ seed: HOW_TO_PLAY_SEED, meteo: 'sereno' }));
   director.sim.start();
   let last = null;
   let since = 0;
@@ -61,7 +62,7 @@ test('i colpi vanno a segno e lo scarabeo raccoglie una cassa', () => {
   assert.ok(enemyHit('bazooka', 1), 'il bazooka colpisce il Team Verde');
   assert.ok(enemyHit('grappolo', 0), 'la bomba a grappolo colpisce il Team Rosso');
   assert.ok(events.some((e, i) => e.type === 'crateCollected' && chapterAt[i] === 'casse'));
-  assert.ok(!events.some(e => e.type === 'drowned' || e.type === 'timeout'));
+  assert.ok(!events.some(e => e.type === 'drowned' || e.type === 'timeout' || e.type === 'flewOff'));
   assert.ok(events.some(e => e.type === 'weaponSelected' && e.weapon === 'grenade'));
 });
 

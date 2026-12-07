@@ -8,7 +8,7 @@ import { WeaponType } from '../src/weapons/WeaponSystem.js';
 
 console.log = () => {};
 
-const WEAPONS = [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE, WeaponType.DYNAMITE, WeaponType.BAZOOKA];
+const WEAPONS = [WeaponType.POOP_BALL, WeaponType.GRENADE, WeaponType.DYNAMITE, WeaponType.BAZOOKA];
 
 /**
  * Un giocatore finto: nei suoi turni cammina, a volte salta, poi spara.

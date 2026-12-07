@@ -1,6 +1,6 @@
 import { Physics } from '../physics/Physics.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
-import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
+import { WeaponDefinitions, WeaponType, explosionRadiusFor } from '../weapons/WeaponSystem.js';
 import { SIM_HZ, NO_INPUT } from './GameSimulation.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, predictBomblets } from './Cluster.js';
 
@@ -39,19 +39,78 @@ export const DIFFICULTY_SETTINGS = {
   },
   [Difficulty.MEDIUM]: {
     label: 'Medio',
-    weapons: [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE, WeaponType.CLUSTER_BOMB],
+    weapons: [WeaponType.POOP_BALL, WeaponType.GRENADE, WeaponType.CLUSTER_BOMB],
     angleError: 3,
     powerError: 0.035,
     thinkTicks: 75
   },
   [Difficulty.HARD]: {
     label: 'Difficile',
-    weapons: [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE, WeaponType.BAZOOKA, WeaponType.CLUSTER_BOMB],
+    weapons: [WeaponType.POOP_BALL, WeaponType.GRENADE, WeaponType.BAZOOKA, WeaponType.CLUSTER_BOMB],
     angleError: 1,
     powerError: 0.01,
     thinkTicks: 55
   }
 };
+
+/**
+ * Il computer impara combattendo: più turni gioca (in questo livello e in
+ * quelli prima della serie), più diventa bravo.
+ * - esperienza = turni giocati nel livello + perLevel × (livello - 1)
+ * - abilità = esperienza / full, da 0 (inizio) a 1 (al massimo)
+ * Con l'abilità al massimo:
+ * - errori di mira ridotti di aimGain (es. 0,65 = 65% in meno)
+ * - pensa thinkGain più in fretta
+ * - fa fino a extraWalks spostamenti in più per trovare un colpo buono
+ * - impara a usare le armi di `weapons` quando l'abilità arriva alla soglia
+ */
+export const LEARNING = Object.freeze({
+  perLevel: 4,
+  full: 14,
+  aimGain: 0.65,
+  thinkGain: 0.3,
+  extraWalks: 2,
+  weapons: Object.freeze({
+    [Difficulty.EASY]: Object.freeze([
+      { weapon: WeaponType.GRENADE, skill: 0.35 },
+      { weapon: WeaponType.CLUSTER_BOMB, skill: 0.7 }
+    ]),
+    [Difficulty.MEDIUM]: Object.freeze([
+      { weapon: WeaponType.BAZOOKA, skill: 0.5 }
+    ]),
+    [Difficulty.HARD]: Object.freeze([])
+  })
+});
+
+/**
+ * Abilità (0..1) dopo `turnsPlayed` turni nel livello `level` della serie
+ */
+export function learnedSkill(turnsPlayed, level = 1) {
+  const experience = Math.max(0, turnsPlayed) + LEARNING.perLevel * Math.max(0, level - 1);
+  return Math.min(1, experience / LEARNING.full);
+}
+
+/**
+ * Parametri del livello di difficoltà migliorati dall'abilità
+ * (stessi campi di DIFFICULTY_SETTINGS, più maxWalks e skill)
+ */
+export function settingsWithSkill(difficulty, skill) {
+  const base = DIFFICULTY_SETTINGS[difficulty] || DIFFICULTY_SETTINGS[Difficulty.MEDIUM];
+  const aim = 1 - LEARNING.aimGain * skill;
+  const weapons = [...base.weapons];
+  for (const { weapon, skill: needed } of LEARNING.weapons[difficulty] || []) {
+    if (skill >= needed && !weapons.includes(weapon)) weapons.push(weapon);
+  }
+  return {
+    ...base,
+    weapons,
+    angleError: Math.round(base.angleError * aim * 100) / 100,
+    powerError: Math.round(base.powerError * aim * 10000) / 10000,
+    thinkTicks: Math.round(base.thinkTicks * (1 - LEARNING.thinkGain * skill)),
+    maxWalks: MAX_WALKS + Math.round(LEARNING.extraWalks * skill),
+    skill
+  };
+}
 
 // Stessi limiti del mirino umano (AimController)
 const MIN_ANGLE = 5;
@@ -90,7 +149,9 @@ export function predictExplosion(sim, beetle, weaponType, angle, power, targets 
       return { x: p.x, y: p.y };
     }
   }
-  return result.impactPoint ? { x: result.impactPoint.x, y: result.impactPoint.y } : null;
+  if (!result.impactPoint) return null;
+  const { x, y } = result.impactPoint;
+  return { x, y, radius: explosionRadiusFor(weaponType, weaponDef, startX, x) };
 }
 
 /**
@@ -136,12 +197,13 @@ export function scoreExplosion(sim, teamId, point, weaponType) {
 export function scoreImpacts(sim, teamId, points, weaponType) {
   if (points.length === 0) return -1;
   const weaponDef = WeaponDefinitions[weaponType];
-  const radius = weaponDef.explosionRadius;
   const health = new Map(sim.beetles.map(b => [b, b.health]));
   let score = 0;
   let nearestEnemy = Infinity;
 
   for (const point of points) {
+    // La pallina lanciata lontano si allarga (vedi explosionRadiusFor)
+    const radius = point.radius || weaponDef.explosionRadius;
     for (const b of sim.beetles) {
       const hp = health.get(b);
       if (hp <= 0) continue;
@@ -228,13 +290,22 @@ export class ComputerPlayer {
    * @param {object} options
    * @param {number} options.teamId - squadra controllata (0 o 1)
    * @param {string} [options.difficulty='medio']
+   * @param {number} [options.level=1] - livello della serie: dai livelli
+   *   precedenti il computer ha già imparato qualcosa (vedi LEARNING)
    */
-  constructor({ teamId, difficulty = Difficulty.MEDIUM }) {
+  constructor({ teamId, difficulty = Difficulty.MEDIUM, level = 1 }) {
     this.teamId = teamId;
     this.difficulty = DIFFICULTY_SETTINGS[difficulty] ? difficulty : Difficulty.MEDIUM;
-    this.settings = DIFFICULTY_SETTINGS[this.difficulty];
+    this.level = Number.isInteger(level) && level > 0 ? level : 1;
+    this.turnsPlayed = 0;
+    this.settings = settingsWithSkill(this.difficulty, this.skill);
     this.turnKey = null;
     this.plan = null;
+  }
+
+  /** Abilità attuale (0..1): cresce turno dopo turno */
+  get skill() {
+    return learnedSkill(this.turnsPlayed, this.level);
   }
 
   /**
@@ -252,6 +323,9 @@ export class ComputerPlayer {
 
     const key = `${sim.turn}:${sim.teamId}`;
     if (key !== this.turnKey) {
+      // Nuovo turno: quello che ha imparato finora lo rende più bravo
+      if (this.turnKey !== null) this.turnsPlayed++;
+      this.settings = settingsWithSkill(this.difficulty, this.skill);
       this.turnKey = key;
       this.walks = 0;
       this.plan = this.makePlan(sim);
@@ -299,7 +373,7 @@ export class ComputerPlayer {
     });
 
     // Nessun colpo utile: fa qualche passo verso il nemico più vicino e riprova
-    if (best.score < GOOD_SHOT_SCORE && this.walks < MAX_WALKS) {
+    if (best.score < GOOD_SHOT_SCORE && this.walks < settings.maxWalks) {
       const dir = this.safeWalkDirection(sim, beetle);
       if (dir !== 0) {
         this.walks++;

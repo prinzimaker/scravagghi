@@ -4,7 +4,7 @@ import { BeetlePhysics } from '../physics/BeetlePhysics.js';
 import { Physics } from '../physics/Physics.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 import { Noise } from '../utils/Noise.js';
-import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
+import { WeaponDefinitions, WeaponType, explosionRadiusFor, poopCrumble } from '../weapons/WeaponSystem.js';
 import { Beetle } from './Beetle.js';
 import { CrateField } from './CrateField.js';
 import { snapshotGameState, hashGameState } from './GameState.js';
@@ -42,6 +42,9 @@ const TEAM_SETUP = [
   { names: ['Giuseppe', 'Giorgio'], startX: 150 },
   { names: ['Aldus', 'Giovanna'], startX: 950 }
 ];
+
+/** Ammorbidimento del profilo del terreno (vedi generateTerrain) */
+export const TERRAIN_SMOOTHING = Object.freeze({ radius: 6, passes: 2 });
 
 export const NO_INPUT = Object.freeze({ left: false, right: false, pauseTimer: false });
 
@@ -95,8 +98,13 @@ export class GameSimulation {
   }
 
   /**
-   * Terreno procedurale impervio: colline alte e strette, creste a punta,
-   * dirupi e sassi sporgenti. Sempre sopra l'acqua.
+   * Terreno procedurale: colline e valli tondeggianti, qualche gradino
+   * dolce e piccole ondulazioni. Sempre sopra l'acqua.
+   *
+   * Prima (PR #52) era molto impervio: creste a punta, dirupi quasi
+   * verticali e sassi appuntiti. Su richiesta di Aldus ora le cime sono
+   * tonde, i dirupi sono pendii e alla fine il profilo viene ammorbidito
+   * (TERRAIN_SMOOTHING), così non restano bitorzoli appuntiti.
    */
   static generateTerrain(seed, width, height) {
     const terrain = new TerrainMask(width, height);
@@ -108,26 +116,27 @@ export class GameSimulation {
     for (let i = 0; i < numHills; i++) {
       hills.push({
         x: rng.nextFloat(0, width),
-        height: rng.nextFloat(60, 190),
-        width: rng.nextFloat(70, 220),
-        // < 1 = fianchi ripidi e cima a punta, > 1 = cima più tonda
-        sharpness: rng.nextFloat(0.55, 1.2)
+        height: rng.nextFloat(60, 180),
+        width: rng.nextFloat(110, 240),
+        // >= 1 = cima tonda (sotto 1 la cima diventa a punta)
+        sharpness: rng.nextFloat(1.0, 1.7)
       });
     }
 
-    // Qualche dirupo: un gradino netto in una zona della mappa
+    // Qualche gradino: un pendio più ripido in una zona della mappa
     const cliffs = [];
     const numCliffs = rng.nextInt(1, 4);
     for (let i = 0; i < numCliffs; i++) {
       cliffs.push({
         x: rng.nextFloat(width * 0.1, width * 0.9),
-        drop: rng.nextFloat(25, 55) * (rng.nextBool() ? 1 : -1),
-        softness: rng.nextFloat(3, 9)
+        drop: rng.nextFloat(20, 45) * (rng.nextBool() ? 1 : -1),
+        softness: rng.nextFloat(14, 28)
       });
     }
 
     const minGround = height * 0.22;
     const maxGround = height - 70;
+    const profile = new Float64Array(width);
 
     for (let x = 0; x < width; x++) {
       let groundY = height * 0.72;
@@ -135,33 +144,59 @@ export class GameSimulation {
       for (const hill of hills) {
         const dist = Math.abs(x - hill.x);
         if (dist < hill.width) {
-          // Campana da 1 (centro) a 0 (bordo), resa più appuntita da sharpness
+          // Campana da 1 (centro) a 0 (bordo)
           const bell = (1 + Math.cos((dist / hill.width) * Math.PI)) / 2;
           groundY -= hill.height * Math.pow(bell, hill.sharpness);
         }
       }
 
       for (const cliff of cliffs) {
-        // Gradino quasi verticale (larghezza ~softness px)
         const k = (x - cliff.x) / cliff.softness;
         groundY += cliff.drop * (k / (1 + Math.abs(k)) + 1) / 2;
       }
 
       // Ondulazioni larghe
       groundY -= (noise.fbm1(x / 200, 3) - 0.5) * 110;
-      // Creste a punta (rumore "ridged": 1 - |2n - 1|)
-      const ridge = 1 - Math.abs(2 * noise.fbm1(x / 60 + 31.7, 3) - 1);
-      groundY -= ridge * ridge * 45;
-      // Sassi e irregolarità piccole
-      groundY -= (noise.fbm1(x / 14, 2) - 0.5) * 16;
+      // Gobbe tonde (prima creste a punta)
+      const n = 2 * noise.fbm1(x / 70 + 31.7, 3) - 1;
+      groundY -= (1 - n * n) * 30;
+      // Piccole irregolarità, morbide
+      groundY -= (noise.fbm1(x / 26, 2) - 0.5) * 7;
 
-      groundY = Math.max(minGround, Math.min(maxGround, groundY));
+      // Limiti prima di ammorbidire: così anche i bordi dei limiti sono tondi
+      profile[x] = Math.max(minGround, Math.min(maxGround, groundY));
+    }
 
+    const smooth = GameSimulation.smoothProfile(profile, TERRAIN_SMOOTHING.radius, TERRAIN_SMOOTHING.passes);
+
+    for (let x = 0; x < width; x++) {
+      const groundY = smooth[x];
       for (let y = Math.floor(groundY); y < height; y++) {
         terrain.setPixel(x, y, true);
       }
     }
     return terrain;
+  }
+
+  /**
+   * Media mobile del profilo (ripetuta `passes` volte): arrotonda le punte.
+   * Ai bordi usa il valore del bordo.
+   */
+  static smoothProfile(profile, radius, passes) {
+    let src = Float64Array.from(profile);
+    const n = src.length;
+    for (let pass = 0; pass < passes; pass++) {
+      const dst = new Float64Array(n);
+      for (let x = 0; x < n; x++) {
+        let sum = 0;
+        for (let k = -radius; k <= radius; k++) {
+          sum += src[Math.max(0, Math.min(n - 1, x + k))];
+        }
+        dst[x] = sum / (2 * radius + 1);
+      }
+      src = dst;
+    }
+    return src;
   }
 
   createBeetles() {
@@ -474,6 +509,8 @@ export class GameSimulation {
         }
       } else if (event === 'drowned') {
         this.drown(beetle);
+      } else if (event === 'flewOff') {
+        this.flyOff(beetle);
       }
     }
   }
@@ -484,6 +521,33 @@ export class GameSimulation {
     beetle.vx = 0;
     beetle.vy = 0;
     this.emit('drowned', { beetleId: beetle.id });
+
+    if (beetle === this.activeBeetle) {
+      if (this.isJumping) this.finishJump();
+      if (this.phase === 'aiming') this.endTurn();
+    }
+  }
+
+  /**
+   * Spinto oltre il bordo dello schermo da un'esplosione (o da un masso):
+   * è perso. Conta come un'uccisione per chi ha sparato.
+   */
+  flyOff(beetle) {
+    const vx = beetle.vx;
+    const vy = beetle.vy;
+    beetle.takeDamage(9999);
+    beetle.airborne = false;
+    beetle.blasted = false;
+    beetle.vx = 0;
+    beetle.vy = 0;
+
+    const attacker = this.activeBeetle;
+    if (attacker && attacker !== beetle && attacker.team_id !== beetle.team_id) attacker.addScore(500);
+
+    this.emit('flewOff', {
+      beetleId: beetle.id, x: beetle.position.x, y: beetle.position.y,
+      vx, vy, side: beetle.position.x < this.width / 2 ? -1 : 1
+    });
 
     if (beetle === this.activeBeetle) {
       if (this.isJumping) this.finishJump();
@@ -647,7 +711,10 @@ export class GameSimulation {
 
       this.removeProjectile(projectile);
       if (result.impactPoint) {
-        this.explode(result.impactPoint.x, result.impactPoint.y, weaponDef, weaponType);
+        // La pallina di cacca lanciata lontano arriva sfaldata e più larga
+        const radius = explosionRadiusFor(weaponType, weaponDef, startX, result.impactPoint.x);
+        const crumble = weaponType === WeaponType.POOP_BALL ? poopCrumble(result.impactPoint.x - startX) : 0;
+        this.explode(result.impactPoint.x, result.impactPoint.y, weaponDef, weaponType, { radius, crumble });
         this.afterTicks(EXPLOSION_SETTLE_TICKS, () => this.whenSettled(() => this.endTurn()));
       } else {
         // Fuori dallo schermo
@@ -777,8 +844,7 @@ export class GameSimulation {
   /**
    * Esplosione: cratere, casse, danni, punti e spinta
    */
-  explode(x, y, weaponDef, weaponType, { salt = 0, bomblet = false } = {}) {
-    const radius = weaponDef.explosionRadius;
+  explode(x, y, weaponDef, weaponType, { salt = 0, bomblet = false, radius = weaponDef.explosionRadius, crumble = 0 } = {}) {
 
     // Cratere frastagliato: il seme dipende da partita e passo (e, per più
     // esplosioni nello stesso passo, da `salt`), quindi è sempre lo stesso
@@ -811,7 +877,8 @@ export class GameSimulation {
           const force = (percent / 100) * 50 * (knockbackMultiplier || 1.0);
           const vx = (dx / dist) * force * 4;
           const vy = Math.min((dy / dist) * force * 4, 0) - force * 2;
-          this.physics.launch(beetle, vx, vy);
+          // Spinto così forte da uscire dallo schermo: è perso (vedi flyOff)
+          this.physics.launch(beetle, vx, vy, { canLeave: true });
         }
       } else {
         beetle.airborne = false;
@@ -822,7 +889,10 @@ export class GameSimulation {
       hits.push({ beetleId: beetle.id, damage, percent, killed: beetle.isDead() });
     }
 
-    this.emit('explosion', { x, y, radius, weaponType, hits, bomblet });
+    // Le pietre libere vicine vengono scagliate via dal botto
+    this.blastRocks(x, y, radius, weaponDef);
+
+    this.emit('explosion', { x, y, radius, weaponType, hits, bomblet, crumble: Math.round(crumble * 100) / 100 });
 
     // Terra e marmo caduti addosso (dopo il botto: chi è già morto non conta)
     for (const crush of crushes) this.crushBeetle(crush.beetle, crush.percent, crush.material);
@@ -888,6 +958,23 @@ export class GameSimulation {
   }
 
   /**
+   * Il botto scaglia via le pietre libere vicine (vedi RockField.blast)
+   */
+  blastRocks(x, y, radius, weaponDef) {
+    const thrown = this.rocks.blast(x, y, radius, weaponDef.knockbackMultiplier || 1);
+    for (const rock of thrown) {
+      if (!rock.justLifted) continue;
+      rock.justLifted = false;
+      this.emit('rockLifted', {
+        id: rock.id, pixels: rock.from, count: rock.count,
+        minX: rock.ax, minY: rock.ay, width: rock.width, height: rock.height,
+        cx: rock.cx, cy: rock.cy
+      });
+    }
+    if (thrown.length > 0) this.emit('rocksThrown', { count: thrown.length });
+  }
+
+  /**
    * Massi di marmo che cadono e rotolano: un passo
    */
   updateRocks() {
@@ -931,7 +1018,7 @@ export class GameSimulation {
       beetle.vx = 0;
       beetle.vy = 0;
     } else if (push) {
-      this.physics.launch(beetle, push.vx, push.vy);
+      this.physics.launch(beetle, push.vx, push.vy, { canLeave: true });
     }
     this.emit('crushed', { beetleId: beetle.id, damage, percent, material, killed: beetle.isDead() });
 

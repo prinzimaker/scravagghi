@@ -55,7 +55,7 @@ Il menu chiede come giocare (tasti **1-4** o clic):
 |-------|----------|
 | **1** | Due giocatori sullo stesso PC (Verde contro Rosso, a turno sulla stessa tastiera) |
 | **2** | Contro il computer, facile: usa solo la pallina di cacca e sbaglia spesso la mira |
-| **3** | Contro il computer, medio: usa anche pistola, bomba a mano e bomba a grappolo, sbaglia meno |
+| **3** | Contro il computer, medio: usa anche bomba a mano e bomba a grappolo, sbaglia meno |
 | **4** | Contro il computer, difficile: usa anche il bazooka (e la bomba a grappolo), mira quasi perfetta |
 
 Con il tasto **5** (o un clic sulla voce) si apre il pannello **Esclamazioni**: vedi sotto.
@@ -90,8 +90,8 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
    Se scade, lo scarafaggio perde il **5% della vita** (GONG) e tocca all'altra squadra.
 3. **Vita**: 100 HP per scarafaggio. Il danno di un'arma è una percentuale degli HP massimi
    e diminuisce con la distanza dal centro dell'esplosione. Le esplosioni spingono via gli scarafaggi.
-4. **Terreno impervio e distruttibile**: la mappa ha colline alte e strette, creste a punta e dirupi
-   (sempre generata dal seed). Le esplosioni scavano crateri irregolari, con il bordo frastagliato e
+4. **Terreno distruttibile**: la mappa ha colline e valli tondeggianti e qualche pendio più ripido,
+   senza bitorzoli appuntiti (il profilo viene ammorbidito, `TERRAIN_SMOOTHING`; sempre generata dal seed). Le esplosioni scavano crateri irregolari, con il bordo frastagliato e
    qualche zolla staccata, come terra che si sbriciola: il bordo arriva fino a 1,3 volte il raggio
    dell'arma (i danni usano il raggio normale). La forma del cratere dipende solo dal seed della partita
    e dal passo di gioco (`TerrainMask.excavate`), quindi i replay restano identici.
@@ -114,12 +114,14 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 
 | Arma | Munizioni iniziali / max | Comportamento |
 |------|------------------------|---------------|
-| 💩 Pallina di Cacca | infinite | Arco parabolico, esplode all'impatto. In volo è una pallina di sterco disegnata (`views/DungBall.js`) che gira su se stessa |
-| 🔫 Pistola | 10 / 20 | Arco molto teso e lungo, cratere minimo |
+| 💩 Pallina di Cacca | infinite | Arco parabolico, esplode all'impatto. In volo è una pallina di sterco disegnata (`views/DungBall.js`) che gira su se stessa. Lanciata lontano si sfalda (perde briciole) e arriva più larga: oltre 300 px il raggio dell'esplosione cresce fino a +60% (`POOP_CRUMBLE`) |
 | 💣 Bomba a Mano | 3 / 3 | Rimbalza, esplode dopo 5 s; intanto si può scappare |
 | 🧨 Dinamite | 5 / 5 | Si posa dove sei, esplode dopo 5 s; intanto si può scappare |
-| 🚀 Bazooka | 3 / 3 | Molto veloce, gittata lunga, esplosione grande |
+| 🚀 Bazooka | 3 / 3 | Gittata lunga, traiettoria quasi dritta, esplosione grande. Rallentato di 2,5 volte (`BAZOOKA_SLOWDOWN`) per vederlo volare: stessa traiettoria di prima |
 | 🎆 Bomba a Grappolo | 1 / 3 | Si lancia come la pallina; mentre scende si apre in aria (~110 px sopra il terreno, o prima se tocca qualcosa) e fa piovere **10 bombette**. Ogni bombetta esplode appena tocca il terreno o uno scarafaggio, scava un piccolo cratere frastagliato e toglie il **15% della vita** a ogni scarafaggio che prende (senza calo con la distanza) |
+
+La pistola non c'è più (richiesta di Aldus, dicembre 2026).
+Mentre si mira con le armi da lancio (pallina, bomba a mano, bomba a grappolo) si vede, a puntini, l'inizio della curva di gittata per l'angolo e la potenza del momento (`TRAJECTORY_PREVIEW` in `src/input/AimController.js`).
 
 La bomba a grappolo si trova anche nelle casse (+1). È deterministica come il resto: il ventaglio
 delle bombette dipende dal seed del turno e ogni bombetta avanza a passi di 1/60 s
@@ -158,6 +160,7 @@ Durante la partita, per ogni evento si sceglie a caso uno dei suoni della catego
 | Ogni bombetta esplode su terreno o scarafaggio (botti in serie, al massimo 3 nello stesso istante) | `boom/bomblet` | 3 varianti (BOTTO1-3) |
 | Il tempo del turno passa: "tic" e "tac" alternati ogni mezzo secondo, da quasi impercettibile a volume pieno con crescita logaritmica (si ferma quando si ferma il tempo) | `clock/tic`, `clock/tac` | 1 suono ciascuno (TIC, TAC) |
 | Il tempo scade e tocca a un altro scarafaggio (GONG) | `clock/gong` | 1 suono (GONG) |
+| Uno scarafaggio spinto fuori dallo schermo vola via e muore (grido) | `flyoff` | 1 suono (GRIDO, scelto da Aldus) |
 
 Questi suoni di partenza sono **segnaposto sintetici** (rumore e onde semplici), generati da
 `scripts/generate-effect-sounds.js`: vanno sostituiti con registrazioni vere, dal pannello o
@@ -180,6 +183,12 @@ senza colpire la propria squadra, preferendo i colpi che restano buoni anche sba
 Se nessun colpo arriva, fa qualche passo verso il nemico più vicino (mai verso l'acqua) e riprova.
 Poi aggiunge l'errore di mira del livello scelto, con un generatore casuale che parte dal seed
 della partita: stessa partita, stesse mosse del computer.
+
+**Il computer impara combattendo** (`LEARNING` in `ComputerPlayer.js`): a ogni turno che gioca
+diventa più bravo, e nei livelli successivi della serie parte già con l'esperienza dei livelli
+prima (4 turni per livello). Con l'esperienza al massimo (14 turni) sbaglia la mira del 65% in
+meno, pensa più in fretta, fa più passi per trovare un colpo buono e impara armi nuove:
+a facile la bomba a mano e poi la bomba a grappolo, a medio il bazooka.
 
 Le mosse del computer finiscono nel registro come quelle di una persona, quindi i replay di una
 partita contro il computer si rivedono identici, senza bisogno dell'IA.

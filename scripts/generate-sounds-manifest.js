@@ -53,6 +53,8 @@ function generateManifest() {
     },
     kill: getAudioFiles(path.join(SOUNDS_DIR, 'kill')),
     frust: getAudioFiles(path.join(SOUNDS_DIR, 'frust')),
+    // Scarafaggio spinto fuori dallo schermo
+    flyoff: getAudioFiles(path.join(SOUNDS_DIR, 'flyoff')),
     // Effetti: preparazione e lancio di pallina e bombe, passi
     poop: {
       prep: getAudioFiles(path.join(SOUNDS_DIR, 'poop/prep')),

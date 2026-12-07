@@ -17,7 +17,7 @@ import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
  */
 
 /** Campo della dimostrazione: scelto perché ogni colpo vada a segno e si raccolga una cassa */
-export const HOW_TO_PLAY_SEED = 289;
+export const HOW_TO_PLAY_SEED = 244;
 
 /** Le didascalie, nell'ordine in cui compaiono */
 export const CHAPTERS = [
@@ -78,7 +78,7 @@ export const CHAPTERS = [
     id: 'bazooka',
     title: 'Bazooka',
     keys: ['SPAZIO'],
-    text: 'Pistola e bazooka hanno il grilletto: partono subito, sempre a piena potenza.'
+    text: 'Il bazooka ha il grilletto: il razzo parte subito, sempre a piena potenza.'
   },
   {
     id: 'casse',

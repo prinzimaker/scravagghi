@@ -20,6 +20,7 @@ export const SOUND_CATEGORIES = [
   { id: 'byte-hig', folder: 'byte/hig', label: 'Colpito, danno alto (oltre il 50%)' },
   { id: 'kill', folder: 'kill', label: 'Scarafaggio morto' },
   { id: 'frust', folder: 'frust', label: 'Frustrazione (tempo scaduto, colpo a vuoto)' },
+  { id: 'flyoff', folder: 'flyoff', label: 'Spinto fuori dallo schermo (vola via e muore)' },
   { id: 'poop-prep', folder: 'poop/prep', label: 'Preparazione della pallina' },
   { id: 'poop-throw', folder: 'poop/throw', label: 'Lancio della pallina' },
   { id: 'bomb-prep', folder: 'bomb/prep', label: 'Preparazione della bomba (miccia)' },
@@ -43,7 +44,7 @@ const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.ogg'];
 
 /**
  * File della categoria nel manifest sounds.json
- * ({ byte: { low, med, hig }, kill, frust, poop: { prep, throw }, bomb: { prep, throw, bounce }, boom: { bomb, dynamite, cluster, bomblet }, jump, walk, clock: { tic, tac, gong }, weather: { rain, thunder } }):
+ * ({ byte: { low, med, hig }, kill, frust, flyoff, poop: { prep, throw }, bomb: { prep, throw, bounce }, boom: { bomb, dynamite, cluster, bomblet }, jump, walk, clock: { tic, tac, gong }, weather: { rain, thunder } }):
  * la cartella "byte/low" corrisponde a manifest.byte.low
  */
 export function manifestFiles(manifest, categoryId) {

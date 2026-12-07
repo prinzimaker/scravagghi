@@ -35,6 +35,9 @@
     "TESTCAZZ.WAV",
     "VAFFCUL2.WAV"
   ],
+  "flyoff": [
+    "GRIDO.WAV"
+  ],
   "poop": {
     "prep": [
       "SFORZO1.WAV",

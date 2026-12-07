@@ -18,6 +18,8 @@ export class BeetlePhysics {
   static FOOT_HALF_WIDTH = 8;    // metà della larghezza d'appoggio (px)
   static MAX_UNBURY = 40;        // px massimi di cui spingere su uno scarafaggio sepolto
   static EDGE_MARGIN = 10;       // distanza minima dai bordi dello schermo
+  /** Col centro oltre il bordo di questi px, uno scarafaggio spinto fuori è perso */
+  static OFFSCREEN_MARGIN = 0;
 
   /**
    * @param {TerrainMask} terrain
@@ -156,17 +158,22 @@ export class BeetlePhysics {
 
   /**
    * Lancia lo scarafaggio con una velocità (salto o spinta di un'esplosione)
+   * @param {{canLeave?: boolean}} [options] - canLeave: true = spinto da
+   *   un'esplosione o da un masso: può volare oltre i bordi dello schermo
+   *   (e lì muore). Camminando o saltando invece i bordi fermano sempre.
    */
-  launch(player, vx, vy) {
+  launch(player, vx, vy, { canLeave = false } = {}) {
     this.ensureState(player);
     player.vx = vx;
     player.vy = vy;
     player.airborne = true;
+    player.blasted = canLeave;
   }
 
   /**
    * Avanza la fisica di uno scarafaggio di dt secondi.
-   * @returns {'landed'|'drowned'|null} evento accaduto in questo passo
+   * @returns {'landed'|'drowned'|'flewOff'|null} evento accaduto in questo passo
+   *   (flewOff = spinto fuori dallo schermo di lato)
    */
   step(player, dt) {
     this.ensureState(player);
@@ -196,7 +203,9 @@ export class BeetlePhysics {
     let nx = x + player.vx * dt;
     const outOfBounds = nx < BeetlePhysics.EDGE_MARGIN ||
                         nx > this.terrain.width - BeetlePhysics.EDGE_MARGIN;
-    if (player.vx !== 0 && (outOfBounds || this.bodyBlocked(nx, y, player.height))) {
+    // Spinto da un'esplosione: il bordo dello schermo non è un muro
+    const wall = outOfBounds && !player.blasted;
+    if (player.vx !== 0 && (wall || this.bodyBlocked(nx, y, player.height))) {
       // Contro una parete: perde la velocità orizzontale
       player.vx = 0;
       nx = x;
@@ -214,6 +223,7 @@ export class BeetlePhysics {
     if (ny >= support) {
       ny = support;
       player.airborne = false;
+      player.blasted = false;
       player.vx = 0;
       player.vy = 0;
       event = 'landed';
@@ -223,6 +233,10 @@ export class BeetlePhysics {
     player.position.x = nx;
     player.position.y = ny;
 
+    // Volato oltre il bordo: sparito dallo schermo, è perso
+    if (nx < -BeetlePhysics.OFFSCREEN_MARGIN || nx > this.terrain.width + BeetlePhysics.OFFSCREEN_MARGIN) {
+      return 'flewOff';
+    }
     if (ny > this.waterLevel + 5) {
       return 'drowned';
     }
