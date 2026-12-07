@@ -245,3 +245,20 @@ test('schiacciamento: la frana che si ferma su una sporgenza sopra la testa non 
   assert.equal(falls.length, 1);
   assert.equal(fallCrushPercent(falls[0], beetle, t).percent, 0);
 });
+
+test('un masso che vibra sul posto si ferma presto (mai più di 2 secondi)', async () => {
+  const { ComputerPlayer } = await import('../src/sim/ComputerPlayer.js');
+  const { JITTER_TICKS } = await import('../src/sim/Rocks.js');
+  // Seed 8, computer contro computer: un masso restava incastrato a vibrare per 8 s
+  const sim = new GameSimulation({ seed: 8 });
+  const players = [0, 1].map(teamId => new ComputerPlayer({ teamId, difficulty: 'difficile' }));
+  sim.start();
+  let maxBox = 0;
+  while (sim.phase !== 'gameOver' && sim.tick < 20000) {
+    sim.step(players[sim.teamId].nextInput(sim));
+    sim.drainEvents();
+    for (const rock of sim.rocks.moving) maxBox = Math.max(maxBox, rock.boxTicks);
+  }
+  assert.ok(maxBox <= JITTER_TICKS, `ha vibrato ${maxBox} passi`);
+  assert.ok(JITTER_TICKS <= 2 * 60);
+});

@@ -67,6 +67,14 @@ const MAX_FALL_SPEED = 900;   // px/s
 const MAX_ROCK_TICKS = 8 * 60; // dopo 8 s un masso si ferma comunque
 const REST_TICKS = 12;         // passi senza spostarsi prima di tornare terreno
 const MAX_REVERSALS = 4;       // avanti e indietro in una buca: dopo 4 volte si ferma
+/**
+ * Masso che vibra sul posto (sbatte avanti e indietro, su e giù, in uno
+ * spazio stretto): se per JITTER_TICKS passi resta dentro un quadratino di
+ * ±JITTER_BOX pixel si ferma lì. Così una vibrazione dura al massimo 1 s
+ * (richiesta di Aldus: mai più di 2 secondi) e il gioco va avanti.
+ */
+export const JITTER_TICKS = 60;
+export const JITTER_BOX = 3;
 const SIM_DT = 1 / 60;
 
 /**
@@ -358,6 +366,9 @@ export class RockField {
       rock.ticks = 0;
       rock.still = 0;
       rock.reversals = 0;
+      rock.boxTicks = 0;
+      rock.boxX = rock.ax;
+      rock.boxY = rock.ay;
       rock.crushed = [];
       return true;
     };
@@ -514,6 +525,8 @@ export class RockField {
       ticks: 0,
       still: 0,
       reversals: 0,
+      boxX: minX, boxY: minY,        // quadratino della vibrazione (vedi JITTER_TICKS)
+      boxTicks: 0,
       crushed: []
     };
   }
@@ -725,7 +738,16 @@ export class RockField {
       grounded = !this.isFree(rock, rock.ax, rock.ay + 1);
       const resting = grounded && rock.ax === fromX && rock.ay === fromY;
       rock.still = resting ? rock.still + 1 : 0;
-      if (rock.still >= REST_TICKS || rock.ticks >= MAX_ROCK_TICKS ||
+      // Vibra sul posto? (resta in un quadratino senza andare da nessuna parte)
+      if (Math.abs(rock.ax - rock.boxX) <= JITTER_BOX && Math.abs(rock.ay - rock.boxY) <= JITTER_BOX) {
+        rock.boxTicks++;
+      } else {
+        rock.boxX = rock.ax;
+        rock.boxY = rock.ay;
+        rock.boxTicks = 0;
+      }
+      const jittering = rock.boxTicks >= JITTER_TICKS && this.canSettleHere(rock);
+      if (rock.still >= REST_TICKS || rock.ticks >= MAX_ROCK_TICKS || jittering ||
           (grounded && rock.reversals >= MAX_REVERSALS)) {
         out.landed.push(this.settle(rock));
         return false;
@@ -733,6 +755,16 @@ export class RockField {
       return true;
     });
     return out;
+  }
+
+  /**
+   * Un masso che vibra si può fermare dove si trova? Sì se è appoggiato
+   * (sotto c'è qualcosa) oppure incastrato tra due pareti; in volo libero
+   * (sta solo salendo e scendendo) no: deve prima cadere.
+   */
+  canSettleHere(rock) {
+    if (!this.isFree(rock, rock.ax, rock.ay + 1)) return true;
+    return !this.isFree(rock, rock.ax - 1, rock.ay) && !this.isFree(rock, rock.ax + 1, rock.ay);
   }
 
   /**
