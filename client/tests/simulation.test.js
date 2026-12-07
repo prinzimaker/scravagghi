@@ -38,8 +38,8 @@ const SCRIPT = {
   230: { input: { left: true } },
   320: { input: { left: false } },
   900: { action: { type: 'shoot', weapon: WeaponType.BAZOOKA, angle: 150, power: 0.6 } },
-  1500: { action: { type: 'selectWeapon', weapon: WeaponType.PISTOL } },
-  1510: { action: { type: 'shoot', weapon: WeaponType.PISTOL, angle: 20, power: 0.8 } }
+  1500: { action: { type: 'selectWeapon', weapon: WeaponType.CLUSTER_BOMB } },
+  1510: { action: { type: 'shoot', weapon: WeaponType.CLUSTER_BOMB, angle: 20, power: 0.8 } }
 };
 
 test('stessi input, stessa partita (impronte identiche)', () => {
@@ -85,7 +85,7 @@ test('camminata e salto', () => {
   assert.ok(!sim.isJumping);
 });
 
-for (const weapon of [WeaponType.POOP_BALL, WeaponType.PISTOL, WeaponType.GRENADE, WeaponType.DYNAMITE, WeaponType.BAZOOKA]) {
+for (const weapon of [WeaponType.POOP_BALL, WeaponType.GRENADE, WeaponType.DYNAMITE, WeaponType.BAZOOKA]) {
   test(`arma ${weapon}: colpo, esplosione o mancato, turno all'altra squadra`, () => {
     const sim = new GameSimulation({ seed: 4242 });
     sim.start();

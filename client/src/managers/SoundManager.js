@@ -12,6 +12,8 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/byte/hig/   - Danni alti (> 50% HP)
  * /sounds/kill/       - Morte
  * /sounds/frust/      - Frustrazione (timeout, miss)
+ * /sounds/flyoff/     - Scarafaggio spinto fuori dallo schermo (vola via)
+ * /sounds/rock/hit/   - Una roccia di marmo colpisce uno scarafaggio
  * /sounds/poop/prep/, /sounds/poop/throw/ - Preparazione e lancio della pallina
  * /sounds/bomb/prep/, /sounds/bomb/throw/ - Preparazione e lancio delle bombe
  * /sounds/bomb/bounce/ - Colpo di metallo sordo a ogni rimbalzo della bomba
@@ -34,7 +36,7 @@ const CLOCK_MIN_DB = -45;
 /** Categorie che si ripetono in loop */
 const LOOP_CATEGORIES = ['walk', 'rain'];
 
-const VOICE_CATEGORIES = ['byte-low', 'byte-med', 'byte-hig', 'kill', 'frust'];
+const VOICE_CATEGORIES = ['byte-low', 'byte-med', 'byte-hig', 'kill', 'frust', 'flyoff'];
 
 /** Botto dedicato per arma (le altre armi non hanno ancora un botto loro) */
 const BOOM_CATEGORY = { grenade: 'boom-bomb', dynamite: 'boom-dynamite' };
@@ -358,6 +360,19 @@ export class SoundManager {
   /** EVENT: onDeath - Giocatore muore */
   onDeath() {
     this.playFrom(this.library.kill, 'kill');
+  }
+
+  /** EVENT: una roccia di marmo colpisce uno scarafaggio (effetto, insieme alla voce) */
+  onRockHit() { this.playEffect('rock-hit'); }
+
+  /**
+   * EVENT: uno scarafaggio è stato spinto fuori dallo schermo.
+   * Senza suoni di questa categoria usa quelli della morte.
+   */
+  onFlyOff() {
+    const sounds = this.library.flyoff;
+    if (sounds && sounds.length > 0) this.playFrom(sounds, 'flyoff');
+    else this.onDeath();
   }
 
   /** EVENT: onTimeout - Giocatore non tira entro il tempo */

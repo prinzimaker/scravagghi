@@ -82,7 +82,7 @@ Con la pioggia il terreno è bagnato e molle: **la bomba a mano rimbalza più ba
 
 ### 🪨 Rocce di marmo, frane e schiacciamento
 
-- In ogni partita ci sono **da 3 a 6 rocce di marmo** sepolte nella terra, in posti a caso (sempre gli stessi per lo stesso campo, quindi uguali online e nei replay). Si vedono come macchie bianco-grigie con le venature.
+- In ogni partita ci sono **da 8 a 11 rocce di marmo** sepolte nella terra, in posti a caso (sempre gli stessi per lo stesso campo, quindi uguali online e nei replay). Si vedono come macchie bianco-grigie con le venature.
 - Il marmo **si rompe meno della terra**: un'esplosione lo sbriciola solo vicino al centro (entro circa il 40% del raggio del cratere), mentre la terra salta fino al bordo.
 - **Quando una roccia viene scoperta** (un'esplosione o una frana le toglie la terra sotto o di lato) si stacca e diventa un masso: cade, scivola e rotola giù per la collina come un masso vero, e quando si ferma torna a far parte del terreno. Una roccia ancora ben piantata nella terra resta dov'è; se è quasi tutta scoperta, o resta appesa solo di lato, la poca terra che la tiene si sbriciola e lei cade.
 - **Volume di uno scarafaggio** = l'area del suo rettangolo, 28 × 17 = 476 pixel.
@@ -90,7 +90,16 @@ Con la pioggia il terreno è bagnato e molle: **la bomba a mano rimbalza più ba
 - **Marmo che cade addosso**: toglie il **100% della vita per ogni volume-scarafaggio** di roccia. Un masso grande quanto lo scarafaggio lo uccide, uno grande la metà toglie il 50%. Per un masso che rotola o cade conta tutta la roccia; se lo scarafaggio sopravvive viene spinto via.
 - Chi ha sparato prende i punti come per un'esplosione (se lo scarafaggio schiacciato è avversario).
 - **Con la pioggia** il fango cambia la fisica dei massi: la terra bagnata tiene meno le rocce, che si staccano prima; in discesa scivolano (invece di rotolare) anche su pendenze più dolci e vanno più veloci; non rimbalzano e, arrivati in piano, il fango le frena prima.
+- **Pietre scagliate dalle esplosioni**: una pietra libera (scoperta per almeno metà del bordo e con spazio sopra) vicina a un'esplosione (fino a 1,8 volte il raggio) viene scagliata via, dalla parte opposta al botto e un po' verso l'alto; più è vicina e piccola, più va lontano. Poi ricade, rotola e si ferma come gli altri massi, e può schiacciare chi trova. Le pietre sepolte restano dove sono.
 - Il turno dopo parte quando tutti i massi si sono fermati.
+
+### 💨 Fuori dallo schermo
+
+Uno scarafaggio spinto da un'esplosione (o da un masso) oltre il bordo sinistro o destro dello schermo **vola via e muore**, con la sua esclamazione (menu 5, "Spinto fuori dallo schermo"). Conta come un'uccisione: +500 punti a chi ha sparato, se era un avversario. Camminando o saltando invece il bordo ferma sempre.
+
+### 💩 Pallina di cacca da lontano
+
+Lanciata lontano, la pallina si sfalda in volo (perde briciole): oltre 300 px in orizzontale dal punto di lancio arriva più larga, fino a +60% del raggio dell'esplosione a 750 px e oltre. Colpisce quindi una superficie più grande (il danno al centro resta lo stesso).
 
 ## Esempi
 

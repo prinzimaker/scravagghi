@@ -94,17 +94,31 @@ test('esplosione in partita: cratere deterministico e area ridisegnata abbastanz
   assert.ok(changed.radius >= 60 * TerrainMask.CRATER_MAX_FACTOR);
 });
 
-test('terreno impervio: dislivelli forti e sempre sopra l\'acqua', () => {
+test('terreno: colline e valli, sempre sopra l\'acqua', () => {
   for (const seed of [1, 777, 4242]) {
-    const sim = new GameSimulation({ seed });
+    const sim = new GameSimulation({ seed, rocks: false });
     const ys = [];
     for (let x = 0; x < sim.width; x++) ys.push(sim.terrain.getGroundY(x));
     const range = Math.max(...ys) - Math.min(...ys);
     let roughness = 0;
     for (let x = 1; x < ys.length; x++) roughness += Math.abs(ys[x] - ys[x - 1]);
     assert.ok(range >= 120, `seed ${seed}: dislivello ${range}`);
-    assert.ok(roughness >= 700, `seed ${seed}: saliscendi ${roughness}`);
+    assert.ok(roughness >= 400, `seed ${seed}: saliscendi ${roughness}`);
     assert.ok(Math.max(...ys) < sim.waterLevel, `seed ${seed}: terra sopra l'acqua`);
+  }
+});
+
+test('terreno: niente bitorzoli appuntiti (curve dolci)', () => {
+  for (const seed of [1, 42, 244, 777, 4242, 12345]) {
+    const sim = new GameSimulation({ seed, rocks: false });
+    const ys = [];
+    for (let x = 0; x < sim.width; x++) ys.push(sim.terrain.getGroundY(x));
+    // Curvatura su 8 px: una punta (cima o buca a V) la fa salire molto
+    let sharp = 0;
+    for (let x = 4; x < ys.length - 4; x++) {
+      if (Math.abs(ys[x + 4] + ys[x - 4] - 2 * ys[x]) > 6) sharp++;
+    }
+    assert.ok(sharp <= 5, `seed ${seed}: ${sharp} colonne con punte`);
   }
 });
 

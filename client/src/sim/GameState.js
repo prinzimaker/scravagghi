@@ -49,6 +49,7 @@ export function snapshotGameState(sim) {
       vx: round(b.vx),
       vy: round(b.vy),
       airborne: b.airborne,
+      blasted: !!b.blasted,
       facing: b.facing,
       health: b.health,
       score: b.score,

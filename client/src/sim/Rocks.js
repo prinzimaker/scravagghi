@@ -31,8 +31,14 @@ export const DIRT_DAMAGE_PER_VOLUME = 50;
 /** Vita persa per ogni volume-scarafaggio di marmo caduto addosso (100%) */
 export const MARBLE_DAMAGE_PER_VOLUME = 100;
 
-/** Rocce sepolte in ogni partita (minimo incluso, massimo escluso) */
-export const ROCK_COUNT = Object.freeze({ min: 3, max: 7 });
+/**
+ * Rocce sepolte in ogni partita (minimo incluso, massimo escluso).
+ * Raddoppiate su richiesta di Aldus (prima 3-6, in media ~4,5 piazzate):
+ * se un posto non va bene (sopra un'altra roccia, troppo vicino all'acqua)
+ * se ne prova un altro, fino a MAX_ROCK_ATTEMPTS tentativi per roccia.
+ */
+export const ROCK_COUNT = Object.freeze({ min: 8, max: 12 });
+const MAX_ROCK_ATTEMPTS = 4;
 /** Raggio delle rocce (px) */
 export const ROCK_RADIUS = Object.freeze({ min: 9, max: 16 });
 /** Sassi di marmo più piccoli (pixel) restano incastrati: non rotolano */
@@ -41,6 +47,20 @@ export const MIN_ROLLING_ROCK = 30;
 export const LOOSEN_SHELL = 2;
 /** Sotto questa velocità (px/s) un masso non schiaccia nessuno */
 export const CRUSH_MIN_SPEED = 40;
+
+/**
+ * Pietre scagliate dalle esplosioni (RockField.blast):
+ * - reachFactor: fin dove arriva la spinta, in raggi dell'esplosione
+ * - speed: velocità (px/s) data a un sasso medio attaccato al botto
+ * - lift: quanto in più verso l'alto (frazione di speed)
+ * - referencePixels: sasso "medio"; i più piccoli volano di più
+ * - freeExposure: una roccia ferma è libera se è scoperta almeno per
+ *   questa frazione del bordo
+ */
+export const BLAST = Object.freeze({
+  reachFactor: 1.8, speed: 420, minSpeed: 60, maxSpeed: 700,
+  lift: 0.45, referencePixels: 450, freeExposure: 0.5
+});
 
 const GRAVITY = 900;          // px/s², come gli scarafaggi
 const MAX_FALL_SPEED = 900;   // px/s
@@ -93,7 +113,7 @@ export function placeMarbleRocks(terrain, seed, waterLevel) {
   const count = rng.nextInt(ROCK_COUNT.min, ROCK_COUNT.max);
   const placed = [];
 
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < count * MAX_ROCK_ATTEMPTS && placed.length < count; i++) {
     const radius = rng.nextFloat(ROCK_RADIUS.min, ROCK_RADIUS.max);
     const x = rng.nextFloat(40, w - 40);
     const ground = terrain.getGroundY(Math.floor(x));
@@ -244,23 +264,7 @@ export class RockField {
         const start = sy * w + sx;
         if (data[start] !== TerrainMask.MARBLE || seen.has(start)) continue;
 
-        // Tutta la roccia (pixel di marmo collegati in croce)
-        const pixels = [start];
-        seen.add(start);
-        for (let i = 0; i < pixels.length && pixels.length <= 6000; i++) {
-          const p = pixels[i];
-          const x = p % w;
-          const neighbours = [
-            x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1,
-            p >= w ? p - w : -1, p + w < w * h ? p + w : -1
-          ];
-          for (const q of neighbours) {
-            if (q >= 0 && data[q] === TerrainMask.MARBLE && !seen.has(q)) {
-              seen.add(q);
-              pixels.push(q);
-            }
-          }
-        }
+        const pixels = this.floodRock(start, seen);
         if (pixels.length < MIN_ROLLING_ROCK) continue;
 
         pixels.sort((a, b) => a - b);
@@ -287,6 +291,112 @@ export class RockField {
       }
     }
     return lifted;
+  }
+
+  /**
+   * Tutta la roccia che contiene il pixel `start` (pixel di marmo collegati
+   * in croce). Segna i pixel in `seen`.
+   */
+  floodRock(start, seen) {
+    const t = this.terrain;
+    const w = t.width;
+    const h = t.height;
+    const data = t.data;
+    const pixels = [start];
+    seen.add(start);
+    for (let i = 0; i < pixels.length && pixels.length <= 6000; i++) {
+      const p = pixels[i];
+      const x = p % w;
+      const neighbours = [
+        x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1,
+        p >= w ? p - w : -1, p + w < w * h ? p + w : -1
+      ];
+      for (const q of neighbours) {
+        if (q >= 0 && data[q] === TerrainMask.MARBLE && !seen.has(q)) {
+          seen.add(q);
+          pixels.push(q);
+        }
+      }
+    }
+    return pixels;
+  }
+
+  /**
+   * Un'esplosione in (x, y) scaglia via le pietre libere vicine, nella
+   * direzione opposta al botto e un po' verso l'alto:
+   * - i massi già in movimento ricevono la spinta
+   * - le rocce ferme ma "libere" (scoperte per almeno BLAST.freeExposure
+   *   del bordo e con spazio sopra) si staccano dal terreno e volano
+   * Più sono vicine e piccole, più vanno lontano; poi cadono, rotolano e
+   * si fermano come gli altri massi.
+   * @param {number} radius - raggio dell'esplosione
+   * @param {number} power - moltiplicatore della spinta dell'arma
+   * @returns {Array} massi scagliati (justLifted = appena staccati dal terreno)
+   */
+  blast(x, y, radius, power = 1) {
+    const reach = radius * BLAST.reachFactor;
+    const thrown = [];
+    const push = (rock) => {
+      const rx = rock.ax + rock.cx;
+      const ry = rock.ay + rock.cy;
+      const dx = rx - x;
+      const dy = ry - y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const edge = reach + rock.radius;
+      if (d >= edge) return false;
+      // Le rocce piccole volano di più, i massi grandi di meno
+      const mass = Math.max(0.5, Math.min(1.4, Math.sqrt(BLAST.referencePixels / rock.count)));
+      const speed = BLAST.speed * Math.min(2, power) * (1 - d / edge) * mass;
+      if (speed < BLAST.minSpeed) return false;
+      const ux = d > 0 ? dx / d : 0;
+      const uy = d > 0 ? dy / d : -1;
+      rock.vx += ux * speed;
+      rock.vy += Math.min(uy * speed, 0) - speed * BLAST.lift;
+      rock.vy = Math.max(rock.vy, -BLAST.maxSpeed);
+      rock.vx = Math.max(-BLAST.maxSpeed, Math.min(BLAST.maxSpeed, rock.vx));
+      // Riparte da capo: può volare e rotolare ancora
+      rock.ticks = 0;
+      rock.still = 0;
+      rock.reversals = 0;
+      rock.crushed = [];
+      return true;
+    };
+
+    for (const rock of this.moving) {
+      if (push(rock)) thrown.push(rock);
+    }
+
+    // Rocce ferme nel terreno vicino al botto
+    const t = this.terrain;
+    const w = t.width;
+    const data = t.data;
+    const x0 = Math.max(0, Math.floor(x - reach));
+    const x1 = Math.min(w, Math.ceil(x + reach));
+    const y0 = Math.max(0, Math.floor(y - reach));
+    const y1 = Math.min(t.height, Math.ceil(y + reach));
+    const seen = new Set();
+    for (let sy = y0; sy < y1; sy++) {
+      for (let sx = x0; sx < x1; sx++) {
+        const start = sy * w + sx;
+        if (data[start] !== TerrainMask.MARBLE || seen.has(start)) continue;
+        const pixels = this.floodRock(start, seen);
+        if (pixels.length < MIN_ROLLING_ROCK) continue;
+        pixels.sort((a, b) => a - b);
+        if (this.exposure(pixels) < BLAST.freeExposure) continue; // sepolta: resta lì
+
+        const rock = this.makeRock(pixels);
+        for (const p of pixels) data[p] = 0;
+        // Serve spazio sopra per partire (non è incastrata sotto una sporgenza)
+        if (!this.isFree(rock, rock.ax, rock.ay - 2) || !push(rock)) {
+          for (const p of pixels) data[p] = TerrainMask.MARBLE;
+          continue;
+        }
+        rock.justLifted = true;
+        this.moving.push(rock);
+        thrown.push(rock);
+      }
+    }
+    return thrown;
   }
 
   canMove(rock) {

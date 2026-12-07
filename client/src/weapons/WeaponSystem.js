@@ -5,7 +5,6 @@
 
 export const WeaponType = {
   POOP_BALL: 'poop_ball',
-  PISTOL: 'pistol',
   GRENADE: 'grenade',
   DYNAMITE: 'dynamite',
   BAZOOKA: 'bazooka',
@@ -23,8 +22,6 @@ export const CrateContents = [
   { type: WeaponType.DYNAMITE, amount: 1, icon: '🧨', name: '+1 Dinamite' },
   { type: WeaponType.BAZOOKA, amount: 1, icon: '🚀', name: '+1 Razzo' },
   { type: WeaponType.BAZOOKA, amount: 2, icon: '🚀', name: '+2 Razzi' },
-  { type: WeaponType.PISTOL, amount: 5, icon: '🔫', name: '+5 Proiettili' },
-  { type: WeaponType.PISTOL, amount: 10, icon: '🔫', name: '+10 Proiettili' },
   { type: WeaponType.CLUSTER_BOMB, amount: 1, icon: '🎆', name: '+1 Bomba a grappolo' },
   { healPercent: 30, icon: '🩹', name: 'Kit medico +30%' },
   { healPercent: 50, icon: '💊', name: 'Kit medico +50%' }
@@ -38,6 +35,42 @@ export const CrateContents = [
 export const RANGE_MULTIPLIER = 1.25;
 const SPEED_FOR_RANGE = Math.sqrt(RANGE_MULTIPLIER);
 const speed = (base) => Math.round(base * SPEED_FOR_RANGE);
+
+/**
+ * Quante volte più lento vola il razzo del bazooka rispetto all'inizio
+ * (prima attraversava lo schermo in mezzo secondo)
+ */
+export const BAZOOKA_SLOWDOWN = 2.5;
+
+/**
+ * La pallina di cacca lanciata lontano si sfalda in volo: arriva più
+ * larga e colpisce una superficie più grande.
+ * - startDistance: fino a questa distanza (px, in orizzontale) resta intera
+ * - fullDistance: a questa distanza (e oltre) è sfaldata del tutto
+ * - maxGrowth: raggio dell'esplosione in più quando è sfaldata del tutto (+60%)
+ */
+export const POOP_CRUMBLE = Object.freeze({ startDistance: 300, fullDistance: 750, maxGrowth: 0.6 });
+
+/**
+ * Quanto si è sfaldata la pallina dopo `distance` px: 0 (intera) .. 1
+ */
+export function poopCrumble(distance) {
+  const { startDistance, fullDistance } = POOP_CRUMBLE;
+  const d = Math.abs(distance);
+  if (d <= startDistance) return 0;
+  return Math.min(1, (d - startDistance) / (fullDistance - startDistance));
+}
+
+/**
+ * Raggio dell'esplosione di un colpo partito da `startX` ed esploso in
+ * `impactX`: uguale a quello dell'arma, tranne la pallina di cacca
+ * lanciata lontano, che si allarga (vedi POOP_CRUMBLE)
+ */
+export function explosionRadiusFor(weaponType, weaponDef, startX = null, impactX = null) {
+  const radius = weaponDef.explosionRadius;
+  if (weaponType !== WeaponType.POOP_BALL || startX === null || impactX === null) return radius;
+  return Math.round(radius * (1 + POOP_CRUMBLE.maxGrowth * poopCrumble(impactX - startX)));
+}
 
 /**
  * Definizioni delle armi con le loro caratteristiche
@@ -63,29 +96,6 @@ export const WeaponDefinitions = {
     knockbackMultiplier: 1.0,
     // Tipo di lancio
     launchType: 'throw' // throw = arco parabolico
-  },
-
-  [WeaponType.PISTOL]: {
-    name: 'Pistola',
-    icon: '🔫',
-    description: 'Traiettoria dritta, gittata 4x',
-    damage: 45, // 45% del max HP per colpo diretto
-    maxAmmo: 20,
-    startingAmmo: 10,
-    // Fisica del proiettile - molto meno gravità per traiettoria dritta
-    gravity: 245, // 1/4 della gravità = arco 4x più lungo
-    maxVelocity: speed(1500), // Velocità alta per proiettile veloce (1677 px/s)
-    arcFactor: 4.0, // Arco 4 volte più lungo
-    explosionRadius: 4, // Cratere minimo (10% della pallina di cacca)
-    // Comportamento speciale
-    bounces: false,
-    explodeOnImpact: true,
-    delayedExplosion: false,
-    explosionDelay: 0,
-    knockbackMultiplier: 0.5,
-    instantFire: true, // Spara sempre alla massima velocità (grilletto)
-    // Tipo di lancio
-    launchType: 'shoot' // shoot = traiettoria dritta
   },
 
   [WeaponType.GRENADE]: {
@@ -143,8 +153,11 @@ export const WeaponDefinitions = {
     maxAmmo: 3,
     startingAmmo: 3,
     // Fisica del proiettile - gravità bassissima per gittata lunga
-    gravity: 120, // Gravità molto bassa
-    maxVelocity: speed(2000), // Velocità altissima (2236 px/s)
+    // Rallentato (richiesta di Aldus): stessa traiettoria di prima, ma il
+    // razzo ci mette BAZOOKA_SLOWDOWN volte il tempo, così lo si vede volare.
+    // Velocità × 1/k e gravità × 1/k² lasciano identica la curva.
+    gravity: 120 / (BAZOOKA_SLOWDOWN * BAZOOKA_SLOWDOWN), // 120 / 6,25 = 19,2
+    maxVelocity: speed(2000 / BAZOOKA_SLOWDOWN), // 894 px/s (prima 2236)
     arcFactor: 8.0, // Arco molto lungo
     explosionRadius: 80, // Esplosione grande
     // Comportamento speciale
@@ -225,7 +238,7 @@ export class WeaponInventory {
 
       // Se le munizioni sono finite, torna alla cacca
       if (this.ammo[weaponType] <= 0 && weaponType !== WeaponType.POOP_BALL) {
-        console.log(`🔫 ${WeaponDefinitions[weaponType].name} esaurita! Torno alla cacca`);
+        console.log(`🎯 ${WeaponDefinitions[weaponType].name} esaurita! Torno alla cacca`);
         this.currentWeapon = WeaponType.POOP_BALL;
       }
 

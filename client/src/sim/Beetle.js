@@ -26,6 +26,7 @@ export class Beetle {
     this.vx = 0;
     this.vy = 0;
     this.airborne = false;
+    this.blasted = false; // spinto da un'esplosione: può uscire dallo schermo
     this.facing = teamId === 1 ? -1 : 1; // 1 = destra, -1 = sinistra
     this.isActive = false;
 

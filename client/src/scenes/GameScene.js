@@ -4,7 +4,7 @@ import { WeatherView } from '../views/WeatherView.js';
 import { AimController } from '../input/AimController.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 import { SoundManager } from '../managers/SoundManager.js';
-import { WeaponSelector, WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
+import { WeaponSelector, WeaponDefinitions, WeaponType, poopCrumble } from '../weapons/WeaponSystem.js';
 import { GameSimulation, SIM_DT, SIM_HZ } from '../sim/GameSimulation.js';
 import { BeetleView } from '../views/BeetleView.js';
 import { CrateView } from '../views/CrateView.js';
@@ -29,7 +29,11 @@ export const GameMode = {
   ONLINE: 'online', // contro un giocatore su un altro computer (vedi net/LockstepSession.js)
   ...Difficulty // 'facile' | 'medio' | 'difficile' = contro il computer
 };
-const COMPUTER_TEAM = 1; // il computer gioca con il Team Rosso
+const COMPUTER_TEAM = 1;
+/** Pannello del turno: al centro, sotto il titolo (x si calcola in updateUI) */
+const HUD_TURN = Object.freeze({ x: 500, y: 60, gap: 10 });
+/** Riga "Livello · Punti": in alto a sinistra, più in alto del turno */
+const HUD_SERIES_Y = 12; // il computer gioca con il Team Rosso
 /** Chiave della scena con l'animazione "Come si gioca" (scenes/HowToPlayScene.js) */
 export const HOW_TO_PLAY_KEY = 'HowToPlayScene';
 /** Online: ogni quanto si manda all'avversario dove si sta mirando (ms) */
@@ -273,7 +277,8 @@ export class GameScene extends Phaser.Scene {
     this.setHudVisible(true);
     // In un replay gli input del computer sono già nel registro: niente IA
     if (!this.replayPlayer && DIFFICULTY_SETTINGS[this.mode]) {
-      this.computer = new ComputerPlayer({ teamId: COMPUTER_TEAM, difficulty: this.mode });
+      // Il computer impara: nei livelli successivi della serie parte già più bravo
+      this.computer = new ComputerPlayer({ teamId: COMPUTER_TEAM, difficulty: this.mode, level: this.series.level });
     }
     this.sim.start();
     this.processSimEvents();
@@ -734,6 +739,7 @@ export class GameScene extends Phaser.Scene {
   processSimEvents() {
     const events = this.sim.drainEvents();
     let deathSound = false;
+    let flyOffSound = false;
 
     for (const event of events) {
       const view = event.beetleId ? this.beetleViews.get(event.beetleId) : null;
@@ -849,6 +855,10 @@ export class GameScene extends Phaser.Scene {
           deathSound = true;
           this.showDrowning(event);
           break;
+        case 'flewOff':
+          flyOffSound = true;
+          this.showFlyOff(event);
+          break;
         case 'turnEnded':
           this.aimController.stopAiming();
           break;
@@ -861,8 +871,10 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Un solo suono anche se ne annegano più di uno
-    if (deathSound && this.soundManager) {
+    // Un solo suono anche se ne annegano (o volano via) più di uno
+    if (flyOffSound && this.soundManager) {
+      this.soundManager.onFlyOff();
+    } else if (deathSound && this.soundManager) {
       this.soundManager.onDeath();
     }
   }
@@ -911,15 +923,6 @@ export class GameScene extends Phaser.Scene {
     } else if (weaponType === WeaponType.POOP_BALL) {
       // PALLINA DI STERCO: disegnata, rotola in aria mentre vola
       sprite = createDungBall(this, x, y);
-    } else if (weaponType === WeaponType.PISTOL) {
-      // PISTOLA: proiettile piccolo e giallo/dorato
-      sprite = this.add.graphics();
-      sprite.fillStyle(0xffdd00, 1);
-      sprite.fillEllipse(0, 0, 8, 4);
-      sprite.lineStyle(1, 0xcc9900);
-      sprite.strokeEllipse(0, 0, 8, 4);
-      sprite.setPosition(x, y);
-      this.createBulletTrail(sprite);
     } else if (weaponType === WeaponType.BAZOOKA) {
       // BAZOOKA: razzo con fiamma
       sprite = this.add.container(x, y);
@@ -962,7 +965,7 @@ export class GameScene extends Phaser.Scene {
       countdownText.setDepth(15);
     }
 
-    this.projectileSprites.set(id, { sprite, countdownText, weaponType, lastX: x, lastY: y, spin: 0 });
+    this.projectileSprites.set(id, { sprite, countdownText, weaponType, startX: x, lastX: x, lastY: y, spin: 0, crumbs: 0 });
   }
 
   removeProjectileSprite(id) {
@@ -983,7 +986,7 @@ export class GameScene extends Phaser.Scene {
       const placed = p.kind === 'placed';
       const drawY = placed ? p.y - 20 : p.y;
       entry.sprite.setPosition(p.x, drawY);
-      if (p.weaponType === WeaponType.BAZOOKA || p.weaponType === WeaponType.PISTOL) {
+      if (p.weaponType === WeaponType.BAZOOKA) {
         entry.sprite.setRotation(p.rotation);
       } else if (p.weaponType === WeaponType.POOP_BALL) {
         // Rotola: gira di (strada fatta / raggio), nel verso del moto orizzontale
@@ -991,6 +994,16 @@ export class GameScene extends Phaser.Scene {
         const dist = Math.hypot(dx, p.y - entry.lastY);
         entry.spin += (dx >= 0 ? 1 : -1) * dist / DUNG_BALL_RADIUS;
         entry.sprite.setRotation(entry.spin);
+        // Lanciata lontano si sfalda: perde briciole e arriva più larga
+        const crumble = poopCrumble(p.x - entry.startX);
+        if (crumble > 0) {
+          entry.sprite.setScale(1 + 0.35 * crumble);
+          entry.crumbs += dist * crumble;
+          while (entry.crumbs >= 14) {
+            entry.crumbs -= 14;
+            this.dropPoopCrumb(p.x, p.y);
+          }
+        }
       }
       entry.lastX = p.x;
       entry.lastY = p.y;
@@ -999,6 +1012,24 @@ export class GameScene extends Phaser.Scene {
         entry.countdownText.setPosition(p.x, drawY - 25);
       }
     }
+  }
+
+  /**
+   * Una briciola che si stacca dalla pallina di cacca sfaldata e cade
+   */
+  dropPoopCrumb(x, y) {
+    const crumb = this.add.circle(x + (Math.random() - 0.5) * 6, y + (Math.random() - 0.5) * 6,
+      1 + Math.random() * 1.6, Math.random() < 0.5 ? 0x5b3a1e : 0x7a5230, 1);
+    crumb.setDepth(5);
+    this.tweens.add({
+      targets: crumb,
+      y: crumb.y + 30 + Math.random() * 30,
+      x: crumb.x + (Math.random() - 0.5) * 16,
+      alpha: 0,
+      duration: 600 + Math.random() * 400,
+      ease: 'Quad.easeIn',
+      onComplete: () => crumb.destroy()
+    });
   }
 
   /**
@@ -1059,8 +1090,27 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: splash, scaleX: 3, scaleY: 1.5, alpha: 0, duration: 400, onComplete: () => splash.destroy() });
   }
 
-  showExplosion({ x, y, radius, hits, bomblet, weaponType }) {
+  showExplosion({ x, y, radius, hits, bomblet, weaponType, crumble = 0 }) {
     if (this.soundManager) this.soundManager.onExplosion(weaponType, bomblet);
+    if (crumble > 0) {
+      // Pallina sfaldata: schizzi di cacca su tutta la superficie colpita
+      const count = Math.round(8 + 14 * crumble);
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = radius * (0.3 + Math.random() * 0.8);
+        const blob = this.add.circle(x, y, 1.5 + Math.random() * 2.5, i % 2 ? 0x5b3a1e : 0x7a5230, 1);
+        blob.setDepth(5);
+        this.tweens.add({
+          targets: blob,
+          x: x + Math.cos(a) * d,
+          y: y + Math.sin(a) * d * 0.6,
+          alpha: 0,
+          duration: 700,
+          ease: 'Quad.easeOut',
+          onComplete: () => blob.destroy()
+        });
+      }
+    }
     const explosion = this.add.circle(x, y, radius, 0xff6600, 0.7);
     explosion.setDepth(1);
     this.tweens.add({
@@ -1136,6 +1186,8 @@ export class GameScene extends Phaser.Scene {
     if (view) view.updateSprite();
     if (killed && view) view.fadeOut(this);
     if (this.soundManager) {
+      // Colpito da una roccia: il suo colpo, poi la voce
+      if (material === 'marmo') this.soundManager.onRockHit();
       if (killed) this.soundManager.onDeath();
       else this.soundManager.onDamage(this.soundManager.calculateIntensity(
         Math.ceil(beetle.maxHealth * percent / 100), beetle.maxHealth));
@@ -1190,6 +1242,47 @@ export class GameScene extends Phaser.Scene {
 
     const view = this.beetleViews.get(beetleId);
     if (view && beetle.isDead()) view.fadeOut(this);
+  }
+
+  /**
+   * Scarafaggio spinto fuori dallo schermo: continua a volare via e sparisce
+   */
+  showFlyOff({ beetleId, vx, vy, side }) {
+    const beetle = this.sim.getBeetle(beetleId);
+    const view = this.beetleViews.get(beetleId);
+    if (view && view.container) {
+      view.setAction(null);
+      view.hasFadedOut = true;
+      const others = [view.hpBar, view.hpBarBg, view.nameText].filter(Boolean);
+      if (others.length) this.tweens.add({ targets: others, alpha: 0, duration: 300 });
+      const dir = side < 0 ? -1 : 1;
+      const speed = Math.max(250, Math.abs(vx));
+      this.tweens.add({
+        targets: view.container,
+        x: view.container.x + dir * speed * 0.8,
+        y: view.container.y + Math.min(vy, 0) * 0.4 - 40,
+        rotation: dir * Math.PI * 3,
+        alpha: 0,
+        duration: 800,
+        ease: 'Quad.easeOut'
+      });
+    }
+
+    // Scritta attaccata al bordo da cui è volato via (sempre tutta dentro lo schermo)
+    const edgeX = side < 0 ? 12 : this.gameWidth - 12;
+    const y = Math.max(60, Math.min(this.sim.waterLevel - 40, beetle.position.y - 30));
+    const text = this.add.text(edgeX, y, `${beetle.name} 💀 VOLATO VIA!`, {
+      fontSize: '20px', fill: '#ff0000', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3
+    });
+    text.setOrigin(side < 0 ? 0 : 1, 0.5);
+    text.setDepth(20);
+    this.tweens.add({
+      targets: text,
+      y: y - 50,
+      alpha: 0,
+      duration: 2200,
+      onComplete: () => text.destroy()
+    });
   }
 
   showDrowning({ beetleId }) {
@@ -1383,8 +1476,9 @@ export class GameScene extends Phaser.Scene {
       ease: 'Sine.easeInOut'
     });
 
-    // Pannello turno (in alto a sinistra, sotto il titolo)
-    this.turnText = this.add.text(20, 60, 'Turno 1 - Team Verde', {
+    // Pannello turno: al centro, appena sotto il titolo (richiesta di Aldus);
+    // turno e timer si ricentrano in updateUI quando cambia la larghezza
+    this.turnText = this.add.text(HUD_TURN.x, HUD_TURN.y, 'Turno 1 - Team Verde', {
       fontSize: '18px',
       fill: '#fff',
       fontStyle: 'bold',
@@ -1393,7 +1487,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Timer turno (accanto al turno)
-    this.timerText = this.add.text(200, 60, '10s', {
+    this.timerText = this.add.text(HUD_TURN.x, HUD_TURN.y, '10s', {
       fontSize: '18px',
       fill: '#ffff00',
       fontStyle: 'bold',
@@ -1401,8 +1495,9 @@ export class GameScene extends Phaser.Scene {
       padding: { x: 8, y: 4 }
     });
 
-    // Livello e punti delle squadre (totale della serie, compreso questo livello)
-    this.seriesText = this.add.text(20, 92, '', {
+    // Livello e punti delle squadre (totale della serie, compreso questo livello):
+    // in alto a sinistra, più in alto del turno e sopra il pannello della mira
+    this.seriesText = this.add.text(20, HUD_SERIES_Y, '', {
       fontSize: '14px',
       fill: '#ffffff',
       fontStyle: 'bold',
@@ -1411,7 +1506,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Legenda comandi (in alto a destra, piccola)
-    this.instructionsText = this.add.text(this.gameWidth - 10, 85,
+    this.instructionsText = this.add.text(this.gameWidth - 10, 90,
       '↑↓ Angolo | ←→ Muovi | C Salta | SPAZIO Spara | ENTER Armi | L Carica replay', {
       fontSize: '10px',
       fill: '#888888',
@@ -1481,49 +1576,6 @@ export class GameScene extends Phaser.Scene {
       this.escapeMessage.destroy();
       this.escapeMessage = null;
     }
-  }
-
-  /**
-   * Crea una scia luminosa per il proiettile della pistola
-   */
-  createBulletTrail(projectile) {
-    // La scia viene creata come effetto di particelle semplificate
-    const trail = this.add.graphics();
-    trail.setDepth(4);
-
-    // Aggiorna la scia ad ogni frame
-    let prevPositions = [];
-    const maxTrailLength = 5;
-
-    const trailTimer = this.time.addEvent({
-      delay: 16,
-      callback: () => {
-        if (!projectile || !projectile.active) {
-          // Ferma il timer: prima restava attivo per sempre, uno in più per ogni colpo
-          trailTimer.remove();
-          trail.destroy();
-          return;
-        }
-
-        // Aggiungi posizione corrente
-        prevPositions.push({ x: projectile.x, y: projectile.y });
-
-        // Mantieni solo le ultime N posizioni
-        if (prevPositions.length > maxTrailLength) {
-          prevPositions.shift();
-        }
-
-        // Disegna la scia
-        trail.clear();
-        prevPositions.forEach((pos, i) => {
-          const alpha = (i + 1) / maxTrailLength * 0.5;
-          const size = 2 + (i / maxTrailLength) * 2;
-          trail.fillStyle(0xffff00, alpha);
-          trail.fillCircle(pos.x, pos.y, size);
-        });
-      },
-      loop: true
-    });
   }
 
   /**
@@ -1901,7 +1953,11 @@ export class GameScene extends Phaser.Scene {
   updateUI() {
     const sim = this.sim;
     this.turnText.setText(`Turno ${sim.turn} - Team ${this.teamLabel(sim.teamId)}`);
-    this.timerText.setX(this.turnText.x + this.turnText.width + 10);
+    this.timerText.setText(`${Math.ceil(sim.turnTimeLeft / 1000)}s`);
+    // Turno e timer centrati insieme sotto il titolo
+    const turnWidth = this.turnText.width + HUD_TURN.gap + this.timerText.width;
+    this.turnText.setX(Math.round((this.gameWidth - turnWidth) / 2));
+    this.timerText.setX(this.turnText.x + this.turnText.width + HUD_TURN.gap);
 
     const seconds = Math.ceil(sim.turnTimeLeft / 1000);
     this.timerText.setText(`${seconds}s`);
