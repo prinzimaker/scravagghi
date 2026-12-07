@@ -13,6 +13,7 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/kill/       - Morte
  * /sounds/frust/      - Frustrazione (timeout, miss)
  * /sounds/flyoff/     - Scarafaggio spinto fuori dallo schermo (vola via)
+ * /sounds/rock/hit/   - Una roccia di marmo colpisce uno scarafaggio
  * /sounds/poop/prep/, /sounds/poop/throw/ - Preparazione e lancio della pallina
  * /sounds/bomb/prep/, /sounds/bomb/throw/ - Preparazione e lancio delle bombe
  * /sounds/bomb/bounce/ - Colpo di metallo sordo a ogni rimbalzo della bomba
@@ -360,6 +361,9 @@ export class SoundManager {
   onDeath() {
     this.playFrom(this.library.kill, 'kill');
   }
+
+  /** EVENT: una roccia di marmo colpisce uno scarafaggio (effetto, insieme alla voce) */
+  onRockHit() { this.playEffect('rock-hit'); }
 
   /**
    * EVENT: uno scarafaggio è stato spinto fuori dallo schermo.

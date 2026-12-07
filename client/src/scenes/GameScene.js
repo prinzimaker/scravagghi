@@ -1182,6 +1182,8 @@ export class GameScene extends Phaser.Scene {
     if (view) view.updateSprite();
     if (killed && view) view.fadeOut(this);
     if (this.soundManager) {
+      // Colpito da una roccia: il suo colpo, poi la voce
+      if (material === 'marmo') this.soundManager.onRockHit();
       if (killed) this.soundManager.onDeath();
       else this.soundManager.onDamage(this.soundManager.calculateIntensity(
         Math.ceil(beetle.maxHealth * percent / 100), beetle.maxHealth));

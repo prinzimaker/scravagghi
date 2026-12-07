@@ -39,6 +39,11 @@
     "GRIDO.WAV",
     "VOLO.mp3"
   ],
+  "rock": {
+    "hit": [
+      "COLPITO.mp3"
+    ]
+  },
   "poop": {
     "prep": [
       "SFORZO1.WAV",

@@ -161,6 +161,7 @@ Durante la partita, per ogni evento si sceglie a caso uno dei suoni della catego
 | Il tempo del turno passa: "tic" e "tac" alternati ogni mezzo secondo, da quasi impercettibile a volume pieno con crescita logaritmica (si ferma quando si ferma il tempo) | `clock/tic`, `clock/tac` | 1 suono ciascuno (TIC, TAC) |
 | Il tempo scade e tocca a un altro scarafaggio (GONG) | `clock/gong` | 1 suono (GONG) |
 | Uno scarafaggio spinto fuori dallo schermo vola via e muore (grido) | `flyoff` | 2 suoni scelti da Aldus (GRIDO, VOLO), uno a caso |
+| Una roccia di marmo (che rotola, cade o viene scagliata) colpisce uno scarafaggio | `rock/hit` | 1 suono scelto da Aldus (COLPITO) |
 
 Questi suoni di partenza sono **segnaposto sintetici** (rumore e onde semplici), generati da
 `scripts/generate-effect-sounds.js`: vanno sostituiti con registrazioni vere, dal pannello o
