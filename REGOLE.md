@@ -80,6 +80,17 @@ Se il timer di 10 secondi scade **senza attacco**, il turno termina automaticame
 Circa una partita su quattro si gioca sotto la pioggia (lo decide il campo di gioco, quindi è uguale per tutti i giocatori, anche online e nei replay).
 Con la pioggia il terreno è bagnato e molle: **la bomba a mano rimbalza più bassa e più corta** (a ogni rimbalzo tiene circa il 55% della spinta verso l'alto e l'80% di quella in avanti rispetto al terreno asciutto), quindi si ferma prima. Le altre armi non rimbalzano e non cambiano.
 
+### ❄️ Neve e bomba che scivola
+
+Delle partite in cui non piove, circa una su cinque si gioca con la neve (in tutto circa 15 partite su 100). Come per la pioggia lo decide il campo di gioco, quindi è uguale per tutti, anche online e nei replay.
+Con la neve il cielo è bianco, cadono i fiocchi e il terreno è coperto da uno strato di neve. La neve fresca attutisce il colpo: **la bomba a mano rimbalza poco e poi scivola sul terreno** invece di fermarsi:
+- in discesa accelera, in salita rallenta e può tornare indietro;
+- si ferma solo quando la neve la frena abbastanza (in piano scivola ancora per un bel tratto);
+- se arriva al bordo di un dirupo vola giù, se sbatte contro una parete torna un po' indietro;
+- esplode comunque dopo 5 secondi, anche se sta ancora scivolando.
+
+Le altre armi non rimbalzano e non cambiano. Rocce e scarafaggi si muovono come col sereno.
+
 ### 🪨 Rocce di marmo, frane e schiacciamento
 
 - In ogni partita ci sono **da 8 a 11 rocce di marmo** sepolte nella terra, in posti a caso (sempre gli stessi per lo stesso campo, quindi uguali online e nei replay). Si vedono come macchie bianco-grigie con le venature.

@@ -1,6 +1,10 @@
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 
 /**
+ * Neve (solo grafica, vedi sim/Weather.js): fiocchi bianchi che scendono piano
+ * ondeggiando e spariscono quando toccano il terreno o l'acqua; cielo e
+ * terreno imbiancati sono nello sfondo e in TerrainRenderer.
+ *
  * Pioggia con temporale (solo grafica, vedi sim/Weather.js):
  * - (cielo più scuro e banco di nuvole grigie: nello sfondo, vedi BackgroundRenderer.js)
  * - lampi sullo sfondo: un fulmine dietro le nuvole e il cielo che si illumina
@@ -19,6 +23,7 @@ const DEPTH_FLASH = -4.5;   // lampo: sopra le nuvole, sotto il terreno (0)
 const DEPTH_RAIN = 9;       // sopra terreno e casse, sotto gli scarafaggi (10)
 
 const DROP_SPEED = 620;     // pixel al secondo
+const FLAKE_SPEED = 55;     // pixel al secondo (i fiocchi scendono piano)
 
 export class WeatherView {
   /**
@@ -43,6 +48,16 @@ export class WeatherView {
     this.rng = new DeterministicRandom(seed + 9157);
     this.objects = [];
 
+    if (weather.snowy) {
+      this.time = 0;
+      this.snow = this.track(scene.add.graphics().setDepth(DEPTH_RAIN));
+      const count = Math.round(90 + 130 * weather.intensity);
+      this.flakes = [];
+      for (let i = 0; i < count; i++) {
+        this.flakes.push(this.newFlake(this.rng.nextFloat(-20, waterLevel)));
+      }
+      return;
+    }
     if (!weather.rainy) return;
 
     // Cielo coperto e banco di nuvole sono disegnati nello sfondo (BackgroundRenderer.js)
@@ -70,6 +85,20 @@ export class WeatherView {
   track(object) {
     this.objects.push(object);
     return object;
+  }
+
+  newFlake(y = this.rng.nextFloat(-30, -5)) {
+    const size = this.rng.nextFloat(1, 2.6);
+    return {
+      x: this.rng.nextFloat(-40, this.width + 40),
+      y,
+      size,
+      // i fiocchi più grandi sono "più vicini": scendono un po' più veloci
+      speed: FLAKE_SPEED * this.rng.nextFloat(0.7, 1.1) * (0.7 + size * 0.2),
+      phase: this.rng.nextFloat(0, Math.PI * 2),
+      sway: this.rng.nextFloat(8, 22),
+      alpha: this.rng.nextFloat(0.55, 0.95)
+    };
   }
 
   newDrop(y = this.rng.nextFloat(-60, -10)) {
@@ -145,6 +174,10 @@ export class WeatherView {
    * @param {number} delta - millisecondi dal fotogramma precedente
    */
   update(delta) {
+    if (this.weather.snowy) {
+      this.updateSnow(Math.min(delta, 100) / 1000);
+      return;
+    }
     if (!this.weather.rainy) return;
     const dt = Math.min(delta, 100);
     this.updateLightning(dt);
@@ -211,6 +244,27 @@ export class WeatherView {
     splashes.strokePath();
   }
 
+  updateSnow(seconds) {
+    this.time += seconds;
+    const windX = this.weather.wind * 70;
+    const snow = this.snow;
+    snow.clear();
+    for (const flake of this.flakes) {
+      flake.y += flake.speed * seconds;
+      flake.x += windX * seconds;
+      // Ondeggia a destra e a sinistra mentre scende
+      const x = flake.x + Math.sin(this.time * 1.3 + flake.phase) * flake.sway;
+      if (flake.y >= this.waterLevel || this.hitsGround(x, flake.y)) {
+        Object.assign(flake, this.newFlake());
+        continue;
+      }
+      if (flake.x < -60) flake.x += this.width + 100;
+      else if (flake.x > this.width + 60) flake.x -= this.width + 100;
+      snow.fillStyle(0xffffff, flake.alpha);
+      snow.fillCircle(x, flake.y, flake.size);
+    }
+  }
+
   hitsGround(x, y) {
     if (!this.terrain) return false;
     const ix = Math.round(x);
@@ -222,5 +276,6 @@ export class WeatherView {
     this.objects.forEach(o => o.destroy());
     this.objects = [];
     this.drops = [];
+    this.flakes = [];
   }
 }

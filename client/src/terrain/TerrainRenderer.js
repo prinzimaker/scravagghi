@@ -19,9 +19,12 @@ export class TerrainRenderer {
    * @param {TerrainMask} terrain
    * @param {number} seed - per il rumore dei colori (stesso seed, stessa mappa)
    * @param {string} textureKey
+   * @param {object} [weather] - risultato di weatherForSeed: con la neve la
+   *   superficie è coperta da uno strato bianco al posto dell'erba
    */
-  constructor(scene, terrain, seed = 1, textureKey = 'terrain') {
+  constructor(scene, terrain, seed = 1, textureKey = 'terrain', weather = null) {
     this.noise = new Noise(seed + 101);
+    this.snowy = !!(weather && weather.snowy);
     this.scene = scene;
     this.terrain = terrain;
     this.width = terrain.width;
@@ -63,6 +66,8 @@ export class TerrainRenderer {
       const surfaceY = this.terrain.getGroundY(x);
       // Spessore dell'erba variabile lungo la superficie
       const grassDepth = 3 + Math.floor(n.value1(x / 9) * 3);
+      // Spessore della neve (solo quando nevica): da 6 a 12 pixel, a cumuli
+      const snowDepth = 6 + Math.floor(n.value1(x / 23 + 70) * 7);
 
       for (let y = surfaceY; y < this.height; y++) {
         const depth = y - surfaceY;
@@ -70,13 +75,26 @@ export class TerrainRenderer {
         const blotch = n.fbm2(x / 24, y / 24, 3); // macchie larghe
         let r, g, b;
 
-        if (depth < grassDepth) {
+        if (this.snowy && depth < snowDepth) {
+          // NEVE: bianca, più azzurrina e in ombra verso il basso, qualche
+          // granello che luccica
+          const shadow = depth / snowDepth;
+          const sparkle = grain > 0.97 ? 14 : 0;
+          r = 236 - shadow * 34 + grain * 10 + sparkle;
+          g = 241 - shadow * 28 + grain * 8 + sparkle;
+          b = 250 - shadow * 12 + grain * 4 + sparkle;
+        } else if (this.snowy && depth < snowDepth + 3) {
+          // Erba schiacciata e gelata sotto la neve
+          r = 70 + grain * 16;
+          g = 96 + grain * 18 + blotch * 10;
+          b = 70 + grain * 10;
+        } else if (!this.snowy && depth < grassDepth) {
           // ERBA: verde con riflessi più chiari in alto
           const light = 1 - depth / grassDepth;
           r = 52 + light * 30 + grain * 18;
           g = 128 + light * 45 + grain * 22 + blotch * 15;
           b = 32 + light * 10 + grain * 10;
-        } else if (depth < grassDepth + 9) {
+        } else if (depth < (this.snowy ? snowDepth + 12 : grassDepth + 9)) {
           // TERRICCIO scuro e umido, con radici
           r = 88 + grain * 18 + blotch * 14;
           g = 60 + grain * 12 + blotch * 10;
@@ -178,6 +196,8 @@ export class TerrainRenderer {
    * Fili d'erba sopra la superficie, con qualche fiorellino
    */
   computeGrass() {
+    // Con la neve l'erba è sepolta: niente fili e niente fiori
+    if (this.snowy) return;
     const n = this.noise;
     const flowerColors = [[250, 240, 120], [255, 255, 255], [235, 90, 90], [200, 150, 240]];
 
