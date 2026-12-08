@@ -808,7 +808,7 @@ export class GameScene extends Phaser.Scene {
           // Il mirino del giocatore si chiude da solo; quello del computer qui
           if (this.aimController.isAiming) this.aimController.stopAiming();
           // La dinamite si accende sul posto
-          if (WeaponDefinitions[event.weaponType].launchType === 'place' && this.soundManager) {
+          if (event.placed && this.soundManager) {
             this.soundManager.onBombPrep();
           }
           break;
@@ -1026,11 +1026,12 @@ export class GameScene extends Phaser.Scene {
         repeat: -1
       });
     } else {
-      const placed = weaponDef.launchType === 'place';
-      sprite = this.add.text(x, y, weaponDef.icon, { fontSize: placed ? '24px' : '16px' });
+      // Il candelotto è grande sia posato sia lanciato
+      const big = kind === 'placed' || weaponType === WeaponType.DYNAMITE;
+      sprite = this.add.text(x, y, weaponDef.icon, { fontSize: big ? '24px' : '16px' });
       sprite.setOrigin(0.5);
     }
-    sprite.setDepth(weaponDef.launchType === 'place' ? 15 : 5);
+    sprite.setDepth(kind === 'placed' || weaponType === WeaponType.DYNAMITE ? 15 : 5);
 
     let flame = null;
     if (weaponType === WeaponType.BAZOOKA && sprite.list) flame = sprite.list[1] || null;

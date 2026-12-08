@@ -72,7 +72,7 @@ export const CHAPTERS = [
     id: 'dinamite',
     title: 'Candelotto di dinamite',
     keys: ['SPAZIO', '←', '→'],
-    text: 'Si posa ai piedi ed esplode dopo 5 secondi. Le esplosioni scavano il terreno e scoprono le casse nascoste.'
+    text: 'SPAZIO appena toccato lo posa ai piedi; caricando lo lanci, ma poco lontano. Esplode dopo 5 secondi e scopre le casse nascoste.'
   },
   {
     id: 'bazooka',

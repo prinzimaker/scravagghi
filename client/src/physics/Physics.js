@@ -179,6 +179,12 @@ export class Physics {
             trajectory.push({ x, y, t: time, event: 'stopped' });
             break;
           }
+        } else if (!explodeOnImpact) {
+          // Candelotto lanciato: non rimbalza, si ferma appoggiato dove tocca
+          // (subito prima di entrare nel terreno)
+          impactPoint = { x: prevX, y: prevY };
+          trajectory.push({ x: prevX, y: prevY, t: time, event: 'stopped' });
+          break;
         } else {
           // Impatto finale
           impactPoint = { x, y };

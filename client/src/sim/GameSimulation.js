@@ -686,9 +686,11 @@ export class GameSimulation {
 
     this.phase = 'shooting';
     inventory.useAmmo(weaponType);
-    this.emit('shot', { beetleId: beetle.id, weaponType, angle: shot.angle, power: shot.power });
+    // Dinamite con SPAZIO appena toccato: si posa ai piedi invece di lanciarla
+    const placed = weaponDef.placeBelowPower !== undefined && shot.power < weaponDef.placeBelowPower;
+    this.emit('shot', { beetleId: beetle.id, weaponType, angle: shot.angle, power: shot.power, placed });
 
-    if (weaponDef.launchType === 'place') {
+    if (placed) {
       this.placeDynamite(shot);
     } else if (weaponType === WeaponType.POOP_BALL) {
       // La pallina "cresce" prima del lancio

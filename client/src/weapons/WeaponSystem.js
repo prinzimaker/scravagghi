@@ -72,6 +72,18 @@ export const ROCKET_THRUST = Object.freeze({ distanceFraction: 0.37, rampSeconds
  * - fullDistance: a questa distanza (e oltre) è sfaldata del tutto
  * - maxGrowth: raggio dell'esplosione in più quando è sfaldata del tutto (+60%)
  */
+/**
+ * Candelotto di dinamite lanciato (richiesta di Aldus: "si può lanciare,
+ * anche se il lancio è molto vicino").
+ * - DYNAMITE_THROW_SPEED: velocità a piena carica (px/s). A 45° su terreno
+ *   piano arriva a circa 160 px, poco più di due raggi della sua esplosione
+ *   (la bomba a mano arriva a ~625 px)
+ * - DYNAMITE_PLACE_POWER: sotto questa potenza (SPAZIO appena toccato) il
+ *   candelotto non si lancia, si posa ai piedi come prima
+ */
+export const DYNAMITE_THROW_SPEED = 400;
+export const DYNAMITE_PLACE_POWER = 0.1;
+
 export const POOP_CRUMBLE = Object.freeze({ startDistance: 300, fullDistance: 750, maxGrowth: 0.6 });
 
 /**
@@ -149,14 +161,15 @@ export const WeaponDefinitions = {
   [WeaponType.DYNAMITE]: {
     name: 'Candelotto di Dinamite',
     icon: '🧨',
-    description: 'Posiziona e accendi, esplode dopo 5 sec',
+    description: 'Posalo o lancialo vicino, esplode dopo 5 sec',
     damage: 75, // 75% del max HP per colpo diretto
     maxAmmo: 5,
     startingAmmo: 5,
-    // Fisica del proiettile - non si lancia, si posiziona
-    gravity: 0,
-    maxVelocity: 0,
-    arcFactor: 0,
+    // Fisica del lancio (richiesta di Aldus): si può lanciare, ma molto vicino.
+    // Pesante e senza rimbalzi: dove tocca terra si ferma.
+    gravity: 980,
+    maxVelocity: DYNAMITE_THROW_SPEED,
+    arcFactor: 0.5,
     explosionRadius: 70,
     // Comportamento speciale
     bounces: false,
@@ -164,8 +177,12 @@ export const WeaponDefinitions = {
     delayedExplosion: true,
     explosionDelay: 5000, // 5 secondi
     knockbackMultiplier: 2.5, // Knockback molto forte
+    bombPrep: true, // si accende (suono della miccia) prima del lancio
+    // Con potenza sotto questa soglia (SPAZIO appena toccato) non si lancia:
+    // si posa ai piedi come prima
+    placeBelowPower: DYNAMITE_PLACE_POWER,
     // Tipo di lancio
-    launchType: 'place' // place = posiziona manualmente
+    launchType: 'throw'
   },
 
   [WeaponType.BAZOOKA]: {

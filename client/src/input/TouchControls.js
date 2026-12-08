@@ -56,7 +56,8 @@ function mouseActsAsTouch() {
  * Da dove vuoi il vertice del tiro (dx a destra, up verso l'alto, rispetto
  * allo scarafaggio) ad angolo e potenza.
  * - armi da lancio (arco): il vertice è il punto più alto della parabola
- * - bazooka e dinamite: conta solo la direzione del trascinamento
+ * - bazooka: conta solo la direzione del trascinamento
+ * - dinamite: arco anche lei, ma il lancio è corto (vertice basso e vicino)
  * @returns {{angle:number, power:number}} angolo in gradi, potenza 0..1
  */
 export function apexToShot(dx, up, weaponDef, minAngle = 5, maxAngle = 175) {
