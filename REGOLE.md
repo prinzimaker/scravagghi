@@ -171,6 +171,25 @@ squadre (compresi quelli fatti nel livello in corso).
 Online si va al livello successivo solo quando **tutti e due** i giocatori premono INVIO; se uno dei due
 preme Q la serie finisce per tutti e due.
 
+### 🐜 Formiche (dal livello 3)
+
+Dal **livello 3** della serie (costante `ANTS_FROM_LEVEL` in `client/src/sim/Ants.js`) entrano in campo le formiche:
+
+- entrano dai **bordi destro e sinistro** del campo all'inizio di ogni turno ("Turno N" in alto):
+  turni 1-3 **una per lato**, turni 4-5 **due per lato**, turno 6 **tre per lato**, dal turno 7
+  **due in più per lato** a ogni turno (5, 7, 9, ...); al massimo 80 formiche in campo;
+- vanno sempre verso lo **scarafaggio di turno**: quando il turno passa, cambiano direzione;
+- camminano veloci come uno scarafaggio, non saltano e **si arrampicano su qualunque terreno o roccia**
+  (sull'acqua galleggiano);
+- una formica sopra uno scarafaggio lo **morde**: ogni morso toglie il **3%** della vita, al massimo un
+  morso al secondo per formica. Si sente un grido ("ahi", "ahie", "uhi") e il rumore del morso
+  (menu 5 Esclamazioni: categorie "Morso di formica");
+- i morsi non danno punti a nessuno; le **esplosioni uccidono le formiche** vicine;
+- se le formiche uccidono **l'ultimo scarafaggio della squadra di turno** nessuno vince: il livello
+  **si ripete** sullo stesso campo e i punti fatti nel tentativo perso non contano.
+
+Prove: `?livello=3` nell'indirizzo fa partire la serie dal livello 3.
+
 ---
 
 ### ⚖️ Filosofia del Turno

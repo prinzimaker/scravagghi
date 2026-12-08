@@ -76,6 +76,7 @@ export function snapshotGameState(sim) {
       vx: round(r.vx),
       vy: round(r.vy)
     })) : [],
+    ants: sim.ants ? sim.ants.ants.map(a => ({ id: a.id, x: round(a.x), y: round(a.y), bite: a.biteWait })) : [],
     terrainHash: fnv1a(sim.terrain.data)
   };
 }

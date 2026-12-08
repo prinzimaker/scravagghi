@@ -59,6 +59,11 @@ function generateManifest() {
     rock: {
       hit: getAudioFiles(path.join(SOUNDS_DIR, 'rock/hit'))
     },
+    // Formiche (livelli avanzati): grido del morso e rumore del morso
+    ant: {
+      ouch: getAudioFiles(path.join(SOUNDS_DIR, 'ant/ouch')),
+      bite: getAudioFiles(path.join(SOUNDS_DIR, 'ant/bite'))
+    },
     // Effetti: preparazione e lancio di pallina e bombe, passi
     poop: {
       prep: getAudioFiles(path.join(SOUNDS_DIR, 'poop/prep')),
@@ -96,6 +101,7 @@ function generateManifest() {
     manifest.byte.hig.length +
     manifest.kill.length +
     manifest.frust.length +
+    manifest.ant.ouch.length + manifest.ant.bite.length +
     manifest.poop.prep.length + manifest.poop.throw.length +
     manifest.bomb.prep.length + manifest.bomb.throw.length + manifest.bomb.bounce.length +
     manifest.boom.bomb.length + manifest.boom.dynamite.length +
