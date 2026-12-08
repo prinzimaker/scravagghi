@@ -264,3 +264,31 @@ test('tra un turno e l\'altro le formiche non mordono nessuno', () => {
   }
   assert.equal(active.health, health);
 });
+
+test('dopo che lo scarafaggio di turno ha sparato le formiche non lo mordono più', () => {
+  const sim = antSim(777);
+  const active = sim.activeBeetle;
+  sim.queueAction({ type: 'shoot', weapon: WeaponType.BAZOOKA, angle: 45, power: 0.1 });
+  sim.step(NO_INPUT);
+  assert.notEqual(sim.phase, 'aiming');
+  const ant = sim.ants.ants[0];
+  const health = active.health;
+  for (let i = 0; i < 30 && sim.phase !== 'aiming'; i++) {
+    ant.x = active.position.x;
+    ant.y = active.position.y - 1;
+    ant.biteWait = 0;
+    sim.step(NO_INPUT);
+    assert.ok(!sim.drainEvents().some(e => e.type === 'antBite'), 'morso dopo lo sparo');
+  }
+});
+
+test('prima dello sparo le formiche mordono lo scarafaggio di turno', () => {
+  const sim = antSim(777);
+  const active = sim.activeBeetle;
+  const ant = sim.ants.ants[0];
+  ant.x = active.position.x;
+  ant.y = active.position.y - 1;
+  ant.biteWait = 0;
+  sim.step(NO_INPUT);
+  assert.ok(sim.drainEvents().some(e => e.type === 'antBite' && e.beetleId === active.id));
+});
