@@ -1,5 +1,5 @@
 import { TerrainMask } from '../terrain/TerrainMask.js';
-import { weatherForSeed, bounceSurface } from './Weather.js';
+import { weatherForSeed, gameSurface, SnowCover } from './Weather.js';
 import { BeetlePhysics } from '../physics/BeetlePhysics.js';
 import { Physics } from '../physics/Physics.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
@@ -68,7 +68,6 @@ export class GameSimulation {
     // Il tempo dipende dal seed: con la pioggia i rimbalzi sono più morbidi
     this.meteo = meteo === 'pioggia' || meteo === 'neve' || meteo === 'sereno' ? meteo : null;
     this.weather = weatherForSeed(seed, this.meteo);
-    this.surface = bounceSurface(this.weather);
     this.width = width;
     this.height = height;
     this.waterLevel = height - 40;
@@ -102,6 +101,10 @@ export class GameSimulation {
     // Rocce di marmo sepolte; con la pioggia i massi scivolano sul fango
     this.marbleRocks = rocks ? placeMarbleRocks(this.terrain, seed, this.waterLevel) : [];
     this.rocks = new RockField(this.terrain, { waterLevel: this.waterLevel, ground: rockGround(this.weather) });
+    // Con la neve: dove c'è ancora la neve la bomba a mano scivola, sulla terra
+    // scoperta dalle esplosioni si comporta come sul bagnato
+    this.snowCover = this.weather.snowy ? new SnowCover(this.terrain, seed) : null;
+    this.surface = gameSurface(this.weather, this.snowCover);
     this.physics = new BeetlePhysics(this.terrain, this.waterLevel);
     this.crates = new CrateField(this.terrain, this.physics, seed, (type, data) => this.emit(type, data));
     this.beetles = this.createBeetles();

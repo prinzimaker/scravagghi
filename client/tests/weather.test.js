@@ -90,7 +90,7 @@ test('il registro ricorda il tempo forzato con ?meteo e si rigioca uguale', () =
 });
 
 // --- Neve: la bomba a mano scivola ---
-import { SNOW_SURFACE, SNOW_CHANCE } from '../src/sim/Weather.js';
+import { SNOW_SURFACE, SNOW_CHANCE, SnowCover, gameSurface, SNOW_MIN_DEPTH } from '../src/sim/Weather.js';
 
 test('nevica in circa una partita serena su cinque, e le partite piovose restano quelle di prima', () => {
   let snowy = 0;
@@ -113,8 +113,11 @@ test('?meteo=neve forza la neve, e la superficie diventa innevata', () => {
   assert.equal(w.rainy, false);
   assert.ok(w.intensity >= 0.5 && w.intensity <= 1);
   assert.equal(bounceSurface(w), SNOW_SURFACE);
-  assert.equal(new GameSimulation({ seed: 4242, meteo: 'neve' }).surface, SNOW_SURFACE);
-  assert.equal(new GameSimulation({ seed: 8 }).surface, SNOW_SURFACE);
+  for (const sim of [new GameSimulation({ seed: 4242, meteo: 'neve' }), new GameSimulation({ seed: 8 })]) {
+    assert.equal(sim.surface.slide, SNOW_SURFACE.slide);
+    assert.equal(sim.surface.cover, sim.snowCover);
+  }
+  assert.equal(new GameSimulation({ seed: 4242 }).snowCover, null);
 });
 
 test('sulla neve la bomba smette presto di rimbalzare, scivola più lontano e poi si ferma', () => {
@@ -169,6 +172,66 @@ test('con la neve la partita resta deterministica e il registro la rigioca ugual
   assert.equal(json.meteo, 'neve');
   const result = runReplay(json);
   assert.ok(result.ok, result.error);
-  assert.equal(result.sim.surface, SNOW_SURFACE);
+  assert.equal(result.sim.surface.slide, SNOW_SURFACE.slide);
   assert.equal(result.sim.hash(), a.sim.hash());
+});
+
+// --- Neve solo dove c'è ancora: nei crateri la terra è bagnata ---
+
+function snowyFlat() {
+  const terrain = flatGround();
+  const cover = new SnowCover(terrain, 4242);
+  return { terrain, cover, surface: gameSurface(weatherForSeed(1, 'neve'), cover) };
+}
+
+test('la neve copre lo strato in alto; sotto, nel marmo e dopo uno scavo no', () => {
+  const { terrain, cover } = snowyFlat();
+  for (let x = 0; x < 1200; x += 37) {
+    assert.equal(cover.top[x], 400);
+    assert.ok(cover.depth[x] >= SNOW_MIN_DEPTH && cover.depth[x] <= SNOW_MIN_DEPTH + 6);
+    assert.equal(cover.isSnow(x, 400), true);
+    assert.equal(cover.isSnow(x, 399), false);
+    assert.equal(cover.isSnow(x, 400 + cover.depth[x]), false);
+  }
+  // Uno scavo toglie la neve: la terra che resta sotto non è innevata
+  for (let x = 500; x < 600; x++) for (let y = 400; y < 440; y++) terrain.setPixel(x, y, false);
+  assert.equal(cover.isSnow(550, 440), false);
+  assert.equal(cover.isSnow(450, 400), true);
+  // Sempre uguale con lo stesso seed
+  assert.deepEqual(new SnowCover(flatGround(), 4242).depth, cover.depth);
+});
+
+test('sulla terra scoperta di un cratere la bomba rimbalza e si ferma come sul bagnato', () => {
+  const grenade = WeaponDefinitions[WeaponType.GRENADE];
+  const end = r => r.trajectory[r.trajectory.length - 1];
+  const count = (r, ev) => r.trajectory.filter(p => p.event === ev).length;
+  // Tutta la neve tolta (scavo di 20 px su tutto il campo): uguale al bagnato
+  const { terrain, surface } = snowyFlat();
+  for (let x = 0; x < 1200; x++) for (let y = 400; y < 420; y++) terrain.setPixel(x, y, false);
+  const bare = Physics.simulateShot(100, 300, 45, 0.5, 0, terrain, [], null, grenade, surface);
+  const lower = flatGround();
+  for (let x = 0; x < 1200; x++) for (let y = 400; y < 420; y++) lower.setPixel(x, y, false);
+  const wet = Physics.simulateShot(100, 300, 45, 0.5, 0, lower, [], null, grenade, WET_BOUNCE);
+  assert.equal(count(bare, 'slide'), 0);
+  assert.deepEqual(bare.trajectory, wet.trajectory);
+  // Con la neve intatta invece scivola e va più lontano
+  const { terrain: t2, surface: s2 } = snowyFlat();
+  const snow = Physics.simulateShot(100, 300, 45, 0.5, 0, t2, [], null, grenade, s2);
+  assert.ok(count(snow, 'slide') > 20);
+  assert.ok(end(snow).x > end(bare).x + 50, `${end(snow).x} vs ${end(bare).x}`);
+});
+
+test('se scivolando arriva su un tratto senza neve si ferma presto', () => {
+  const grenade = WeaponDefinitions[WeaponType.GRENADE];
+  const end = r => r.trajectory[r.trajectory.length - 1];
+  const { terrain, cover, surface } = snowyFlat();
+  const free = Physics.simulateShot(100, 300, 45, 0.5, 0, terrain, [], null, grenade, surface);
+  const firstSlide = free.trajectory.find(p => p.event === 'slide');
+  const gapFrom = Math.round(firstSlide.x) + 40;
+  // Toglie solo la neve (lo strato) da gapFrom in poi: il terreno resta in piano
+  for (let x = gapFrom; x < 1200; x++) cover.depth[x] = 0;
+  const stopped = Physics.simulateShot(100, 300, 45, 0.5, 0, terrain, [], null, grenade, surface);
+  assert.ok(end(stopped).x < end(free).x - 50, `${end(stopped).x} vs ${end(free).x}`);
+  assert.ok(end(stopped).x > gapFrom - 5, 'sulla neve scivola ancora');
+  assert.equal(end(stopped).event, 'stopped');
 });

@@ -39,8 +39,62 @@ export const WET_BOUNCE = Object.freeze({ normal: 0.55, tangent: 0.8 });
 export const SNOW_SURFACE = Object.freeze({
   normal: 0.35,
   tangent: 0.97,
-  slide: Object.freeze({ friction: 0.15, startSpeed: 90, wallBounce: 0.3 })
+  // bareFriction: attrito sulla terra scoperta (crateri), dove la neve non c'è più
+  slide: Object.freeze({ friction: 0.15, bareFriction: 0.6, startSpeed: 90, wallBounce: 0.3 }),
+  // Dove un'esplosione ha tolto la neve la terra sotto è bagnata: come con la pioggia
+  bare: WET_BOUNCE
 });
+
+/** Spessore dello strato di neve: da SNOW_MIN_DEPTH a SNOW_MIN_DEPTH + 6 pixel, a cumuli */
+export const SNOW_MIN_DEPTH = 6;
+
+/**
+ * Dove c'è la neve. Si fissa all'inizio della partita: in ogni colonna lo
+ * strato parte dalla superficie di allora (top) ed è spesso depth pixel.
+ * Un pixel di terra è innevato solo se sta ancora dentro quello strato:
+ * dove un'esplosione ha scavato più in basso esce la terra (bagnata).
+ * Il marmo non è mai innevato. Dipende solo dal seed e dal terreno iniziale,
+ * quindi è uguale nei replay e online; TerrainRenderer usa gli stessi numeri.
+ */
+export class SnowCover {
+  constructor(terrain, seed) {
+    this.terrain = terrain;
+    this.width = terrain.width;
+    this.top = new Int16Array(terrain.width);
+    this.depth = new Uint8Array(terrain.width);
+    const STEP = 23; // larghezza media di un cumulo
+    for (let x = 0; x < terrain.width; x++) {
+      this.top[x] = terrain.getGroundY(x);
+      const k = Math.floor(x / STEP);
+      const f = x / STEP - k;
+      const t = f * f * (3 - 2 * f);
+      const a = mix(seed, 1000 + k);
+      const b = mix(seed, 1001 + k);
+      this.depth[x] = SNOW_MIN_DEPTH + Math.floor((a + (b - a) * t) * 7);
+    }
+  }
+
+  /** Il pixel (x, y) è terra coperta di neve? */
+  isSnow(x, y) {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    if (ix < 0 || ix >= this.width || iy < 0 || iy >= this.terrain.height) return false;
+    if (this.terrain.data[iy * this.width + ix] !== 1) return false; // vuoto o marmo
+    const top = this.top[ix];
+    return iy >= top && iy < top + this.depth[ix];
+  }
+}
+
+/**
+ * Superficie per la partita: come bounceSurface, ma con la neve aggiunge
+ * dove la neve c'è ancora (cover), così sulla terra scoperta la bomba si
+ * comporta come sul bagnato
+ */
+export function gameSurface(weather, cover) {
+  const surface = bounceSurface(weather);
+  if (surface === SNOW_SURFACE && cover) return Object.freeze({ ...SNOW_SURFACE, cover });
+  return surface;
+}
 
 /**
  * Superficie per i rimbalzi: null col sereno (fisica di sempre), WET_BOUNCE se

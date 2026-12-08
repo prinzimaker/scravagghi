@@ -21,10 +21,13 @@ export class TerrainRenderer {
    * @param {string} textureKey
    * @param {object} [weather] - risultato di weatherForSeed: con la neve la
    *   superficie è coperta da uno strato bianco al posto dell'erba
+   * @param {object} [snowCover] - SnowCover della simulazione: lo spessore della
+   *   neve disegnata è lo stesso che usa la fisica (la bomba scivola solo lì)
    */
-  constructor(scene, terrain, seed = 1, textureKey = 'terrain', weather = null) {
+  constructor(scene, terrain, seed = 1, textureKey = 'terrain', weather = null, snowCover = null) {
     this.noise = new Noise(seed + 101);
     this.snowy = !!(weather && weather.snowy);
+    this.snowCover = snowCover;
     this.scene = scene;
     this.terrain = terrain;
     this.width = terrain.width;
@@ -67,7 +70,7 @@ export class TerrainRenderer {
       // Spessore dell'erba variabile lungo la superficie
       const grassDepth = 3 + Math.floor(n.value1(x / 9) * 3);
       // Spessore della neve (solo quando nevica): da 6 a 12 pixel, a cumuli
-      const snowDepth = 6 + Math.floor(n.value1(x / 23 + 70) * 7);
+      const snowDepth = this.snowCover ? this.snowCover.depth[x] : 6 + Math.floor(n.value1(x / 23 + 70) * 7);
 
       for (let y = surfaceY; y < this.height; y++) {
         const depth = y - surfaceY;
