@@ -1,14 +1,27 @@
 // Formiche dei livelli avanzati: `npm test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GameSimulation, NO_INPUT } from '../src/sim/GameSimulation.js';
-import { ANTS_FROM_LEVEL, ANT_BITE_PERCENT, ANT_BITE_TICKS, antsPerSide, antsInLevel } from '../src/sim/Ants.js';
+import { GameSimulation, NO_INPUT, SIM_HZ } from '../src/sim/GameSimulation.js';
+import { ANTS_FROM_LEVEL, ANT_BITE_PERCENT, ANT_BITE_TICKS, antsPerSide, antsInLevel, antsDelaySeconds } from '../src/sim/Ants.js';
 import { ReplayRecorder, runReplay } from '../src/sim/Replay.js';
 import { newSeries, levelResult, advanceSeries } from '../src/sim/Series.js';
 import { DeterministicRandom } from '../src/utils/DeterministicRandom.js';
 import { WeaponType } from '../src/weapons/WeaponSystem.js';
 
 console.log = () => {};
+
+/**
+ * Livello con le formiche che entrano subito (senza aspettare il ritardo):
+ * entrano al primo passo
+ */
+function antSim(seed, level = 3) {
+  const sim = new GameSimulation({ seed, level });
+  sim.antsStartTick = 0;
+  sim.start();
+  sim.step(NO_INPUT);
+  sim.drainEvents();
+  return sim;
+}
 
 /** Lascia passare il tempo senza fare niente (i turni scadono da soli) */
 function idle(sim, ticks) {
@@ -29,30 +42,43 @@ test('le formiche ci sono solo dal livello 3', () => {
   assert.ok(new GameSimulation({ seed: 777, level: 3 }).ants);
 });
 
-test('al primo turno entra una formica per lato, dai bordi', () => {
+test('le prime formiche arrivano dopo 120 s al livello 3, 5 s prima a ogni livello', () => {
+  assert.equal(antsDelaySeconds(3), 120);
+  assert.equal(antsDelaySeconds(4), 115);
+  assert.equal(antsDelaySeconds(5), 110);
+  assert.equal(antsDelaySeconds(20), 35);
+  assert.equal(antsDelaySeconds(21), 30);
+  assert.equal(antsDelaySeconds(50), 30); // mai prima di 30 s
+
   const sim = new GameSimulation({ seed: 777, level: 3 });
   sim.start();
+  idle(sim, 120 * SIM_HZ - 1);
+  assert.equal(sim.ants.ants.length, 0);
+  sim.step(NO_INPUT);
   const events = sim.drainEvents();
-  assert.ok(events.some(e => e.type === 'antsEntered' && e.count === 2));
+  assert.ok(events.some(e => e.type === 'antsEntered' && e.count === 2 && e.wave === 1));
   const ants = sim.ants.ants;
   assert.equal(ants.length, 2);
   assert.ok(ants.some(a => a.x < 0));
   assert.ok(ants.some(a => a.x > sim.width));
+});
 
-  // Al secondo scarafaggio dello stesso turno non ne entrano altre
+test('dopo la prima entrata ne entrano altre a ogni nuovo turno, non a ogni scarafaggio', () => {
+  const sim = antSim(777);
+  assert.equal(sim.ants.ants.length, 2);
+  // Tocca all'altra squadra nello stesso turno: niente formiche nuove
   idle(sim, 60 * 13);
   assert.equal(sim.teamId, 1);
   assert.equal(sim.ants.ants.length, 2);
-  // Al turno 2 sì
+  // Turno nuovo: seconda entrata (ancora una per lato)
   idle(sim, 60 * 13);
   assert.equal(sim.turn, 2);
+  assert.equal(sim.antsWave, 2);
   assert.equal(sim.ants.ants.length, 4);
 });
 
 test('le formiche vanno verso lo scarafaggio di turno, superano il terreno e mordono il 3%', () => {
-  const sim = new GameSimulation({ seed: 4242, level: 3 });
-  sim.start();
-  sim.drainEvents();
+  const sim = antSim(4242);
   const target = sim.activeBeetle;
   const left = sim.ants.ants.find(a => a.x < 0);
   const startDistance = Math.abs(target.position.x - left.x);
@@ -79,8 +105,7 @@ test('le formiche vanno verso lo scarafaggio di turno, superano il terreno e mor
 });
 
 test('cambiato il turno, le formiche vanno verso l\'altro scarafaggio', () => {
-  const sim = new GameSimulation({ seed: 777, level: 3 });
-  sim.start();
+  const sim = antSim(777);
   idle(sim, 60 * 13);
   const target = sim.activeBeetle;
   assert.equal(target.team_id, 1);
@@ -91,9 +116,7 @@ test('cambiato il turno, le formiche vanno verso l\'altro scarafaggio', () => {
 });
 
 test('un\'esplosione uccide le formiche vicine', () => {
-  const sim = new GameSimulation({ seed: 777, level: 3 });
-  sim.start();
-  sim.drainEvents();
+  const sim = antSim(777);
   const ant = sim.ants.ants[0];
   ant.x = 600;
   ant.y = sim.ants.surfaceY(600);
@@ -103,9 +126,7 @@ test('un\'esplosione uccide le formiche vicine', () => {
 });
 
 test('se le formiche uccidono l\'ultimo della squadra di turno nessuno vince e il livello si ripete', () => {
-  const sim = new GameSimulation({ seed: 777, level: 3 });
-  sim.start();
-  sim.drainEvents();
+  const sim = antSim(777);
   const active = sim.activeBeetle;
   // Il compagno è già morto, a quello di turno resta poca vita
   sim.beetles.filter(b => b.team_id === active.team_id && b !== active).forEach(b => b.takeDamage(9999));
@@ -133,9 +154,7 @@ test('se le formiche uccidono l\'ultimo della squadra di turno nessuno vince e i
 });
 
 test('se muore uno scarafaggio di turno ma la squadra ne ha altri si va avanti', () => {
-  const sim = new GameSimulation({ seed: 777, level: 3 });
-  sim.start();
-  sim.drainEvents();
+  const sim = antSim(777);
   const active = sim.activeBeetle;
   active.health = 2;
   const ant = sim.ants.ants[0];
@@ -154,7 +173,7 @@ test('con le formiche stessa partita = stessa impronta, e il replay si rigioca u
     const bot = new DeterministicRandom(99);
     sim.start();
     let input = { ...NO_INPUT };
-    while (sim.phase !== 'gameOver' && sim.tick < 60 * 120) {
+    while (sim.phase !== 'gameOver' && sim.tick < 60 * 150) {
       if (sim.phase === 'aiming' && bot.nextInt(0, 400) === 0) {
         sim.queueAction({ type: 'shoot', weapon: WeaponType.GRENADE, angle: bot.nextInt(20, 160), power: bot.nextInt(30, 90) / 100 });
       }

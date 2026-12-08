@@ -175,9 +175,13 @@ preme Q la serie finisce per tutti e due.
 
 Dal **livello 3** della serie (costante `ANTS_FROM_LEVEL` in `client/src/sim/Ants.js`) entrano in campo le formiche:
 
-- entrano dai **bordi destro e sinistro** del campo all'inizio di ogni turno ("Turno N" in alto):
-  turni 1-3 **una per lato**, turni 4-5 **due per lato**, turno 6 **tre per lato**, dal turno 7
-  **due in più per lato** a ogni turno (5, 7, 9, ...); al massimo 80 formiche in campo;
+- **non entrano subito**: le prime arrivano dopo **120 secondi** di gioco al livello 3, e a ogni livello
+  successivo **5 secondi prima** (115 s al livello 4, 110 s al 5, ...), mai prima di 30 secondi
+  (`antsDelaySeconds` in `client/src/sim/Ants.js`);
+- entrano dai **bordi destro e sinistro** del campo: la prima volta quando scade il tempo (anche a metà
+  turno), poi all'inizio di ogni nuovo turno ("Turno N" in alto). Entrate 1-3 **una per lato**,
+  4-5 **due per lato**, 6 **tre per lato**, dalla 7 **due in più per lato** ogni volta (5, 7, 9, ...);
+  al massimo 80 formiche in campo;
 - vanno sempre verso lo **scarafaggio di turno**: quando il turno passa, cambiano direzione;
 - camminano veloci come uno scarafaggio, non saltano e **si arrampicano su qualunque terreno o roccia**
   (sull'acqua galleggiano);
@@ -188,7 +192,7 @@ Dal **livello 3** della serie (costante `ANTS_FROM_LEVEL` in `client/src/sim/Ant
 - se le formiche uccidono **l'ultimo scarafaggio della squadra di turno** nessuno vince: il livello
   **si ripete** sullo stesso campo e i punti fatti nel tentativo perso non contano.
 
-Prove: `?livello=3` nell'indirizzo fa partire la serie dal livello 3.
+Prove: `?livello=3` nell'indirizzo fa partire la serie dal livello 3 (con `?livello=21` le formiche arrivano dopo 30 s).
 
 ---
 

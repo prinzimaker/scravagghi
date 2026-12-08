@@ -11,6 +11,22 @@
 /** Livello della serie da cui compaiono le formiche */
 export const ANTS_FROM_LEVEL = 3;
 
+/** Secondi di gioco prima che entrino le prime formiche, al livello ANTS_FROM_LEVEL */
+export const ANTS_FIRST_DELAY_S = 120;
+/** A ogni livello successivo le formiche arrivano questi secondi prima */
+export const ANTS_DELAY_STEP_S = 5;
+/** Non arrivano mai prima di così (secondi) */
+export const ANTS_MIN_DELAY_S = 30;
+
+/**
+ * Dopo quanti secondi di gioco entrano le prime formiche in questo livello:
+ * livello 3 → 120 s, 4 → 115 s, 5 → 110 s, ... mai meno di 30 s
+ */
+export function antsDelaySeconds(level) {
+  const steps = Math.max(0, level - ANTS_FROM_LEVEL);
+  return Math.max(ANTS_MIN_DELAY_S, ANTS_FIRST_DELAY_S - ANTS_DELAY_STEP_S * steps);
+}
+
 /** Velocità in piano, come lo scarafaggio che cammina (px al secondo) */
 export const ANT_SPEED = 80;
 /** Velocità su per le pareti (px al secondo) */
@@ -32,9 +48,10 @@ export const ANT_WIDTH = 13;
 export const ANT_HEIGHT = 7;
 
 /**
- * Quante formiche entrano da OGNI lato all'inizio del turno `turn`
- * (il "Turno N" scritto in alto, che aumenta quando hanno giocato tutte e due le squadre):
- * turni 1-3: 1 · turni 4-5: 2 · turno 6: 3 · dal 7: 2 in più ogni turno (5, 7, 9, ...)
+ * Quante formiche entrano da OGNI lato alla `wave`-esima entrata.
+ * La prima entrata è quando scade il ritardo (antsDelaySeconds), le altre
+ * all'inizio di ogni "Turno N" successivo:
+ * entrate 1-3: 1 · 4-5: 2 · 6: 3 · dalla 7: 2 in più ogni volta (5, 7, 9, ...)
  */
 export function antsPerSide(turn) {
   if (turn <= 3) return 1;
