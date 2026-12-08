@@ -1,7 +1,8 @@
 /**
  * Formiche: dai livelli avanzati entrano dai bordi destro e sinistro del
- * campo e vanno verso lo scarafaggio di turno. Si arrampicano su qualunque
- * terreno o roccia (non saltano) e mordono solo lo scarafaggio di turno.
+ * campo e vanno verso lo scarafaggio di turno. Camminano sempre attaccate al
+ * contorno del terreno (pareti, sporgenze a testa in giù), non saltano e non
+ * volano, e mordono solo lo scarafaggio di turno.
  *
  * Solo dati e regole, niente Phaser: fa parte della simulazione
  * deterministica (stessi input = stesse formiche, anche online e nei replay).
@@ -44,6 +45,9 @@ export const MAX_ANTS = 80;
 /** Distanza tra due formiche che entrano dallo stesso lato (px, in fila) */
 const ENTRY_GAP = 18;
 
+/** Direzioni di cammino: est, sud, ovest, nord (y verso il basso) */
+const HEADINGS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
 export const ANT_WIDTH = 13;
 export const ANT_HEIGHT = 7;
 
@@ -80,12 +84,35 @@ export class AntColony {
   }
 
   /**
-   * Altezza su cui camminano le formiche nella colonna x: la cima del terreno
-   * (sull'acqua galleggiano e passano). Fuori dal campo vale il bordo.
+   * Il pixel (x, y) è pieno per le formiche? Terreno, marmo, la superficie
+   * dell'acqua (ci camminano sopra) e il fondo. Fuori dal campo a destra e
+   * a sinistra vale la colonna del bordo (le formiche entrano da lì).
+   */
+  solid(x, y) {
+    if (y < 0) return false;
+    if (y >= this.waterLevel) return true;
+    const col = Math.max(0, Math.min(this.width - 1, x));
+    return this.terrain.isSolid(col, y);
+  }
+
+  /**
+   * Prima riga piena dall'alto nella colonna x (la cima del terreno o l'acqua)
    */
   surfaceY(x) {
     const col = Math.max(0, Math.min(this.width - 1, Math.floor(x)));
     return Math.min(this.terrain.getGroundY(col), this.waterLevel);
+  }
+
+  /**
+   * C'è qualcosa di pieno attorno al pixel (8 vicini)? Se no la formica è nel vuoto e cade
+   */
+  touchesGround(x, y) {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((dx || dy) && this.solid(x + dx, y + dy)) return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -98,7 +125,13 @@ export class AntColony {
       for (const side of [-1, 1]) {
         if (this.ants.length >= MAX_ANTS) return added;
         const x = side < 0 ? -4 - i * ENTRY_GAP : this.width + 3 + i * ENTRY_GAP;
-        const ant = { id: this.nextId++, x, y: this.surfaceY(x), dir: -side, biteWait: 0, climbing: false };
+        const y = this.surfaceY(x) - 1;
+        // hand 1: terreno a destra (va verso destra sopra il terreno), -1: a sinistra
+        const hand = side < 0 ? 1 : -1;
+        const ant = {
+          id: this.nextId++, x, y, hand, heading: side < 0 ? 0 : 2,
+          fx: hand, fy: 0, budget: 0, lastVertical: false, biteWait: 0
+        };
         this.ants.push(ant);
         added.push(ant);
       }
@@ -113,14 +146,8 @@ export class AntColony {
    */
   step(target) {
     const bites = [];
-    const walk = ANT_SPEED / 60;
-    const climb = ANT_CLIMB_SPEED / 60;
-
     for (const ant of this.ants) {
-      const dx = target ? target.position.x - ant.x : 0;
-      const dir = Math.abs(dx) < 1 ? 0 : Math.sign(dx);
-      if (dir !== 0) ant.dir = dir;
-      this.move(ant, dir, Math.min(walk, Math.abs(dx)), climb);
+      this.move(ant, target);
 
       if (ant.biteWait > 0) ant.biteWait--;
       if (ant.biteWait === 0) {
@@ -135,52 +162,71 @@ export class AntColony {
   }
 
   /**
-   * Movimento lungo la superficie: in piano cammina, davanti a una parete
-   * si arrampica, da un gradino scende, se resta sepolta risale.
+   * Movimento: la formica cammina SEMPRE attaccata al contorno del terreno,
+   * pixel per pixel, tenendo il terreno da un lato (regola della mano sulla
+   * parete): in piano, su per le pareti e a testa in giù sotto le sporgenze.
+   * Non salta e non vola: cade solo se sotto di lei non c'è più niente.
    */
-  move(ant, dir, distance, climb) {
-    const here = this.surfaceY(ant.x);
-    ant.climbing = false;
-
-    // Sepolta (terra caduta addosso): risale in superficie
-    if (ant.y > here + 0.5) {
-      ant.y = Math.max(here, ant.y - climb);
+  move(ant, target) {
+    // Sepolta (terra caduta addosso): risale scavando
+    if (this.solid(ant.x, ant.y)) {
+      ant.y -= 1;
+      ant.budget = 0;
       return;
     }
-
-    // Parete davanti: si arrampica e in cima fa il passo
-    if (dir !== 0) {
-      const ahead = this.surfaceY(ant.x + dir);
-      if (ahead < ant.y - 1.5) {
-        ant.climbing = true;
-        ant.y = Math.max(ahead, ant.y - climb);
-        // Arrivata quasi in cima: fa il passo e si rimette in piano
-        if (ant.y - ahead <= 1.5) {
-          ant.x += dir;
-          ant.y = ahead;
-        }
-        return;
-      }
-    }
-
-    // Vuoto sotto (gradino o buco): cade
-    if (ant.y < here - 0.5) {
-      ant.y = Math.min(here, ant.y + ANT_FALL_STEP);
+    // Nel vuoto (il terreno sotto è saltato): cade
+    if (!this.touchesGround(ant.x, ant.y)) {
+      for (let i = 0; i < ANT_FALL_STEP && !this.touchesGround(ant.x, ant.y); i++) ant.y += 1;
+      ant.heading = 1;
+      ant.budget = 0;
       return;
     }
+    if (!target) return;
 
-    // Cammina, un pixel alla volta, fermandosi davanti a una parete
-    let left = distance;
-    while (left > 0) {
-      const stepLen = Math.min(1, left);
-      const nextX = ant.x + dir * stepLen;
-      const ground = this.surfaceY(nextX);
-      if (ground < ant.y - 1.5) break; // parete: si arrampica dal prossimo passo
-      ant.x = nextX;
-      if (ground <= ant.y + 2) ant.y = ground; // piccoli dislivelli: li segue
-      else break;                              // gradino: cade dal prossimo passo
-      left -= stepLen;
+    // Da che parte del contorno andare: verso destra o verso sinistra del campo
+    const dx = target.position.x - ant.x;
+    if (Math.abs(dx) < 1 && touches(ant, target)) return; // arrivata
+    const want = Math.abs(dx) < 2 ? ant.hand : Math.sign(dx);
+    if (want !== ant.hand) {
+      ant.hand = want;
+      ant.heading = (ant.heading + 2) % 4; // si gira
     }
+
+    ant.budget = Math.min(2, ant.budget + ANT_SPEED / 60);
+    let guard = 0;
+    while (ant.budget > 0 && guard++ < 6) {
+      const moved = this.contourStep(ant);
+      if (!moved) break;
+      const vertical = HEADINGS[ant.heading][0] === 0;
+      // Su una parete va un po' più piano; i gradini di un pendio costano poco
+      ant.budget -= vertical ? (ant.lastVertical ? ANT_SPEED / ANT_CLIMB_SPEED : 0.5) : 1;
+      ant.lastVertical = vertical;
+      // Direzione del corpo, ammorbidita (solo per il disegno)
+      const [mx, my] = HEADINGS[ant.heading];
+      ant.fx = ant.fx * 0.8 + mx * 0.2;
+      ant.fy = ant.fy * 0.8 + my * 0.2;
+    }
+  }
+
+  /**
+   * Un pixel lungo il contorno. Con il terreno a destra prova, in ordine:
+   * girare a destra, dritto, a sinistra, indietro (a sinistra: al contrario).
+   * @returns {boolean} se si è mossa
+   */
+  contourStep(ant) {
+    const side = ant.hand > 0 ? 1 : 3;
+    const order = [(ant.heading + side) % 4, ant.heading, (ant.heading + 4 - side) % 4, (ant.heading + 2) % 4];
+    for (const heading of order) {
+      const [mx, my] = HEADINGS[heading];
+      const nx = ant.x + mx;
+      const ny = ant.y + my;
+      if (this.solid(nx, ny) || !this.touchesGround(nx, ny)) continue;
+      ant.x = nx;
+      ant.y = ny;
+      ant.heading = heading;
+      return true;
+    }
+    return false;
   }
 
   /**

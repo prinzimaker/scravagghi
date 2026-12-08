@@ -183,8 +183,8 @@ Dal **livello 3** della serie (costante `ANTS_FROM_LEVEL` in `client/src/sim/Ant
   4-5 **due per lato**, 6 **tre per lato**, dalla 7 **due in più per lato** ogni volta (5, 7, 9, ...);
   al massimo 80 formiche in campo;
 - vanno sempre verso lo **scarafaggio di turno**: quando il turno passa, cambiano direzione;
-- camminano veloci come uno scarafaggio, non saltano e **si arrampicano su qualunque terreno o roccia**
-  (sull'acqua galleggiano);
+- camminano veloci come uno scarafaggio, non saltano e non volano: restano **sempre attaccate al contorno
+  del terreno**, su per le pareti e **a testa in giù** sotto le sporgenze (sull'acqua galleggiano);
 - mordono **solo lo scarafaggio di turno** (gli altri li scavalcano): una formica sopra di lui lo **morde**: ogni morso toglie il **3%** della vita, al massimo un
   morso al secondo per formica. Si sente un grido ("ahi", "ahie", "uhi") e il rumore del morso
   (menu 5 Esclamazioni: categorie "Morso di formica");

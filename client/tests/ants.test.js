@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameSimulation, NO_INPUT, SIM_HZ } from '../src/sim/GameSimulation.js';
 import { ANTS_FROM_LEVEL, ANT_BITE_PERCENT, ANT_BITE_TICKS, antsPerSide, antsInLevel, antsDelaySeconds } from '../src/sim/Ants.js';
+import { AntColony } from '../src/sim/Ants.js';
+import { TerrainMask } from '../src/terrain/TerrainMask.js';
 import { ReplayRecorder, runReplay } from '../src/sim/Replay.js';
 import { newSeries, levelResult, advanceSeries } from '../src/sim/Series.js';
 import { DeterministicRandom } from '../src/utils/DeterministicRandom.js';
@@ -93,9 +95,10 @@ test('le formiche vanno verso lo scarafaggio di turno, superano il terreno e mor
   const victim = sim.getBeetle(bite.beetleId);
   assert.equal(bite.percent, ANT_BITE_PERCENT);
   assert.equal(bite.damage, Math.ceil(victim.maxHealth * 0.03));
-  // Le formiche stanno sulla superficie, mai dentro il terreno
+  // Le formiche non stanno mai dentro il terreno e lo toccano sempre
   for (const ant of sim.ants.ants) {
-    assert.ok(ant.y <= sim.ants.surfaceY(ant.x) + 0.5);
+    assert.ok(!sim.ants.solid(ant.x, ant.y));
+    assert.ok(sim.ants.touchesGround(ant.x, ant.y));
   }
   // Una formica non morde più di una volta al secondo
   const health = victim.health;
@@ -208,4 +211,34 @@ test('le formiche mordono solo lo scarafaggio di turno, non gli altri', () => {
   }
   assert.equal(other.health, health);
   assert.ok(!sim.drainEvents().some(e => e.type === 'antBite' && e.beetleId === other.id));
+});
+
+test('le formiche seguono il contorno: su per la parete, a testa in giù sotto la sporgenza, mai nel vuoto', () => {
+  // Piano a y=100 con un "fungo": gambo x 80-89 (y 60-99), cappello x 60-109 (y 50-59)
+  const terrain = new TerrainMask(200, 140);
+  for (let x = 0; x < 200; x++) for (let y = 100; y < 140; y++) terrain.setPixel(x, y, true);
+  for (let x = 80; x < 90; x++) for (let y = 60; y < 100; y++) terrain.setPixel(x, y, true);
+  for (let x = 60; x < 110; x++) for (let y = 50; y < 60; y++) terrain.setPixel(x, y, true);
+  const colony = new AntColony({ terrain, width: 200, waterLevel: 130 });
+  const [ant] = colony.spawn(1);
+  ant.x = 10;
+  ant.y = 99;
+  const target = { position: { x: 150, y: 100 }, width: 28, height: 17, isAlive: () => true };
+
+  let upsideDown = false;
+  let onWall = false;
+  let prev = { x: ant.x, y: ant.y };
+  for (let t = 0; t < 60 * 20 && ant.x < 150; t++) {
+    colony.step(target);
+    assert.ok(!colony.solid(ant.x, ant.y), `dentro il terreno a ${ant.x},${ant.y}`);
+    assert.ok(colony.touchesGround(ant.x, ant.y), `nel vuoto a ${ant.x},${ant.y}`);
+    assert.ok(Math.abs(ant.x - prev.x) + Math.abs(ant.y - prev.y) <= 3, 'salto');
+    if (colony.solid(ant.x, ant.y - 1) && !colony.solid(ant.x, ant.y + 1)) upsideDown = true;
+    if (ant.y < 95 && ant.y > 62 && (colony.solid(ant.x + 1, ant.y) || colony.solid(ant.x - 1, ant.y))) onWall = true;
+    prev = { x: ant.x, y: ant.y };
+  }
+  assert.ok(upsideDown, 'non è passata a testa in giù sotto il cappello');
+  assert.ok(onWall, 'non è salita sul gambo');
+  assert.ok(ant.x >= 140, `non è arrivata (x=${ant.x})`);
+  assert.equal(ant.y, 99);
 });
