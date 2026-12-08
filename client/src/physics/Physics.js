@@ -32,6 +32,10 @@ export class Physics {
     const bounceDecay = weaponDef ? (weaponDef.bounceDecay || 0.6) : 0.6;
     const maxBounces = weaponDef ? (weaponDef.maxBounces || 5) : 5;
     const explodeOnImpact = weaponDef ? weaponDef.explodeOnImpact : true;
+    // Razzo: spinta forte (quasi dritto) fino a metà campo, poi cala e cade
+    const thrust = weaponDef && weaponDef.thrust ? weaponDef.thrust : null;
+    const burnoutDistance = thrust ? thrust.distanceFraction * terrain.width : Infinity;
+    let burnoutTime = null; // quando la spinta ha cominciato a calare
 
     // Calcola velocità iniziale
     const velocity = power * actualMaxVelocity;
@@ -84,7 +88,19 @@ export class Physics {
       }
 
       // Aggiorna velocità (gravità)
-      vy += gravity * Physics.TIME_STEP;
+      let burnout = false;
+      if (thrust) {
+        if (burnoutTime === null && Math.hypot(x - startX, y - startY) >= burnoutDistance) {
+          burnoutTime = time;
+          burnout = true;
+        }
+        // 0 = spinta piena, 1 = spinta calata (passaggio graduale)
+        const fade = burnoutTime === null ? 0 : Math.min(1, (time - burnoutTime) / thrust.rampSeconds);
+        vy += (gravity + (thrust.fallGravity - gravity) * fade) * Physics.TIME_STEP;
+        vx *= Math.exp(-thrust.drag * fade * Physics.TIME_STEP);
+      } else {
+        vy += gravity * Physics.TIME_STEP;
+      }
 
       // Aggiorna posizione
       const prevX = x;
@@ -170,7 +186,7 @@ export class Physics {
           break;
         }
       } else {
-        trajectory.push({ x, y, t: time });
+        trajectory.push(burnout ? { x, y, t: time, burnout: true } : { x, y, t: time });
       }
 
       // Check collisione con beetle (solo se esplode all'impatto)

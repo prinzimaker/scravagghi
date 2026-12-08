@@ -783,6 +783,10 @@ export class GameSimulation {
           bounce: point.bounceCount, strength
         });
       }
+      if (point.burnout && pointIndex === tick) {
+        // Razzo: la spinta cala, da qui cade ad arco (la fiamma si spegne)
+        this.emit('rocketBurnout', { id: projectile.id, x: point.x, y: point.y });
+      }
       if (point.x !== prevPoint.x || point.y !== prevPoint.y) {
         projectile.rotation = Math.atan2(point.y - prevPoint.y, point.x - prevPoint.x);
       }

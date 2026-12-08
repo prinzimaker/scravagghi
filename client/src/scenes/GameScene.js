@@ -832,6 +832,9 @@ export class GameScene extends Phaser.Scene {
         case 'bounced':
           if (this.soundManager) this.soundManager.onBombBounce(event.strength);
           break;
+        case 'rocketBurnout':
+          this.dimRocketFlame(event.id);
+          break;
         case 'clusterBurst':
           if (this.soundManager) this.soundManager.onClusterOpen();
           this.showClusterBurst(event);
@@ -1028,6 +1031,9 @@ export class GameScene extends Phaser.Scene {
     }
     sprite.setDepth(weaponDef.launchType === 'place' ? 15 : 5);
 
+    let flame = null;
+    if (weaponType === WeaponType.BAZOOKA && sprite.list) flame = sprite.list[1] || null;
+
     let countdownText = null;
     if (weaponDef.delayedExplosion && kind !== 'bomblet') {
       countdownText = this.add.text(x, y - 25, '', { fontSize: '16px', fill: '#ff0000', fontStyle: 'bold' });
@@ -1035,7 +1041,26 @@ export class GameScene extends Phaser.Scene {
       countdownText.setDepth(15);
     }
 
-    this.projectileSprites.set(id, { sprite, countdownText, weaponType, startX: x, lastX: x, lastY: y, spin: 0, crumbs: 0 });
+    this.projectileSprites.set(id, { sprite, flame, countdownText, weaponType, startX: x, lastX: x, lastY: y, spin: 0, crumbs: 0 });
+  }
+
+  /**
+   * Razzo: la spinta cala, la fiamma diventa piccola e fioca
+   */
+  dimRocketFlame(id) {
+    const entry = this.projectileSprites.get(id);
+    if (!entry || !entry.flame) return;
+    const flame = entry.flame;
+    this.tweens.killTweensOf(flame);
+    this.tweens.add({
+      targets: flame,
+      scaleX: { from: 0.35, to: 0.55 },
+      scaleY: { from: 0.5, to: 0.7 },
+      alpha: { from: 0.3, to: 0.55 },
+      duration: 70,
+      yoyo: true,
+      repeat: -1
+    });
   }
 
   removeProjectileSprite(id) {

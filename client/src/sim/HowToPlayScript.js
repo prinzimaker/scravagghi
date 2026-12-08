@@ -78,7 +78,7 @@ export const CHAPTERS = [
     id: 'bazooka',
     title: 'Bazooka',
     keys: ['SPAZIO'],
-    text: 'Il bazooka ha il grilletto: il razzo parte subito, sempre a piena potenza.'
+    text: 'Il bazooka ha il grilletto: il razzo parte subito, sempre a piena potenza. Va quasi dritto, ma oltre metà campo la spinta cala e cade.'
   },
   {
     id: 'casse',
