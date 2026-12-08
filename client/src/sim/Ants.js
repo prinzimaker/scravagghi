@@ -35,8 +35,10 @@ export const ANT_CLIMB_SPEED = 60;
 /** Velocità di caduta da un gradino (px per passo) */
 const ANT_FALL_STEP = 6;
 
-/** Ogni morso toglie il 3% della vita massima */
-export const ANT_BITE_PERCENT = 3;
+/** Ogni morso toglie l'1% della vita massima */
+export const ANT_BITE_PERCENT = 1;
+/** Punti a chi uccide una formica (con un colpo) */
+export const ANT_KILL_POINTS = 250;
 /** Una formica sopra uno scarafaggio morde una volta al secondo */
 export const ANT_BITE_TICKS = 60;
 
@@ -52,16 +54,22 @@ export const ANT_WIDTH = 13;
 export const ANT_HEIGHT = 7;
 
 /**
- * Quante formiche entrano da OGNI lato alla `wave`-esima entrata.
- * La prima entrata è quando scade il ritardo (antsDelaySeconds), le altre
- * all'inizio di ogni "Turno N" successivo:
- * entrate 1-3: 1 · 4-5: 2 · 6: 3 · dalla 7: 2 in più ogni volta (5, 7, 9, ...)
+ * Schema di crescita: 1, 1, 1, 2, 2, 3, 5, 7, 9, ... (n = 1, 2, 3, ...)
  */
 export function antsPerSide(turn) {
   if (turn <= 3) return 1;
   if (turn <= 5) return 2;
   if (turn === 6) return 3;
   return 3 + 2 * (turn - 6);
+}
+
+/**
+ * Quante formiche entrano da OGNI lato nel livello. Entrano una volta sola,
+ * quando scade il ritardo (antsDelaySeconds), e poi restano quelle.
+ * Livelli 3-5: 1 · 6-7: 2 · 8: 3 · dal 9: 2 in più a ogni livello (5, 7, ...)
+ */
+export function antsPerSideForLevel(level) {
+  return antsPerSide(Math.max(1, level - ANTS_FROM_LEVEL + 1));
 }
 
 /**

@@ -178,17 +178,18 @@ Dal **livello 3** della serie (costante `ANTS_FROM_LEVEL` in `client/src/sim/Ant
 - **non entrano subito**: le prime arrivano dopo **120 secondi** di gioco al livello 3, e a ogni livello
   successivo **5 secondi prima** (115 s al livello 4, 110 s al 5, ...), mai prima di 30 secondi
   (`antsDelaySeconds` in `client/src/sim/Ants.js`);
-- entrano dai **bordi destro e sinistro** del campo: la prima volta quando scade il tempo (anche a metà
-  turno), poi all'inizio di ogni nuovo turno ("Turno N" in alto). Entrate 1-3 **una per lato**,
-  4-5 **due per lato**, 6 **tre per lato**, dalla 7 **due in più per lato** ogni volta (5, 7, 9, ...);
-  al massimo 80 formiche in campo;
+- entrano dai **bordi destro e sinistro** del campo **una volta sola**, quando scade il tempo (anche a
+  metà turno); poi non ne entrano altre e restano quelle. Quante per lato dipende dal livello
+  (`antsPerSideForLevel`): livelli 3-5 **una**, 6-7 **due**, 8 **tre**, poi **due in più** a ogni
+  livello (5, 7, 9, ...); al massimo 80 formiche in campo;
 - vanno sempre verso lo **scarafaggio di turno**: quando il turno passa, cambiano direzione;
 - camminano veloci come uno scarafaggio, non saltano e non volano: restano **sempre attaccate al contorno
   del terreno**, su per le pareti e **a testa in giù** sotto le sporgenze (sull'acqua galleggiano);
-- mordono **solo lo scarafaggio di turno** (gli altri li scavalcano): una formica sopra di lui lo **morde**: ogni morso toglie il **3%** della vita, al massimo un
+- mordono **solo lo scarafaggio di turno** (gli altri li scavalcano): una formica sopra di lui lo **morde**: ogni morso toglie l'**1%** della vita, al massimo un
   morso al secondo per formica. Si sente un grido ("ahi", "ahie", "uhi") e il rumore del morso
   (menu 5 Esclamazioni: categorie "Morso di formica");
-- i morsi non danno punti a nessuno; le **esplosioni uccidono le formiche** vicine;
+- i morsi non danno punti a nessuno; le **esplosioni uccidono le formiche** vicine e ogni formica uccisa
+  dà **250 punti** a chi ha sparato (`ANT_KILL_POINTS`);
 - se le formiche uccidono **l'ultimo scarafaggio della squadra di turno** nessuno vince: il livello
   **si ripete** sullo stesso campo e i punti fatti nel tentativo perso non contano.
 
