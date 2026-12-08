@@ -29,7 +29,7 @@ test('bazooka più lento', () => {
   assert.ok(def.maxVelocity < 1000, `velocità ${def.maxVelocity}`);
 });
 
-test('razzo: quasi dritto fino a 3/8 del campo, poi la spinta cala e cade', () => {
+test('razzo: quasi dritto fino a 1/4 del campo, poi parabola (va avanti e cade)', () => {
   const def = WeaponDefinitions[WeaponType.BAZOOKA];
   const terrain = new TerrainMask(1200, 700); // campo vuoto
   const startX = 100, startY = 300;
@@ -38,17 +38,21 @@ test('razzo: quasi dritto fino a 3/8 del campo, poi la spinta cala e cade', () =
   assert.ok(burnoutIndex > 0, 'la spinta cala durante il volo');
   const b = shot.trajectory[burnoutIndex];
   const half = ROCKET_THRUST.distanceFraction * terrain.width;
-  // La spinta cala a metà campo (in linea d'aria dal lancio)
+  // La spinta cala a 1/4 del campo (in linea d'aria dal lancio)
   assert.ok(Math.abs(Math.hypot(b.x - startX, b.y - startY) - half) < 30, `cala a ${b.x - startX} px`);
   // Fin lì quasi dritto: scende di pochi pixel
   assert.ok(b.y - startY < 10, `prima scende di ${b.y - startY} px`);
-  // Dopo cade ad arco: nel resto del campo scende di molto
+  // Dopo cade ad arco: esce dal fondo del campo, non dal lato
   const last = shot.trajectory[shot.trajectory.length - 1];
   assert.equal(last.event, 'offscreen');
-  assert.ok(last.y - b.y > 150, `dopo scende di ${Math.round(last.y - b.y)} px`);
-  // Senza spinta perde velocità in avanti
-  const p1 = shot.trajectory[burnoutIndex - 1], p2 = shot.trajectory[shot.trajectory.length - 2], p3 = shot.trajectory[shot.trajectory.length - 3];
-  assert.ok(p2.x - p3.x < b.x - p1.x);
+  assert.ok(last.y > terrain.height && last.x < terrain.width, `finisce a ${Math.round(last.x)},${Math.round(last.y)}`);
+  // Senza spinta è una parabola: la velocità in avanti non cala (non cade in verticale)
+  const t = shot.trajectory;
+  const p1 = t[burnoutIndex - 1], p2 = t[t.length - 3], p3 = t[t.length - 2];
+  assert.ok(Math.abs((p3.x - p2.x) - (b.x - p1.x)) < 0.01, 'stessa velocità in avanti');
+  // ...e scende sempre più in fretta, con la gravità normale
+  const vyEnd = (p3.y - p2.y) * 60;
+  assert.ok(vyEnd > 300, `alla fine scende a ${Math.round(vyEnd)} px/s`);
 });
 
 test('la pallina di cacca lanciata lontano si sfalda e colpisce più largo', () => {
