@@ -123,6 +123,10 @@ Uno scarafaggio spinto da un'esplosione (o da un masso) oltre il bordo sinistro 
 
 Lanciata lontano, la pallina si sfalda in volo (perde briciole): oltre 300 px in orizzontale dal punto di lancio arriva più larga, fino a +60% del raggio dell'esplosione a 750 px e oltre. Colpisce quindi una superficie più grande (il danno al centro resta lo stesso).
 
+### 🧨 Candelotto di dinamite: posato o lanciato vicino
+
+Con SPAZIO appena toccato (potenza sotto il 10%) il candelotto si **posa ai piedi** dello scarafaggio, come sempre. Caricando un po' di più lo si **lancia**, ma molto vicino: a piena carica arriva a circa 160 px (a 45° su terreno piano), poco più di due volte il raggio della sua esplosione. Non rimbalza: dove tocca terra si ferma. In entrambi i casi esplode dopo 5 secondi e intanto lo scarafaggio può scappare.
+
 ## Esempi
 
 Uno scarafaggio scava fin sotto un altro scarafaggio, posiziona e accende la dinamite (entro 10 sec) e poi scappa mentre la miccia sta andando (anche se è fuori dai 10 sec, in realtà poi c'è un tempo in cui l'attacco ha una azione "terza" e poi termina. 

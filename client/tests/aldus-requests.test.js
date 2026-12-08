@@ -8,7 +8,7 @@ import { Physics } from '../src/physics/Physics.js';
 import { RockField, ROCK_COUNT, ROCK_GROUND } from '../src/sim/Rocks.js';
 import {
   WeaponDefinitions, WeaponType, CrateContents, BAZOOKA_SLOWDOWN, ROCKET_THRUST, POOP_CRUMBLE,
-  poopCrumble, explosionRadiusFor
+  poopCrumble, explosionRadiusFor, DYNAMITE_THROW_SPEED, DYNAMITE_PLACE_POWER
 } from '../src/weapons/WeaponSystem.js';
 import { previewTrajectory } from '../src/input/AimController.js';
 import { SOUND_CATEGORIES } from '../src/managers/SoundStore.js';
@@ -258,4 +258,59 @@ test('bazooka: gittata -25% e poi +20% (richieste di Aldus)', () => {
   }
   // Con la PR 91 era circa 1120 px, poi -25% circa 848, ora +20% circa 1018
   assert.ok(best > 990 && best < 1050, `gittata ${Math.round(best)} px`);
+});
+
+test('candelotto: si posa ai piedi o si lancia, ma molto vicino (richiesta di Aldus)', () => {
+  const def = WeaponDefinitions[WeaponType.DYNAMITE];
+  assert.equal(def.launchType, 'throw');
+  assert.equal(def.maxVelocity, DYNAMITE_THROW_SPEED);
+  assert.equal(def.bounces, false);
+
+  // Gittata su terreno piano: corta (circa 160 px), molto meno della bomba a mano
+  const flat = { width: 4000, height: 2000, isSolid: (x, y) => y >= 1000 };
+  const range = (weaponDef) => {
+    let best = 0;
+    for (let a = 5; a <= 85; a++) {
+      const shot = Physics.simulateShot(2000, 1000 - 20, a, 1, weaponDef.maxVelocity, flat, [], null, weaponDef);
+      if (shot.impactPoint) best = Math.max(best, shot.impactPoint.x - 2000);
+    }
+    return best;
+  };
+  const dynamite = range(def);
+  const grenade = range({ ...WeaponDefinitions[WeaponType.GRENADE], bounces: false, explodeOnImpact: true });
+  assert.ok(dynamite > 2 * def.explosionRadius && dynamite < 200, `gittata ${Math.round(dynamite)} px`);
+  assert.ok(dynamite < grenade / 3, `dinamite ${Math.round(dynamite)} px, bomba ${Math.round(grenade)} px`);
+
+  // Si ferma appoggiata sul terreno, non dentro
+  const shot = Physics.simulateShot(2000, 980, 45, 1, def.maxVelocity, flat, [], null, def);
+  assert.equal(shot.bounceCount, 0);
+  assert.ok(shot.impactPoint.y < 1000, `y ${shot.impactPoint.y}`);
+
+  // Nel gioco: potenza sotto la soglia = posato ai piedi; carica piena = lanciato lontano dai piedi
+  const play = (power) => {
+    const sim = new GameSimulation({ seed: 4242 });
+    sim.start();
+    const beetle = sim.activeBeetle;
+    const x0 = beetle.position.x;
+    sim.queueAction({ type: 'shoot', weapon: WeaponType.DYNAMITE, angle: beetle.facing === 1 ? 45 : 135, power });
+    const events = [];
+    let boom = null;
+    for (let i = 0; i < 8 * SIM_HZ && !boom; i++) {
+      sim.step(NO_INPUT);
+      const ev = sim.drainEvents();
+      events.push(...ev);
+      boom = ev.find(e => e.type === 'explosion');
+    }
+    return { shot: events.find(e => e.type === 'shot'), added: events.find(e => e.type === 'projectileAdded'), boom, x0 };
+  };
+  const placed = play(DYNAMITE_PLACE_POWER / 2);
+  assert.equal(placed.shot.placed, true);
+  assert.equal(placed.added.kind, 'placed');
+  assert.ok(Math.abs(placed.boom.x - placed.x0) < 1);
+
+  const thrown = play(1);
+  assert.equal(thrown.shot.placed, false);
+  assert.equal(thrown.added.kind, 'flying');
+  const dist = Math.abs(thrown.boom.x - thrown.x0);
+  assert.ok(dist > 40 && dist < 260, `lanciato a ${Math.round(dist)} px`);
 });

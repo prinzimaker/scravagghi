@@ -25,7 +25,7 @@ export const Difficulty = {
 
 /**
  * Parametri per livello:
- * - weapons: armi che sa usare (mai la dinamite: andrebbe posata e poi scappare)
+ * - weapons: armi che sa usare (mai la dinamite: si lancia troppo vicino e poi bisogna scappare)
  * - angleError / powerError: errore massimo di mira (gradi / frazione di potenza)
  * - thinkTicks: quanto "pensa" prima di sparare (il mirino si muove intanto)
  */

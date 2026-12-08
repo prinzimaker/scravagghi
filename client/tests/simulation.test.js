@@ -119,9 +119,19 @@ test('granata e dinamite esplodono dopo 5 secondi di gioco', () => {
     }
     // azione applicata al passo 1, che è anche il primo dei 300 passi della miccia;
     // la bomba a mano prima si accende (BOMB_PREP_TICKS), poi viene lanciata
-    const prep = weapon === WeaponType.GRENADE ? BOMB_PREP_TICKS : 0;
-    assert.equal(explodedAt, 5 * SIM_HZ + prep, weapon);
+    // (anche il candelotto lanciato si accende prima)
+    assert.equal(explodedAt, 5 * SIM_HZ + BOMB_PREP_TICKS, weapon);
   }
+  // Candelotto posato (SPAZIO appena toccato): niente accensione prima, miccia subito
+  const sim = new GameSimulation({ seed: 4242 });
+  sim.start();
+  sim.queueAction({ type: 'shoot', weapon: WeaponType.DYNAMITE, angle: 80, power: 0 });
+  let explodedAt = null;
+  for (let t = 1; t <= 8 * SIM_HZ && explodedAt === null; t++) {
+    sim.step(NO_INPUT);
+    if (sim.drainEvents().some(e => e.type === 'explosion')) explodedAt = t;
+  }
+  assert.equal(explodedAt, 5 * SIM_HZ, 'dinamite posata');
 });
 
 test('tempo scaduto: penalità del 5% e cambio turno', () => {
