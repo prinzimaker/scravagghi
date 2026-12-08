@@ -59,7 +59,7 @@ export class Physics {
     const maxIterations = 2000; // Aumentato per traiettorie più lunghe
     for (let i = 0; i < maxIterations; i++) {
       if (sliding) {
-        const step = Physics.slideStep(terrain, x, y, slideSpeed, gravity, slide);
+        const step = Physics.slideStep(terrain, x, y, slideSpeed, gravity, slide, surface.cover);
         time += Physics.TIME_STEP;
         if (step.stopped) {
           impactPoint = { x, y };
@@ -112,18 +112,21 @@ export class Physics {
           const dotProduct = vx * normal.x + vy * normal.y;
           // Velocità con cui la bomba batte contro il terreno (serve al suono del rimbalzo)
           const impactSpeed = Math.abs(dotProduct);
-          if (surface) {
+          // Neve: dove un'esplosione l'ha tolta la terra è bagnata (come con la pioggia)
+          const onSnow = !!slide && (!surface.cover || surface.cover.isSnow(Math.floor(x), Math.floor(y)));
+          const ground = slide && !onSnow ? surface.bare : surface;
+          if (ground) {
             // Terreno bagnato: la parte che "rimbalza" (lungo la normale) e quella
             // che scivola (lungo il terreno) perdono di più
             const nx = dotProduct * normal.x;
             const ny = dotProduct * normal.y;
-            if (surface.slide) {
+            if (onSnow) {
               // Neve: la bomba non perde velocità lungo il terreno (scivola)
-              vx = (vx - nx) * surface.tangent - nx * surface.normal * bounceDecay;
-              vy = (vy - ny) * surface.tangent - ny * surface.normal * bounceDecay;
+              vx = (vx - nx) * ground.tangent - nx * ground.normal * bounceDecay;
+              vy = (vy - ny) * ground.tangent - ny * ground.normal * bounceDecay;
             } else {
-              vx = ((vx - nx) * surface.tangent - nx * surface.normal) * bounceDecay;
-              vy = ((vy - ny) * surface.tangent - ny * surface.normal) * bounceDecay;
+              vx = ((vx - nx) * ground.tangent - nx * ground.normal) * bounceDecay;
+              vy = ((vy - ny) * ground.tangent - ny * ground.normal) * bounceDecay;
             }
           } else {
             vx = (vx - 2 * dotProduct * normal.x) * bounceDecay;
@@ -137,13 +140,13 @@ export class Physics {
           bounceCount++;
           trajectory.push({ x, y, t: time, event: 'bounce', bounceCount, impactSpeed });
 
-          if (slide) {
+          if (onSnow) {
             // Neve: se il rimbalzo è ormai piccolo (o era l'ultimo) la bomba
             // si appoggia e comincia a scivolare con la velocità lungo il terreno
             const away = vx * normal.x + vy * normal.y; // velocità verso fuori dal terreno
             if (away < slide.startSpeed || bounceCount >= maxBounces) {
-              const ground = Physics.snowGroundY(terrain, Math.floor(x), y);
-              if (Number.isFinite(ground)) y = ground;
+              const rest = Physics.snowGroundY(terrain, Math.floor(x), y);
+              if (Number.isFinite(rest)) y = rest;
               // Direzione lungo il terreno, verso destra
               const tx = -normal.y;
               const ty = normal.x;
@@ -312,9 +315,11 @@ export class Physics {
    * Un passo (1/60 s) della bomba che scivola sulla neve: la gravità la spinge
    * in discesa, l'attrito (basso) la frena, si ferma solo quando l'attrito
    * vince la pendenza. Contro una parete torna un po' indietro, a un bordo vola.
+   * Dove la neve non c'è più (cover dice di no) l'attrito è quello della terra
+   * bagnata (slide.bareFriction) e la bomba si ferma presto.
    * @returns {{x, y, speed, stopped?, airborne?, vx?, vy?}}
    */
-  static slideStep(terrain, x, y, speed, gravity, slide) {
+  static slideStep(terrain, x, y, speed, gravity, slide, cover = null) {
     const dt = Physics.TIME_STEP;
     const ix = Math.floor(x);
     const left = Physics.snowGroundY(terrain, ix - 2, y);
@@ -324,7 +329,8 @@ export class Physics {
     const cos = 1 / Math.sqrt(1 + slope * slope);
     const sin = slope * cos; // > 0: in discesa verso destra
     const push = gravity * sin;
-    const friction = slide.friction * gravity * cos;
+    const bare = cover && !cover.isSnow(ix, Math.floor(y) + 1);
+    const friction = (bare ? slide.bareFriction : slide.friction) * gravity * cos;
 
     let v = speed;
     if (v === 0) {

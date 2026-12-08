@@ -166,7 +166,7 @@ export class GameScene extends Phaser.Scene {
     // Il tempo lo decide la simulazione (seed, o ?meteo nelle prove locali)
     this.weather = this.sim.weather;
     this.renderWormsBackground();
-    this.terrainRenderer = new TerrainRenderer(this, this.sim.terrain, this.gameSeed, 'terrain', this.weather);
+    this.terrainRenderer = new TerrainRenderer(this, this.sim.terrain, this.gameSeed, 'terrain', this.weather, this.sim.snowCover);
     this.weatherView = new WeatherView(this, this.weather, {
       width: this.gameWidth, height: this.gameHeight, waterLevel: this.sim.waterLevel,
       seed: this.gameSeed, terrain: this.sim.terrain,

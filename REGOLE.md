@@ -89,6 +89,8 @@ Con la neve il cielo è bianco, cadono i fiocchi e il terreno è coperto da uno 
 - se arriva al bordo di un dirupo vola giù, se sbatte contro una parete torna un po' indietro;
 - esplode comunque dopo 5 secondi, anche se sta ancora scivolando.
 
+**La bomba scivola solo dove c'è ancora la neve.** Dove un'esplosione ha scavato e tolto la neve (nei crateri si vede la terra marrone) la terra sotto è bagnata: lì la bomba si comporta come con la pioggia, rimbalza meno e si ferma presto. Se scivolando arriva su un tratto senza neve, si ferma poco dopo.
+
 Le altre armi non rimbalzano e non cambiano. Rocce e scarafaggi si muovono come col sereno.
 
 ### 🪨 Rocce di marmo, frane e schiacciamento
