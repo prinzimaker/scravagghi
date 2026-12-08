@@ -30,7 +30,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 10: ufo dal livello 10
 // 11: le formiche mordono solo lo scarafaggio di turno
 // 12: le formiche camminano lungo il contorno del terreno (pareti, a testa in giù)
-export const REPLAY_VERSION = 12;
+// 13: formiche: morso 1%, una sola entrata (quante dipende dal livello), 250 punti a formica uccisa
+export const REPLAY_VERSION = 13;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

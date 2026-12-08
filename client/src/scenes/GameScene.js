@@ -875,6 +875,9 @@ export class GameScene extends Phaser.Scene {
         case 'antsEntered':
           this.showAntsEntered(event);
           break;
+        case 'antsKilled':
+          this.showAntsKilled(event);
+          break;
         case 'ufoArrived':
           this.showUfoArrived(event);
           break;
@@ -1333,6 +1336,22 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.showMessage(`🛸 Torna l'ufo! Ora tocca a ${who}`);
     }
+  }
+
+  /**
+   * Formiche uccise da un colpo: i punti a chi ha sparato
+   */
+  showAntsKilled({ x, y, count, points }) {
+    if (!points) return;
+    const text = this.add.text(x, y - 20, `🐜 x${count}  +${points}`, {
+      fontSize: '16px', fill: '#ffe680', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3
+    });
+    text.setOrigin(0.5);
+    text.setDepth(20);
+    this.tweens.add({
+      targets: text, y: y - 80, alpha: 0, duration: 1800, ease: 'Quad.easeOut',
+      onComplete: () => text.destroy()
+    });
   }
 
   showTimeout({ beetleId, penalty }) {

@@ -9,7 +9,7 @@ import { Beetle } from './Beetle.js';
 import { CrateField } from './CrateField.js';
 import { snapshotGameState, hashGameState } from './GameState.js';
 import { placeMarbleRocks, RockField, rockGround, fallCrushPercent } from './Rocks.js';
-import { AntColony, antsInLevel, antsPerSide, antsDelaySeconds, ANT_BITE_PERCENT } from './Ants.js';
+import { AntColony, antsInLevel, antsPerSideForLevel, antsDelaySeconds, ANT_BITE_PERCENT, ANT_KILL_POINTS } from './Ants.js';
 import { ufoInLevel, ufoBombsPerTeam, ufoSeed, ufoFirstDelaySeconds, stepUfoBomb, UFO_RETURN_MIN_S, UFO_RETURN_MAX_S, UFO_SPEED, UFO_Y, UFO_AIM_ERROR, UFO_HALF_WIDTH } from './Ufo.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
@@ -420,19 +420,16 @@ export class GameSimulation {
     this.isTurnTransitioning = false;
 
     this.emit('turnStarted', { beetleId: selected.id, turn: this.turn, team: this.teamId });
-
-    // Dopo la prima entrata, a ogni nuovo turno entrano altre formiche, sempre di più
-    if (this.antsWave > 0 && this.turn !== this.antsTurn) this.antsEnter();
   }
 
   /**
-   * Entrata di formiche dai bordi: la prima quando scade il ritardo
-   * (anche a metà turno), le altre all'inizio dei turni successivi
+   * Entrata delle formiche dai bordi, una volta sola quando scade il ritardo
+   * (anche a metà turno): poi restano quelle
    */
   antsEnter() {
     this.antsWave++;
     this.antsTurn = this.turn;
-    const added = this.ants.spawn(antsPerSide(this.antsWave));
+    const added = this.ants.spawn(antsPerSideForLevel(this.level));
     if (added.length > 0) this.emit('antsEntered', { count: added.length, turn: this.turn, wave: this.antsWave });
   }
 
@@ -954,7 +951,12 @@ export class GameSimulation {
     // e le formiche vicine muoiono
     if (this.ants) {
       const dead = this.ants.blast(x, y, radius);
-      if (dead.length > 0) this.emit('antsKilled', { ids: dead.map(a => a.id), x, y });
+      if (dead.length > 0) {
+        // Punti a chi le ha uccise (anche con un colpo ai suoi; l'ufo non prende punti)
+        const points = attacker ? ANT_KILL_POINTS * dead.length : 0;
+        if (attacker) attacker.addScore(points);
+        this.emit('antsKilled', { ids: dead.map(a => a.id), x, y, count: dead.length, points, beetleId: attacker ? attacker.id : null });
+      }
     }
 
     this.emit('explosion', { x, y, radius, weaponType, hits, bomblet, crumble: Math.round(crumble * 100) / 100 });
