@@ -41,7 +41,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 20: bazooka: dopo la spinta parabola con gravità normale (niente frenata), razzo più lento (626 px/s)
 // 21: bazooka: gittata +20% (la spinta dura fino a 0,37 del campo)
 // 22: dinamite: si può lanciare vicino (potenza >= 0,1), sotto si posa ai piedi come prima
-export const REPLAY_VERSION = 22;
+// 23: le formiche non mordono tra un turno e l'altro (solo durante il turno)
+export const REPLAY_VERSION = 23;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

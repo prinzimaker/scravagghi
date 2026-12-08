@@ -49,6 +49,9 @@ const TEAM_SETUP = [
 /** Ammorbidimento del profilo del terreno (vedi generateTerrain) */
 export const TERRAIN_SMOOTHING = Object.freeze({ radius: 6, passes: 2 });
 
+/** Fasi in cui lo scarafaggio di turno sta giocando (le formiche possono morderlo) */
+const ANT_BITE_PHASES = new Set(['aiming', 'shooting', 'escaping']);
+
 export const NO_INPUT = Object.freeze({ left: false, right: false, pauseTimer: false });
 
 export class GameSimulation {
@@ -1287,14 +1290,17 @@ export class GameSimulation {
     if (this.ants.ants.length === 0) return;
     const active = this.activeBeetle;
     const target = active && active.isAlive() ? active : null;
-    for (const { ant, beetle } of this.ants.step(target)) {
+    // Mordono SOLO lo scarafaggio di turno e solo mentre il suo turno è in corso:
+    // tra un turno e l'altro (o mentre passa l'ufo) non è di turno nessuno
+    const turnInProgress = !this.isTurnTransitioning && ANT_BITE_PHASES.has(this.phase);
+    for (const { ant, beetle } of this.ants.step(target, turnInProgress)) {
       this.antBite(ant, beetle);
       if (this.phase === 'gameOver') return;
     }
   }
 
   /**
-   * Morso di formica: -3% della vita massima. Nessuno prende punti.
+   * Morso di formica: -1% della vita massima (ANT_BITE_PERCENT). Nessuno prende punti.
    * Se muore l'ultimo scarafaggio della squadra di turno nessuno vince
    * e il livello si ripete.
    */

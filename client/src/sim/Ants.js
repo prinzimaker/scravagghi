@@ -152,9 +152,10 @@ export class AntColony {
   /**
    * Un passo (1/60 s): ogni formica va verso `target` e, se ci è sopra, lo morde.
    * @param {object|null} target - scarafaggio di turno (vivo) o null (stanno ferme)
+   * @param {boolean} [canBite=true] - false tra un turno e l'altro: nessuno è di turno, nessun morso
    * @returns {Array<{ant, beetle}>} i morsi di questo passo
    */
-  step(target) {
+  step(target, canBite = true) {
     const bites = [];
     if (this.sea) this.ants = this.ants.filter(ant => ant.y < this.waterLevel); // annegate
     for (const ant of this.ants) {
@@ -163,7 +164,7 @@ export class AntColony {
       if (ant.biteWait > 0) ant.biteWait--;
       if (ant.biteWait === 0) {
         // Mordono SOLO lo scarafaggio di turno (gli altri li scavalcano)
-        if (target && touches(ant, target)) {
+        if (canBite && target && touches(ant, target)) {
           ant.biteWait = ANT_BITE_TICKS;
           bites.push({ ant, beetle: target });
         }

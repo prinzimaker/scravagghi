@@ -246,3 +246,21 @@ test('le formiche seguono il contorno: su per la parete, a testa in giù sotto l
   assert.ok(ant.x >= 140, `non è arrivata (x=${ant.x})`);
   assert.equal(ant.y, 99);
 });
+
+test('tra un turno e l\'altro le formiche non mordono nessuno', () => {
+  const sim = antSim(777);
+  const active = sim.activeBeetle;
+  sim.turnTimeLeft = 1; // il turno scade al prossimo passo
+  sim.step(NO_INPUT);
+  assert.equal(sim.phase, 'animating');
+  const ant = sim.ants.ants[0];
+  const health = active.health;
+  for (let i = 0; i < 40 && sim.activeBeetle === active; i++) {
+    ant.x = active.position.x;
+    ant.y = active.position.y - 1;
+    ant.biteWait = 0;
+    sim.step(NO_INPUT);
+    assert.ok(!sim.drainEvents().some(e => e.type === 'antBite'), 'morso fuori turno');
+  }
+  assert.equal(active.health, health);
+});
