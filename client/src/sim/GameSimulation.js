@@ -1,5 +1,6 @@
 import { TerrainMask } from '../terrain/TerrainMask.js';
 import { weatherForSeed, gameSurface, SnowCover } from './Weather.js';
+import { scenarioForSeed, normalizeScenario, islandLayout, carveIslands, stormForSeed } from './Scenario.js';
 import { BeetlePhysics } from '../physics/BeetlePhysics.js';
 import { Physics } from '../physics/Physics.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
@@ -61,16 +62,23 @@ export class GameSimulation {
    * @param {boolean} [options.rocks=true] - rocce di marmo nel terreno
    * @param {number} [options.level=1] - livello della serie: dai livelli avanzati
    *   entrano le formiche (vedi Ants.js), dal 10 passano gli ufo (vedi Ufo.js)
+   * @param {string} [options.scenario] - 'isole' o 'campo' per forzare lo scenario
+   *   (solo prove locali; finisce nel registro della partita). Senza: dal seed.
    */
-  constructor({ seed, width = 1200, height = 600, meteo = null, rocks = true, level = 1 }) {
+  constructor({ seed, width = 1200, height = 600, meteo = null, rocks = true, level = 1, scenario = null }) {
     this.seed = seed;
     this.level = Number.isInteger(level) && level >= 1 ? level : 1;
-    // Il tempo dipende dal seed: con la pioggia i rimbalzi sono più morbidi
+    // Scenario (vedi Scenario.js): il campo di sempre o due isole col mare in tempesta
+    this.scenarioOverride = normalizeScenario(scenario);
+    this.scenario = scenarioForSeed(seed, this.scenarioOverride);
+    this.islands = this.scenario === 'isole' ? islandLayout(seed, width, height) : null;
+    // Il tempo dipende dal seed: con la pioggia i rimbalzi sono più morbidi.
+    // Sulle isole c'è sempre la tempesta (pioggia forte), qualunque sia ?meteo.
     this.meteo = meteo === 'pioggia' || meteo === 'neve' || meteo === 'sereno' ? meteo : null;
-    this.weather = weatherForSeed(seed, this.meteo);
+    this.weather = this.islands ? stormForSeed(seed) : weatherForSeed(seed, this.meteo);
     this.width = width;
     this.height = height;
-    this.waterLevel = height - 40;
+    this.waterLevel = this.islands ? this.islands.waterLevel : height - 40;
 
     this.events = [];
     this.tasks = [];
@@ -97,7 +105,7 @@ export class GameSimulation {
     // Un ufo ha ucciso l'ultimo scarafaggio di una squadra: come per le formiche
     this.ufoWon = false;
 
-    this.terrain = GameSimulation.generateTerrain(seed, width, height);
+    this.terrain = GameSimulation.generateTerrain(seed, width, height, this.islands);
     // Rocce di marmo sepolte; con la pioggia i massi scivolano sul fango
     this.marbleRocks = rocks ? placeMarbleRocks(this.terrain, seed, this.waterLevel) : [];
     this.rocks = new RockField(this.terrain, { waterLevel: this.waterLevel, ground: rockGround(this.weather) });
@@ -106,10 +114,11 @@ export class GameSimulation {
     this.snowCover = this.weather.snowy ? new SnowCover(this.terrain, seed) : null;
     this.surface = gameSurface(this.weather, this.snowCover);
     this.physics = new BeetlePhysics(this.terrain, this.waterLevel);
-    this.crates = new CrateField(this.terrain, this.physics, seed, (type, data) => this.emit(type, data));
+    this.crates = new CrateField(this.terrain, this.physics, seed, (type, data) => this.emit(type, data),
+      this.islands ? this.waterLevel : null);
     this.beetles = this.createBeetles();
     this.ants = antsInLevel(this.level)
-      ? new AntColony({ terrain: this.terrain, width, waterLevel: this.waterLevel })
+      ? new AntColony({ terrain: this.terrain, width, waterLevel: this.waterLevel, sea: !!this.islands })
       : null;
     // Le formiche arrivano dopo un po' di gioco (120 s al livello 3, poi sempre prima)
     this.antsStartTick = this.ants ? antsDelaySeconds(this.level) * SIM_HZ : Infinity;
@@ -137,8 +146,11 @@ export class GameSimulation {
    * verticali e sassi appuntiti. Su richiesta di Aldus ora le cime sono
    * tonde, i dirupi sono pendii e alla fine il profilo viene ammorbidito
    * (TERRAIN_SMOOTHING), così non restano bitorzoli appuntiti.
+   *
+   * @param {object|null} [islands] - islandLayout (Scenario.js): due isole col
+   *   mare in mezzo; le colline restano sopra il mare
    */
-  static generateTerrain(seed, width, height) {
+  static generateTerrain(seed, width, height, islands = null) {
     const terrain = new TerrainMask(width, height);
     const rng = new DeterministicRandom(seed);
     const noise = new Noise(seed + 7);
@@ -199,6 +211,7 @@ export class GameSimulation {
       profile[x] = Math.max(minGround, Math.min(maxGround, groundY));
     }
 
+    if (islands) carveIslands(profile, islands, height);
     const smooth = GameSimulation.smoothProfile(profile, TERRAIN_SMOOTHING.radius, TERRAIN_SMOOTHING.passes);
 
     for (let x = 0; x < width; x++) {
@@ -577,12 +590,22 @@ export class GameSimulation {
     }
   }
 
+  /**
+   * Caduto in acqua (sulle isole: nel mare in tempesta): annega e muore.
+   * Come per chi vola fuori schermo, conta come un'uccisione per chi ha
+   * sparato (se è dell'altra squadra).
+   */
   drown(beetle) {
     beetle.takeDamage(9999);
     beetle.airborne = false;
+    beetle.blasted = false;
     beetle.vx = 0;
     beetle.vy = 0;
-    this.emit('drowned', { beetleId: beetle.id });
+
+    const attacker = beetle.blastedByUfo ? null : this.scoringBeetle();
+    if (attacker && attacker !== beetle && attacker.team_id !== beetle.team_id) attacker.addScore(500);
+
+    this.emit('drowned', { beetleId: beetle.id, x: beetle.position.x, y: this.waterLevel });
 
     if (beetle.blastedByUfo) {
       this.ufoKilled(beetle);

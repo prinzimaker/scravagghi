@@ -12,6 +12,7 @@ import { GameSimulation, NO_INPUT } from './GameSimulation.js';
  * {
  *   format: 'scravagghi-replay', version: 3,
  *   seed, width, height, level (livello della serie: dal 3 ci sono le formiche, dal 10 gli ufo),
+ *   meteo, scenario (facoltativi: solo se forzati con ?meteo / ?scenario nelle prove locali),
  *   frames: [[tick, inputBits | null, actions | null], ...],
  *   checkpoints: { "<tick>": "<hash>" },
  *   endTick, finalHash,
@@ -34,7 +35,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 14: neve (una parte delle partite serene): la bomba a mano scivola sul terreno
 // 15: ufo: un solo candelotto con miccia di 5 s, il gioco continua; se uccide chi gioca tocca al compagno
 // 16: neve: la bomba scivola solo dove c'è ancora la neve; nei crateri la terra è bagnata
-export const REPLAY_VERSION = 16;
+// 17: scenario isole col mare in tempesta (dal seed); chi annega dopo un botto dà 500 punti a chi ha sparato
+export const REPLAY_VERSION = 17;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {
@@ -56,6 +58,7 @@ export class ReplayRecorder {
     this.sim = sim;
     this.seed = sim.seed;
     this.meteo = sim.meteo;
+    this.scenario = sim.scenarioOverride;
     this.level = sim.level;
     this.width = sim.width;
     this.height = sim.height;
@@ -95,6 +98,7 @@ export class ReplayRecorder {
       seed: this.seed,
       level: this.level,
       ...(this.meteo ? { meteo: this.meteo } : {}),
+      ...(this.scenario ? { scenario: this.scenario } : {}),
       // Livello della serie e punti delle squadre prima di questo livello (solo informazione)
       ...(this.series ? { series: this.series } : {}),
       width: this.width,
@@ -134,10 +138,10 @@ export class ReplayPlayer {
    * Nuova simulazione con lo stesso seed e lo stesso campo
    */
   createSimulation() {
-    const { seed, width, height, meteo } = this.replay;
+    const { seed, width, height, meteo, scenario } = this.replay;
     const level = Number.isInteger(this.replay.level) ? this.replay.level
       : (this.replay.series && this.replay.series.level) || 1;
-    return new GameSimulation({ seed, width, height, meteo, level });
+    return new GameSimulation({ seed, width, height, meteo, level, scenario });
   }
 
   /**

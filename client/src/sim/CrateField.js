@@ -16,9 +16,11 @@ export class CrateField {
    * @param {BeetlePhysics} physics - per cercare il terreno SOTTO la cassa
    * @param {number} seed
    * @param {function} emit - emit(type, data) verso la simulazione
+   * @param {number|null} [seaLevel] - sulle isole: niente casse sott'acqua
    */
-  constructor(terrain, physics, seed, emit) {
+  constructor(terrain, physics, seed, emit, seaLevel = null) {
     this.terrain = terrain;
+    this.seaLevel = seaLevel;
     this.physics = physics;
     this.emit = emit;
     this.crates = [];
@@ -38,6 +40,7 @@ export class CrateField {
       // nextInt esclude il massimo
       const content = CrateContents[rng.nextInt(0, CrateContents.length)];
 
+      if (this.seaLevel !== null && y > this.seaLevel - CrateField.SIZE / 2) continue;
       if (y < this.terrain.height && this.terrain.isSolid(x, y)) {
         this.crates.push({ index: this.crates.length, x, y, content, revealed: false, collected: false });
       }

@@ -6,7 +6,7 @@ import { Noise } from '../utils/Noise.js';
  * Disegnato una sola volta su una CanvasTexture (prima erano centinaia di
  * rettangoli di un Graphics ridisegnati a ogni fotogramma).
  */
-export function renderGardenBackground(scene, width, height, waterLevel, seed, textureKey = 'background', weather = null) {
+export function renderGardenBackground(scene, width, height, waterLevel, seed, textureKey = 'background', weather = null, islands = false) {
   if (scene.textures.exists(textureKey)) {
     scene.textures.remove(textureKey);
   }
@@ -22,6 +22,10 @@ export function renderGardenBackground(scene, width, height, waterLevel, seed, t
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, waterLevel);
 
+  if (islands) {
+    // Isole: al posto del giardino il mare aperto fino all'orizzonte
+    paintOpenSea(ctx, width, height, noise);
+  } else {
   // === COLLINE LONTANE (due strati, più chiari = più lontani) ===
   const ridge = (baseY, amplitude, scale, offset, color) => {
     ctx.fillStyle = color;
@@ -93,6 +97,8 @@ export function renderGardenBackground(scene, width, height, waterLevel, seed, t
     }
   }
 
+  }
+
   // === ACQUA ===
   const water = ctx.createLinearGradient(0, waterLevel, 0, height);
   water.addColorStop(0, '#3a8fd0');
@@ -116,6 +122,42 @@ export function renderGardenBackground(scene, width, height, waterLevel, seed, t
   image.setOrigin(0, 0);
   image.setDepth(-10);
   return image;
+}
+
+/**
+ * Sfondo delle isole: mare grigio-verde fino all'orizzonte, qualche isoletta
+ * lontana e strisce di schiuma (il mare vicino, con le onde che si muovono,
+ * è in views/SeaView.js)
+ */
+function paintOpenSea(ctx, width, height, noise) {
+  const horizon = height * 0.5;
+  // Isolette lontane, appena visibili
+  ctx.fillStyle = 'rgba(96, 118, 120, 0.7)';
+  for (let i = 0; i < 3; i++) {
+    const cx = noise.hash(i, 61) * width;
+    const w = 60 + noise.hash(i, 62) * 120;
+    const h = 8 + noise.hash(i, 63) * 18;
+    ctx.beginPath();
+    ctx.moveTo(cx - w / 2, horizon + 1);
+    ctx.quadraticCurveTo(cx, horizon - h * 2, cx + w / 2, horizon + 1);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const sea = ctx.createLinearGradient(0, horizon, 0, height);
+  sea.addColorStop(0, '#5f8a94');
+  sea.addColorStop(0.35, '#3d6f7f');
+  sea.addColorStop(1, '#1c4659');
+  ctx.fillStyle = sea;
+  ctx.fillRect(0, horizon, width, height - horizon);
+  // Creste di schiuma: più piccole e fitte verso l'orizzonte (lontane)
+  for (let i = 0; i < 160; i++) {
+    const d = noise.hash(i, 64); // 0 = lontano, 1 = vicino
+    const y = horizon + 3 + d * d * (height - horizon - 10);
+    const x = noise.hash(i, 65) * width;
+    const len = 6 + d * 34 + noise.hash(i, 66) * 10;
+    ctx.fillStyle = `rgba(225, 240, 244, ${0.25 + 0.35 * noise.hash(i, 67)})`;
+    ctx.fillRect(x, y, len, 1 + Math.floor(d * 2));
+  }
 }
 
 /**

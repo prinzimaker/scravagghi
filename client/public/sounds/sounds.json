@@ -127,6 +127,13 @@
       "TUONO1.WAV",
       "TUONO2.WAV",
       "TUONO3.WAV"
+    ],
+    "sea": [
+      "MARE.WAV"
+    ],
+    "splash": [
+      "TUFFO1.WAV",
+      "TUFFO2.WAV"
     ]
   }
 }

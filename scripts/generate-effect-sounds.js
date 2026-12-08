@@ -14,12 +14,16 @@
  *   sounds/clock/gong  GONG del tempo scaduto (1)
  *   sounds/weather/rain     pioggia (1, in loop senza stacchi)
  *   sounds/weather/thunder  tuoni dopo i lampi (3 varianti)
+ *   sounds/weather/sea      mare in tempesta sulle isole (1, in loop senza stacchi)
+ *   sounds/weather/splash   tuffo di uno scarafaggio in mare (2 varianti)
  *
  * Sono file WAV fatti con rumore e onde semplici, sempre uguali (seed fisso).
  * Si possono sostituire con suoni veri mettendo i file nelle cartelle,
  * oppure dal gioco (menu → 5 Esclamazioni).
  *
- * Uso: node scripts/generate-effect-sounds.js
+ * Uso: node scripts/generate-effect-sounds.js [cartella...]
+ *   con una o più cartelle (es. weather/sea weather/splash) scrive solo quelle,
+ *   così i suoni già sostituiti nelle altre cartelle non si toccano
  */
 import fs from 'fs';
 import path from 'path';
@@ -308,6 +312,78 @@ function thunder(v) {
   return out;
 }
 
+/**
+ * Mare in tempesta: rombo basso di rumore filtrato con onde che salgono e si
+ * rompono (ogni 2-3 s) e un fruscio di schiuma. Sfuma nell'inizio per il loop.
+ */
+function sea() {
+  const r = rng(1200);
+  const dur = 8;
+  const fade = 1;
+  const total = Math.round((dur + fade) * RATE);
+  const raw = new Float32Array(total);
+  let lp = 0;
+  let lp2 = 0;
+  let hp = 0;
+  let prev = 0;
+  // Onde: istanti in cui si rompono
+  const breaks = [];
+  for (let t = 0.6; t < dur + fade; t += 1.9 + r() * 1.2) breaks.push({ t, amp: 0.6 + r() * 0.5 });
+  for (let i = 0; i < total; i++) {
+    const t = i / RATE;
+    const n = r() * 2 - 1;
+    lp += 0.08 * (n - lp);
+    lp2 += 0.01 * (lp - lp2);
+    hp = 0.96 * (hp + lp - prev);
+    prev = lp;
+    let swell = 0.35;
+    for (const b of breaks) {
+      const d = t - b.t;
+      if (d > -1.2 && d < 0) swell += b.amp * (1 + d / 1.2) * (1 + d / 1.2) * 0.6;
+      else if (d >= 0 && d < 2.2) swell += b.amp * Math.exp(-d / 0.7);
+    }
+    raw[i] = lp2 * 6 * (0.6 + swell * 0.6) + hp * 0.5 * swell;
+  }
+  const n = Math.round(dur * RATE);
+  const f = Math.round(fade * RATE);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    if (i < f) {
+      const a = i / f;
+      out.push(raw[i] * Math.sqrt(a) + raw[n + i] * Math.sqrt(1 - a));
+    } else out.push(raw[i]);
+  }
+  return out;
+}
+
+/**
+ * Tuffo: "plof" (colpo basso che scende), spruzzo di rumore e qualche bolla
+ */
+function splash(v) {
+  const r = rng(1300 + v);
+  const dur = 1.1;
+  const out = [];
+  let lp = 0;
+  let phase = 0;
+  const bubbles = [];
+  for (let k = 0; k < 7; k++) bubbles.push({ t: 0.15 + r() * 0.7, f: 500 + r() * 700 });
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    const n = r() * 2 - 1;
+    lp += (0.5 - 0.4 * Math.min(1, t / 0.4)) * (n - lp);
+    const f = 160 - 100 * Math.min(1, t / 0.12) + v * 30;
+    phase += 2 * Math.PI * f / RATE;
+    let x = Math.sin(phase) * Math.exp(-t / 0.08) * 0.9;
+    x += lp * Math.exp(-t / 0.25) * 1.2 * Math.min(1, t / 0.01);
+    for (const b of bubbles) {
+      const d = t - b.t;
+      if (d >= 0 && d < 0.05) x += Math.sin(2 * Math.PI * b.f * (1 + d * 6) * d) * Math.exp(-d / 0.015) * 0.25;
+    }
+    out.push(x * Math.min(1, (dur - t) / 0.2));
+  }
+  return out;
+}
+
 const jobs = [];
 for (let v = 0; v < 3; v++) {
   jobs.push([`poop/prep/SFORZO${v + 1}.WAV`, poopPrep(v)]);
@@ -329,7 +405,12 @@ jobs.push(['clock/gong/GONG.WAV', gong()]);
 jobs.push(['weather/rain/PIOGGIA.WAV', rain()]);
 for (let v = 0; v < 3; v++) jobs.push([`weather/thunder/TUONO${v + 1}.WAV`, thunder(v)]);
 
+jobs.push(['weather/sea/MARE.WAV', sea()]);
+for (let v = 0; v < 2; v++) jobs.push([`weather/splash/TUFFO${v + 1}.WAV`, splash(v)]);
+
+const only = process.argv.slice(2);
 for (const [rel, samples] of jobs) {
+  if (only.length > 0 && !only.some(dir => rel.startsWith(dir + '/'))) continue;
   writeWav(path.join(SOUNDS_DIR, rel), samples);
   console.log(`🔊 ${rel}`);
 }

@@ -1,6 +1,7 @@
 import { TerrainRenderer } from '../terrain/TerrainRenderer.js';
 import { renderGardenBackground } from '../terrain/BackgroundRenderer.js';
 import { WeatherView } from '../views/WeatherView.js';
+import { SeaView } from '../views/SeaView.js';
 import { AimController } from '../input/AimController.js';
 import { TouchControls, enterFullscreenOnTouch } from '../input/TouchControls.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
@@ -144,7 +145,8 @@ export class GameScene extends Phaser.Scene {
       if (Number.isFinite(data.seed) && data.seed > 0) this.gameSeed = data.seed;
       else this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
       this.sim = new GameSimulation({
-        seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight, meteo: this.weatherOverride(data), level
+        seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight, meteo: this.weatherOverride(data), level,
+        scenario: this.scenarioOverride(data)
       });
       this.recorder = new ReplayRecorder(this.sim);
     }
@@ -166,12 +168,18 @@ export class GameScene extends Phaser.Scene {
     // Il tempo lo decide la simulazione (seed, o ?meteo nelle prove locali)
     this.weather = this.sim.weather;
     this.renderWormsBackground();
-    this.terrainRenderer = new TerrainRenderer(this, this.sim.terrain, this.gameSeed, 'terrain', this.weather, this.sim.snowCover);
+    this.terrainRenderer = new TerrainRenderer(this, this.sim.terrain, this.gameSeed, 'terrain', this.weather, this.sim.snowCover,
+      this.sim.islands ? this.sim.waterLevel : null);
     this.weatherView = new WeatherView(this, this.weather, {
       width: this.gameWidth, height: this.gameHeight, waterLevel: this.sim.waterLevel,
       seed: this.gameSeed, terrain: this.sim.terrain,
       onThunder: (distance) => { if (this.soundManager) this.soundManager.onThunder(distance); }
     });
+    // Isole: il mare in tempesta con le onde (solo grafica, vedi sim/Scenario.js)
+    this.seaView = this.sim.islands ? new SeaView(this, {
+      width: this.gameWidth, height: this.gameHeight, waterLevel: this.sim.waterLevel,
+      seed: this.gameSeed, terrain: this.sim.terrain, intensity: this.weather.intensity, wind: this.weather.wind
+    }) : null;
     this.beetleViews = new Map(this.sim.beetles.map(b => [b.id, new BeetleView(this, b)]));
     this.crateView = new CrateView(this);
     this.antView = this.sim.ants ? new AntView(this) : null;
@@ -907,6 +915,11 @@ export class GameScene extends Phaser.Scene {
         case 'drowned':
           deathSound = true;
           this.showDrowning(event);
+          // Nel mare delle isole: il tuffo
+          if (this.seaView) {
+            this.seaView.splash(event.x);
+            if (this.soundManager) this.soundManager.onSplash();
+          }
           break;
         case 'flewOff':
           flyOffSound = true;
@@ -1142,6 +1155,7 @@ export class GameScene extends Phaser.Scene {
    * Una bombetta cade in acqua
    */
   showSplash({ x, y }) {
+    if (this.seaView) this.seaView.splash(x, 0.6);
     const splash = this.add.circle(x, y, 4, 0xbbe4ff, 0.8);
     splash.setDepth(6);
     this.tweens.add({ targets: splash, scaleX: 3, scaleY: 1.5, alpha: 0, duration: 400, onComplete: () => splash.destroy() });
@@ -1453,7 +1467,8 @@ export class GameScene extends Phaser.Scene {
   renderWormsBackground() {
     // Cielo, colline, siepe, erba gigante, soffioni e acqua (una sola texture)
     const waterLevel = this.sim.waterLevel;
-    const bgGraphics = renderGardenBackground(this, this.gameWidth, this.gameHeight, waterLevel, this.gameSeed, 'background', this.weather);
+    const bgGraphics = renderGardenBackground(this, this.gameWidth, this.gameHeight, waterLevel, this.gameSeed, 'background', this.weather,
+      !!this.sim.islands);
 
     // === NUVOLE ===
     this.clouds = [];
@@ -1502,6 +1517,18 @@ export class GameScene extends Phaser.Scene {
    * Prove locali: ?meteo=pioggia, ?meteo=neve o ?meteo=sereno forza il tempo (anche i
    * rimbalzi). Mai online; nei replay vale quello scritto nel registro.
    */
+  /**
+   * Prove locali: ?scenario=isole (due isole col mare in tempesta) o
+   * ?scenario=campo forza lo scenario. Mai online; nei replay vale quello
+   * scritto nel registro.
+   */
+  scenarioOverride(data = {}) {
+    if (data.online || data.replay) return null;
+    if (data.scenario) return data.scenario;
+    const param = new URLSearchParams(window.location.search).get('scenario');
+    return param === 'isole' || param === 'campo' ? param : null;
+  }
+
   weatherOverride(data = {}) {
     if (data.online || data.replay) return null;
     if (data.weather) return data.weather;
@@ -2236,6 +2263,7 @@ export class GameScene extends Phaser.Scene {
 
     // Pioggia e lampi (solo grafica: non tocca la simulazione)
     if (this.weatherView) this.weatherView.update(delta);
+    if (this.seaView) this.seaView.update(delta);
 
     if (this.aimController && !this.isSelectingWeapon && !this.aimController.locked) {
       this.aimController.update(delta);
@@ -2304,6 +2332,7 @@ export class GameScene extends Phaser.Scene {
     if (this.soundManager) {
       const walker = this.sim.activeBeetle;
       this.soundManager.setRain(!!this.weather && this.weather.rainy, this.weather ? this.weather.intensity : 0);
+      this.soundManager.setSea(!!this.sim.islands);
       this.soundManager.setUfo(!!this.sim.ufo && this.sim.ufo.flying && !this.inMenus());
       this.soundManager.setWalking(!!walker && this.sim.canMove() && this.sim.walkSpeed !== 0 &&
         !walker.airborne && !this.sim.isJumping && !this.inMenus());
