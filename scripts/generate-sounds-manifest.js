@@ -64,6 +64,8 @@ function generateManifest() {
       ouch: getAudioFiles(path.join(SOUNDS_DIR, 'ant/ouch')),
       bite: getAudioFiles(path.join(SOUNDS_DIR, 'ant/bite'))
     },
+    // Ufo (dal livello 10): ronzio che si ripete mentre attraversa il cielo
+    ufo: getAudioFiles(path.join(SOUNDS_DIR, 'ufo')),
     // Effetti: preparazione e lancio di pallina e bombe, passi
     poop: {
       prep: getAudioFiles(path.join(SOUNDS_DIR, 'poop/prep')),

@@ -50,8 +50,8 @@ export function teamScores(sim) {
  */
 export function levelResult(series, sim) {
   const levelScores = teamScores(sim);
-  // Le formiche hanno vinto: il livello si rigioca e i suoi punti non contano
-  const repeat = !!sim.antsWon;
+  // Hanno vinto le formiche o un ufo: il livello si rigioca e i suoi punti non contano
+  const repeat = !!(sim.antsWon || sim.ufoWon);
   const counted = repeat ? [0, 0] : levelScores;
   return {
     level: series.level,

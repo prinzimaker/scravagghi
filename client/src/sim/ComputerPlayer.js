@@ -322,7 +322,15 @@ export class ComputerPlayer {
     if (!this.controls(sim) || sim.phase !== 'aiming') return NO_INPUT;
 
     const key = `${sim.turn}:${sim.teamId}`;
+    // Dopo il passaggio di un ufo il campo è cambiato: ripensa il colpo
+    const passes = sim.ufoPasses || 0;
+    if (key === this.turnKey && passes !== this.ufoPassesSeen) {
+      this.ufoPassesSeen = passes;
+      this.walks = 0;
+      this.plan = this.makePlan(sim);
+    }
     if (key !== this.turnKey) {
+      this.ufoPassesSeen = passes;
       // Nuovo turno: quello che ha imparato finora lo rende più bravo
       if (this.turnKey !== null) this.turnsPlayed++;
       this.settings = settingsWithSkill(this.difficulty, this.skill);

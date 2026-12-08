@@ -194,6 +194,28 @@ Dal **livello 3** della serie (costante `ANTS_FROM_LEVEL` in `client/src/sim/Ant
 
 Prove: `?livello=3` nell'indirizzo fa partire la serie dal livello 3 (con `?livello=21` le formiche arrivano dopo 30 s).
 
+### 🛸 Ufo (dal livello 10)
+
+Dal **livello 10** (costanti in `client/src/sim/Ufo.js`) di tanto in tanto passa un ufo:
+
+- arriva da un orizzonte, attraversa il cielo, **sgancia candelotti di dinamite** e se ne va;
+  mentre passa il gioco si ferma (il tempo del turno non scorre) e poi il turno riprende;
+- il **primo passaggio** arriva dopo **90 secondi** di gioco al livello 10, **5 secondi prima** a ogni
+  livello successivo (11: 85 s, 12: 80 s, ...), mai prima di 20 s; colpisce la **squadra di turno**;
+- finito il passaggio, **dopo 10-30 secondi** (scelti dal seed) torna e colpisce **l'altra squadra**;
+  poi, dopo di nuovo il tempo iniziale, il ciclo ricomincia;
+- se è ora mentre qualcuno sta sparando, l'ufo aspetta che il colpo sia finito;
+- i candelotti sono mirati allo **scarafaggio attivo** della squadra (preciso, con un errore fino a
+  14 px): **livelli 10-11 uno**, **12-13 due**, dal 14 **uno in più a ogni livello**;
+- il candelotto **cade in verticale ed esplode dove tocca** (terreno, roccia o scarafaggio): una
+  **montagna sopra lo scarafaggio lo protegge**;
+- i botti dell'ufo non danno punti a nessuno;
+- se l'ufo uccide **l'ultimo scarafaggio di una squadra** nessuno vince: il livello **si ripete**
+  sullo stesso campo, come con le formiche.
+
+Suono: ronzio dell'ufo (menu 5 Esclamazioni, categoria "Ufo"); la miccia e il botto sono quelli
+della dinamite. Prove: `?livello=10` (o più alto per vederlo prima).
+
 ---
 
 ### ⚖️ Filosofia del Turno
