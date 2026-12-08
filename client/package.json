@@ -16,6 +16,6 @@
     "phaser": "^3.80.1"
   },
   "devDependencies": {
-    "vite": "^7.3.2"
+    "vite": "^7.3.7"
   }
 }
