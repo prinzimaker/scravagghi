@@ -955,6 +955,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.soundManager) return;
     const weaponDef = WeaponDefinitions[weaponType];
     if (weaponType === WeaponType.POOP_BALL) this.soundManager.onPoopThrow();
+    else if (weaponType === WeaponType.BAZOOKA) this.soundManager.onBazookaFire();
     else if (weaponDef && weaponDef.bombPrep) this.soundManager.onBombThrow();
   }
 

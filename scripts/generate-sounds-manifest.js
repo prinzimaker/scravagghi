@@ -76,6 +76,10 @@ function generateManifest() {
       throw: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/throw')),
       bounce: getAudioFiles(path.join(SOUNDS_DIR, 'bomb/bounce'))
     },
+    // Sparo del bazooka (suoni dati da Aldus)
+    bazooka: {
+      fire: getAudioFiles(path.join(SOUNDS_DIR, 'bazooka/fire'))
+    },
     boom: {
       bomb: getAudioFiles(path.join(SOUNDS_DIR, 'boom/bomb')),
       dynamite: getAudioFiles(path.join(SOUNDS_DIR, 'boom/dynamite')),

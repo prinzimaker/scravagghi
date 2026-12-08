@@ -86,6 +86,12 @@
       "COLPO3.WAV"
     ]
   },
+  "bazooka": {
+    "fire": [
+      "SPARO1.WAV",
+      "SPARO2.WAV"
+    ]
+  },
   "boom": {
     "bomb": [
       "BOMBA.WAV"

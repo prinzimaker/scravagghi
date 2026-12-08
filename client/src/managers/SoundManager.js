@@ -17,6 +17,7 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/poop/prep/, /sounds/poop/throw/ - Preparazione e lancio della pallina
  * /sounds/bomb/prep/, /sounds/bomb/throw/ - Preparazione e lancio delle bombe
  * /sounds/bomb/bounce/ - Colpo di metallo sordo a ogni rimbalzo della bomba
+ * /sounds/bazooka/fire/ - Sparo del bazooka (uno a caso)
  * /sounds/jump/       - "BOING!" quando lo scarafaggio salta
  * /sounds/boom/bomb/, /sounds/boom/dynamite/ - Botto della bomba a mano e del candelotto
  * /sounds/boom/cluster/, /sounds/boom/bomblet/ - Bomba a grappolo che si apre, bombette
@@ -230,6 +231,9 @@ export class SoundManager {
 
   /** EVENT: lo scarafaggio lancia una bomba */
   onBombThrow() { this.playEffect('bomb-throw'); }
+
+  /** EVENT: parte il razzo del bazooka */
+  onBazookaFire() { this.playEffect('bazooka-fire'); }
 
   /**
    * EVENT: la bomba rimbalza. Più il colpo è debole, più il colpo è piano
