@@ -50,19 +50,23 @@ export function teamScores(sim) {
  */
 export function levelResult(series, sim) {
   const levelScores = teamScores(sim);
+  // Le formiche hanno vinto: il livello si rigioca e i suoi punti non contano
+  const repeat = !!sim.antsWon;
+  const counted = repeat ? [0, 0] : levelScores;
   return {
     level: series.level,
     seed: sim.seed,
-    winnerTeam: sim.winnerTeam === 0 || sim.winnerTeam === 1 ? sim.winnerTeam : -1,
+    repeat,
+    winnerTeam: !repeat && (sim.winnerTeam === 0 || sim.winnerTeam === 1) ? sim.winnerTeam : -1,
     teamScores: levelScores,
-    totals: [series.totals[0] + levelScores[0], series.totals[1] + levelScores[1]],
+    totals: [series.totals[0] + counted[0], series.totals[1] + counted[1]],
     players: sim.beetles.map(b => ({
       id: b.id,
       name: b.name,
       team: b.team_id,
       alive: b.isAlive(),
       score: b.score,
-      total: (series.playerTotals[b.id] || 0) + b.score
+      total: (series.playerTotals[b.id] || 0) + (repeat ? 0 : b.score)
     }))
   };
 }
@@ -71,6 +75,8 @@ export function levelResult(series, sim) {
  * La serie dopo un livello finito: il livello successivo parte da qui
  */
 export function advanceSeries(series, result) {
+  // Livello da ripetere: si resta allo stesso livello, con gli stessi punti
+  if (result.repeat) return normalizeSeries(series);
   const playerTotals = { ...series.playerTotals };
   result.players.forEach(p => { playerTotals[p.id] = p.total; });
   return {

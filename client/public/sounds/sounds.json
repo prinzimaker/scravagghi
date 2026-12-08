@@ -44,6 +44,16 @@
       "COLPITO.mp3"
     ]
   },
+  "ant": {
+    "ouch": [
+      "GRIDO1.WAV",
+      "GRIDO2.WAV",
+      "GRIDO3.WAV"
+    ],
+    "bite": [
+      "MORSO.WAV"
+    ]
+  },
   "poop": {
     "prep": [
       "SFORZO1.WAV",

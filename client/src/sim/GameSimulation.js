@@ -9,6 +9,7 @@ import { Beetle } from './Beetle.js';
 import { CrateField } from './CrateField.js';
 import { snapshotGameState, hashGameState } from './GameState.js';
 import { placeMarbleRocks, RockField, rockGround, fallCrushPercent } from './Rocks.js';
+import { AntColony, antsInLevel, antsPerSide, ANT_BITE_PERCENT } from './Ants.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
 /**
@@ -57,9 +58,12 @@ export class GameSimulation {
    * @param {string} [options.meteo] - 'pioggia' o 'sereno' per forzare il tempo
    *   (solo prove locali; finisce nel registro della partita)
    * @param {boolean} [options.rocks=true] - rocce di marmo nel terreno
+   * @param {number} [options.level=1] - livello della serie: dai livelli avanzati
+   *   entrano le formiche (vedi Ants.js)
    */
-  constructor({ seed, width = 1200, height = 600, meteo = null, rocks = true }) {
+  constructor({ seed, width = 1200, height = 600, meteo = null, rocks = true, level = 1 }) {
     this.seed = seed;
+    this.level = Number.isInteger(level) && level >= 1 ? level : 1;
     // Il tempo dipende dal seed: con la pioggia i rimbalzi sono più morbidi
     this.meteo = meteo === 'pioggia' || meteo === 'sereno' ? meteo : null;
     this.weather = weatherForSeed(seed, this.meteo);
@@ -87,6 +91,9 @@ export class GameSimulation {
     this.walkSpeed = 0;
     this.activeBeetle = null;
     this.winnerTeam = null;
+    // Le formiche hanno ucciso l'ultimo scarafaggio della squadra di turno:
+    // nessuno vince e il livello si ripete
+    this.antsWon = false;
 
     this.terrain = GameSimulation.generateTerrain(seed, width, height);
     // Rocce di marmo sepolte; con la pioggia i massi scivolano sul fango
@@ -95,6 +102,10 @@ export class GameSimulation {
     this.physics = new BeetlePhysics(this.terrain, this.waterLevel);
     this.crates = new CrateField(this.terrain, this.physics, seed, (type, data) => this.emit(type, data));
     this.beetles = this.createBeetles();
+    this.ants = antsInLevel(this.level)
+      ? new AntColony({ terrain: this.terrain, width, waterLevel: this.waterLevel })
+      : null;
+    this.antsTurn = 0; // ultimo turno in cui sono entrate le formiche
   }
 
   /**
@@ -254,6 +265,7 @@ export class GameSimulation {
 
     this.updateRocks();
     this.updateBeetlePhysics();
+    this.updateAnts();
     return actions;
   }
 
@@ -375,6 +387,13 @@ export class GameSimulation {
     this.isTurnTransitioning = false;
 
     this.emit('turnStarted', { beetleId: selected.id, turn: this.turn, team: this.teamId });
+
+    // A ogni nuovo turno entrano le formiche, sempre di più
+    if (this.ants && this.turn !== this.antsTurn) {
+      this.antsTurn = this.turn;
+      const added = this.ants.spawn(antsPerSide(this.turn));
+      if (added.length > 0) this.emit('antsEntered', { count: added.length, turn: this.turn });
+    }
   }
 
   endTurn() {
@@ -409,8 +428,8 @@ export class GameSimulation {
     this.projectiles = [];
 
     const alive = [0, 1].map(t => this.beetles.filter(b => b.team_id === t && b.isAlive()).length);
-    this.winnerTeam = alive[0] > alive[1] ? 0 : alive[1] > alive[0] ? 1 : -1;
-    this.emit('gameOver', { winnerTeam: this.winnerTeam });
+    this.winnerTeam = this.antsWon ? -1 : alive[0] > alive[1] ? 0 : alive[1] > alive[0] ? 1 : -1;
+    this.emit('gameOver', { winnerTeam: this.winnerTeam, antsWon: this.antsWon });
   }
 
   updateTurnTimer(input) {
@@ -891,6 +910,11 @@ export class GameSimulation {
 
     // Le pietre libere vicine vengono scagliate via dal botto
     this.blastRocks(x, y, radius, weaponDef);
+    // e le formiche vicine muoiono
+    if (this.ants) {
+      const dead = this.ants.blast(x, y, radius);
+      if (dead.length > 0) this.emit('antsKilled', { ids: dead.map(a => a.id), x, y });
+    }
 
     this.emit('explosion', { x, y, radius, weaponType, hits, bomblet, crumble: Math.round(crumble * 100) / 100 });
 
@@ -997,6 +1021,51 @@ export class GameSimulation {
       });
     }
     if (landed.length || sank.length) this.crates.onTerrainChanged();
+  }
+
+  // --- Formiche ------------------------------------------------------
+
+  /**
+   * Le formiche vanno verso lo scarafaggio di turno e mordono (vedi Ants.js)
+   */
+  updateAnts() {
+    if (!this.ants || this.ants.ants.length === 0 || this.phase === 'gameOver') return;
+    const active = this.activeBeetle;
+    const target = active && active.isAlive() ? active : null;
+    for (const { ant, beetle } of this.ants.step(target, this.beetles)) {
+      this.antBite(ant, beetle);
+      if (this.phase === 'gameOver') return;
+    }
+  }
+
+  /**
+   * Morso di formica: -3% della vita massima. Nessuno prende punti.
+   * Se muore l'ultimo scarafaggio della squadra di turno nessuno vince
+   * e il livello si ripete.
+   */
+  antBite(ant, beetle) {
+    if (!beetle.isAlive()) return;
+    const damage = Math.ceil(beetle.maxHealth * ANT_BITE_PERCENT / 100);
+    beetle.takeDamage(damage);
+    const killed = beetle.isDead();
+    this.emit('antBite', { antId: ant.id, beetleId: beetle.id, damage, percent: ANT_BITE_PERCENT, killed });
+    if (!killed) return;
+
+    beetle.airborne = false;
+    beetle.vx = 0;
+    beetle.vy = 0;
+
+    const turnTeam = this.activeBeetle ? this.activeBeetle.team_id : this.teamId;
+    const teamLeft = this.beetles.some(b => b.team_id === turnTeam && b.isAlive());
+    if (beetle.team_id === turnTeam && !teamLeft) {
+      this.antsWon = true;
+      this.endGame();
+      return;
+    }
+    if (beetle === this.activeBeetle) {
+      if (this.isJumping) this.finishJump();
+      if (this.phase === 'aiming') this.endTurn();
+    }
   }
 
   /**

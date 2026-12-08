@@ -11,7 +11,7 @@ import { GameSimulation, NO_INPUT } from './GameSimulation.js';
  * Formato (JSON):
  * {
  *   format: 'scravagghi-replay', version: 3,
- *   seed, width, height,
+ *   seed, width, height, level (livello della serie: dal 3 ci sono le formiche),
  *   frames: [[tick, inputBits | null, actions | null], ...],
  *   checkpoints: { "<tick>": "<hash>" },
  *   endTick, finalHash,
@@ -25,7 +25,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 3: tempo scaduto toglie il 5% della vita (prima il 25%)
 // 4: quando piove la bomba a mano rimbalza più morbida (terreno bagnato)
 // 5: rocce di marmo nel terreno, frane e massi che schiacciano gli scarafaggi
-export const REPLAY_VERSION = 7;
+// 8: formiche dai livelli avanzati (il registro salva il livello: campo level)
+export const REPLAY_VERSION = 8;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {
@@ -47,6 +48,7 @@ export class ReplayRecorder {
     this.sim = sim;
     this.seed = sim.seed;
     this.meteo = sim.meteo;
+    this.level = sim.level;
     this.width = sim.width;
     this.height = sim.height;
     this.frames = [];
@@ -83,6 +85,7 @@ export class ReplayRecorder {
       format: REPLAY_FORMAT,
       version: REPLAY_VERSION,
       seed: this.seed,
+      level: this.level,
       ...(this.meteo ? { meteo: this.meteo } : {}),
       // Livello della serie e punti delle squadre prima di questo livello (solo informazione)
       ...(this.series ? { series: this.series } : {}),
@@ -124,7 +127,9 @@ export class ReplayPlayer {
    */
   createSimulation() {
     const { seed, width, height, meteo } = this.replay;
-    return new GameSimulation({ seed, width, height, meteo });
+    const level = Number.isInteger(this.replay.level) ? this.replay.level
+      : (this.replay.series && this.replay.series.level) || 1;
+    return new GameSimulation({ seed, width, height, meteo, level });
   }
 
   /**

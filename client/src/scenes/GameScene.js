@@ -8,6 +8,7 @@ import { WeaponSelector, WeaponDefinitions, WeaponType, poopCrumble } from '../w
 import { GameSimulation, SIM_DT, SIM_HZ } from '../sim/GameSimulation.js';
 import { BeetleView } from '../views/BeetleView.js';
 import { CrateView } from '../views/CrateView.js';
+import { AntView } from '../views/AntView.js';
 import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
 import { ComputerPlayer, Difficulty, DIFFICULTY_SETTINGS } from '../sim/ComputerPlayer.js';
 import { SoundPanel } from '../ui/SoundPanel.js';
@@ -119,6 +120,12 @@ export class GameScene extends Phaser.Scene {
     this.online = null;
     this.lockstep = null;
     this.onlinePanel = null;
+
+    // Serie di livelli: il punteggio delle squadre continua da un livello all'altro.
+    // Un registro caricato da file porta con sé il suo livello.
+    // Il livello serve già alla simulazione: dal livello 3 entrano le formiche.
+    this.series = normalizeSeries(data.series || (data.replay && data.replay.series) || this.seriesFromUrl(data));
+    const level = this.series.level;
     if (data.replay) {
       this.replayPlayer = new ReplayPlayer(data.replay);
       this.sim = this.replayPlayer.createSimulation();
@@ -126,7 +133,7 @@ export class GameScene extends Phaser.Scene {
     } else if (data.online) {
       // Online: la mappa la sceglie chi ha creato la stanza
       this.gameSeed = data.online.seed;
-      this.sim = new GameSimulation({ seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight });
+      this.sim = new GameSimulation({ seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight, level });
       this.recorder = new ReplayRecorder(this.sim);
       this.setupOnline(data.online);
     } else {
@@ -135,15 +142,12 @@ export class GameScene extends Phaser.Scene {
       if (Number.isFinite(data.seed) && data.seed > 0) this.gameSeed = data.seed;
       else this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
       this.sim = new GameSimulation({
-        seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight, meteo: this.weatherOverride(data)
+        seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight, meteo: this.weatherOverride(data), level
       });
       this.recorder = new ReplayRecorder(this.sim);
     }
     this.simAccumulator = 0;
 
-    // Serie di livelli: il punteggio delle squadre continua da un livello all'altro.
-    // Un registro caricato da file porta con sé il suo livello.
-    this.series = normalizeSeries(data.series || (data.replay && data.replay.series) || newSeries());
     this.levelResult = null;
     this.endScreen = null;
     this.endStatusText = null;
@@ -168,6 +172,9 @@ export class GameScene extends Phaser.Scene {
     });
     this.beetleViews = new Map(this.sim.beetles.map(b => [b.id, new BeetleView(this, b)]));
     this.crateView = new CrateView(this);
+    this.antView = this.sim.ants ? new AntView(this) : null;
+    this.lastAntOuch = -Infinity;
+    this.antsWarned = false;
     this.projectileSprites = new Map();
     this.escapeMessage = null;
 
@@ -264,6 +271,18 @@ export class GameScene extends Phaser.Scene {
   /**
    * ?cpu=facile|medio|difficile nell'URL: salta il menu (utile per i test)
    */
+  /**
+   * Prove locali: ?livello=N fa partire la serie dal livello N
+   * (es. ?livello=3 per vedere subito le formiche). Non vale online né nella demo.
+   */
+  seriesFromUrl(data) {
+    const series = newSeries();
+    if (data.online || this.scene.key !== 'GameScene' || typeof window === 'undefined') return series;
+    const level = Number(new URLSearchParams(window.location.search).get('livello'));
+    if (Number.isInteger(level) && level > 1 && level < 1000) series.level = level;
+    return series;
+  }
+
   static modeFromUrl() {
     const cpu = new URLSearchParams(window.location.search).get('cpu');
     return cpu && DIFFICULTY_SETTINGS[cpu] ? cpu : null;
@@ -599,7 +618,9 @@ export class GameScene extends Phaser.Scene {
   tryNextLevel() {
     if (!this.nextLevel.local || !this.nextLevel.remote) return;
     if (this.online.localTeam !== 0) return; // il nuovo campo lo sceglie chi ha creato la stanza
-    const seed = 1 + Math.floor(Math.random() * 999999999);
+    // Hanno vinto le formiche: si rigioca lo stesso campo
+    const result = this.levelResult || levelResult(this.series, this.sim);
+    const seed = result.repeat ? this.sim.seed : 1 + Math.floor(Math.random() * 999999999);
     this.online.connection.send({ t: 'start', seed });
     this.restartOnline(seed);
   }
@@ -830,6 +851,12 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'crushed':
           this.showCrush(event);
+          break;
+        case 'antBite':
+          this.showAntBite(event);
+          break;
+        case 'antsEntered':
+          this.showAntsEntered(event);
           break;
         case 'crateRevealed':
           this.crateView.onRevealed(event);
@@ -1216,6 +1243,52 @@ export class GameScene extends Phaser.Scene {
       ease: 'Quad.easeOut',
       onComplete: () => text.destroy()
     });
+  }
+
+  /**
+   * Morso di formica: -3%, "ahi!" e rumore di morso
+   */
+  showAntBite({ beetleId, percent, killed }) {
+    const beetle = this.sim.getBeetle(beetleId);
+    const view = this.beetleViews.get(beetleId);
+    if (view) view.updateSprite();
+    if (killed && view) view.fadeOut(this);
+
+    // Con tante formiche i morsi sono tanti: grido e scritta al massimo ogni 0,4 s
+    const now = this.sim.tick;
+    if (!killed && now - this.lastAntOuch < 24) return;
+    this.lastAntOuch = now;
+    if (this.soundManager) {
+      this.soundManager.onAntBite();
+      if (killed) this.soundManager.onDeath();
+    }
+
+    const text = this.add.text(beetle.position.x, beetle.position.y - 30, killed ? '💀 Mangiato dalle formiche!' : `-${percent}% 🐜`, {
+      fontSize: killed ? '18px' : '15px',
+      fill: killed ? '#ffffff' : '#ff6644',
+      fontStyle: 'bold',
+      stroke: '#000000',
+      strokeThickness: 3
+    });
+    text.setOrigin(0.5);
+    text.setDepth(20);
+    this.tweens.add({
+      targets: text,
+      y: beetle.position.y - (killed ? 100 : 70),
+      alpha: 0,
+      duration: killed ? 2400 : 1200,
+      ease: 'Quad.easeOut',
+      onComplete: () => text.destroy()
+    });
+  }
+
+  /**
+   * Arrivano le formiche: avviso al primo turno in cui entrano
+   */
+  showAntsEntered() {
+    if (this.antsWarned) return;
+    this.antsWarned = true;
+    this.showMessage('🐜 Arrivano le formiche! Vanno verso chi è di turno e mordono');
   }
 
   showTimeout({ beetleId, penalty }) {
@@ -1674,8 +1747,9 @@ export class GameScene extends Phaser.Scene {
     this.createEndScreen();
     const cx = this.gameWidth / 2;
     const teamColor = (team) => (team === 0 ? '#44ff44' : '#ff4444');
-    const winnerLine = title ||
-      (result.winnerTeam === 0 || result.winnerTeam === 1
+    const winnerLine = title || (result.repeat
+      ? 'Hanno vinto le formiche: nessuno vince, il livello si ripete'
+      : result.winnerTeam === 0 || result.winnerTeam === 1
         ? `Il Team ${this.teamLabel(result.winnerTeam)} vince il livello!`
         : 'Livello pari!');
 
@@ -1736,7 +1810,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.lockstep) {
       // Online: si va avanti quando lo vogliono tutti e due
-      this.endCommands('INVIO prossimo livello  ·  S salva registrazione  ·  Q smetti');
+      this.endCommands(`INVIO ${result.repeat ? 'rigioca il livello' : 'prossimo livello'}  ·  S salva registrazione  ·  Q smetti`);
       const next = () => this.requestNextLevel();
       this.bindEndKeys({ ENTER: next, N: next, S: save, Q: () => this.quitOnlineSeries() });
       if (this.nextLevel && this.nextLevel.remote) this.setEndStatus('L\'avversario vuole andare avanti: premi INVIO');
@@ -1755,7 +1829,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    this.endCommands('INVIO prossimo livello  ·  P rivedi  ·  S salva registrazione  ·  Q smetti');
+    this.endCommands(`INVIO ${result.repeat ? 'rigioca il livello' : 'prossimo livello'}  ·  P rivedi  ·  S salva registrazione  ·  Q smetti`);
     const next = () => this.goToNextLevel();
     this.bindEndKeys({
       ENTER: next,
@@ -1793,7 +1867,8 @@ export class GameScene extends Phaser.Scene {
       // Un registro caricato da file non dice contro chi si giocava: si continua in due
       mode: this.mode || GameMode.TWO_PLAYERS,
       series,
-      seed: nextLevelSeed(this.sim.seed, series.level)
+      // Hanno vinto le formiche: stesso livello, stesso campo
+      seed: result.repeat ? this.sim.seed : nextLevelSeed(this.sim.seed, series.level)
     });
   }
 
@@ -2113,6 +2188,7 @@ export class GameScene extends Phaser.Scene {
     });
     this.updateProjectileSprites();
     this.terrainRenderer.updateRocks(this.sim.rocks.moving);
+    if (this.antView) this.antView.draw(this.sim.ants.ants, delta);
 
     // Passi: il suono si ripete mentre lo scarafaggio di turno cammina
     if (this.soundManager) {

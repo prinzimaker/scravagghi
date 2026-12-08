@@ -365,6 +365,12 @@ export class SoundManager {
   /** EVENT: una roccia di marmo colpisce uno scarafaggio (effetto, insieme alla voce) */
   onRockHit() { this.playEffect('rock-hit'); }
 
+  /** EVENT: una formica morde: rumore di morso e un grido ("ahi", "ahie", "uhi") */
+  onAntBite() {
+    this.playEffect('ant-bite');
+    this.playEffect('ant-ouch');
+  }
+
   /**
    * EVENT: uno scarafaggio è stato spinto fuori dallo schermo.
    * Senza suoni di questa categoria usa quelli della morte.
