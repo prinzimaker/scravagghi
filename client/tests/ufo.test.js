@@ -1,8 +1,8 @@
 // Ufo dal livello 10: `npm test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GameSimulation, NO_INPUT } from '../src/sim/GameSimulation.js';
-import { UFO_FROM_LEVEL, UFO_AIM_ERROR, UFO_RETURN_MIN_S, UFO_RETURN_MAX_S, ufoBombsPerTeam, ufoInLevel, ufoFirstDelaySeconds } from '../src/sim/Ufo.js';
+import { GameSimulation, NO_INPUT, TURN_TIME_MS } from '../src/sim/GameSimulation.js';
+import { UFO_FROM_LEVEL, UFO_AIM_ERROR, UFO_RETURN_MIN_S, UFO_RETURN_MAX_S, UFO_BOMBS_PER_PASS, ufoInLevel, ufoFirstDelaySeconds } from '../src/sim/Ufo.js';
 import { ReplayRecorder, runReplay } from '../src/sim/Replay.js';
 import { newSeries, levelResult } from '../src/sim/Series.js';
 import { DeterministicRandom } from '../src/utils/DeterministicRandom.js';
@@ -28,75 +28,19 @@ test('gli ufo ci sono solo dal livello 10', () => {
   assert.equal(new GameSimulation({ seed: 777, level: 10 }).ufoActive, true);
 });
 
-test('candelotti per squadra: 1 ai livelli 10-11, 2 ai 12-13, poi uno in più a livello', () => {
-  assert.deepEqual([9, 10, 11, 12, 13, 14, 15, 16].map(ufoBombsPerTeam), [0, 1, 1, 2, 2, 3, 4, 5]);
-});
-
-test('primo passaggio dopo 90 s al livello 10, 5 s prima a ogni livello successivo', () => {
-  assert.deepEqual([10, 11, 12, 14, 20].map(ufoFirstDelaySeconds), [90, 85, 80, 70, 40]);
-  assert.equal(ufoFirstDelaySeconds(40), 20); // mai prima di 20 s
-});
-
-test('l\'ufo colpisce la squadra di turno, poi dopo 10-30 s torna per l\'altra; il tempo del turno resta fermo', () => {
-  const sim = new GameSimulation({ seed: 777, level: 10, rocks: false });
-  sim.ants = null; // senza formiche, che in 90 s di attesa mangerebbero tutti
+/** Partita al livello `level` senza formiche né rocce, già cominciata */
+function quietSim(level = 10, seed = 777) {
+  const sim = new GameSimulation({ seed, level, rocks: false });
+  sim.ants = null; // senza formiche, che nell'attesa morderebbero
   sim.start();
   sim.drainEvents();
-  let events = runUntil(sim, () => sim.phase === 'ufo', 60 * 200);
-  assert.equal(sim.phase, 'ufo');
-  assert.ok(sim.tick >= 90 * 60 && sim.tick < 105 * 60, `arrivato al passo ${sim.tick}`);
-  const first = events.find(e => e.type === 'ufoArrived');
-  const active = sim.activeBeetle;
-  assert.equal(first.team, active.team_id);
-  assert.equal(first.targetId, active.id);
-  assert.equal(first.bombs, 1);
-  const aimedAt = active.position.x;
-  const timeLeft = sim.turnTimeLeft;
+  return sim;
+}
 
-  events = runUntil(sim, () => sim.phase !== 'ufo');
-  const drops = events.filter(e => e.type === 'ufoDropped');
-  assert.equal(drops.length, 1);
-  assert.ok(Math.abs(drops[0].x - aimedAt) <= UFO_AIM_ERROR + 0.1);
-  const left = events.find(e => e.type === 'ufoLeft');
-  assert.ok(left);
-  if (active.isAlive()) {
-    assert.ok(events.some(e => e.type === 'turnResumed'));
-    assert.equal(sim.turnTimeLeft, timeLeft);
-  }
-  // Nessuno prende punti per i botti dell'ufo
-  assert.ok(sim.beetles.every(b => b.score <= 0));
-
-  // Torna dopo 10-30 s per l'altra squadra
-  const endTick = sim.tick;
-  events = runUntil(sim, () => sim.phase === 'ufo', 60 * 60);
-  const second = events.find(e => e.type === 'ufoArrived');
-  assert.ok(second, 'l\'ufo non è tornato');
-  assert.equal(second.team, 1 - first.team);
-  assert.ok(sim.tick - endTick >= UFO_RETURN_MIN_S * 60, `tornato dopo ${(sim.tick - endTick) / 60} s`);
-  assert.ok(sim.tick - endTick <= (UFO_RETURN_MAX_S + 15) * 60, `tornato dopo ${(sim.tick - endTick) / 60} s`);
-
-  // Poi il ciclo ricomincia dopo il tempo iniziale
-  runUntil(sim, () => sim.phase !== 'ufo');
-  assert.equal(sim.ufoTeam, null);
-  if (sim.phase !== 'gameOver') assert.equal(sim.nextUfoTick, sim.tick + 90 * 60);
-});
-
-test('al livello 12 i candelotti sono 2 per passaggio', () => {
-  const sim = new GameSimulation({ seed: 777, level: 12, rocks: false });
-  sim.ants = null;
-  sim.start();
-  const events = runUntil(sim, () => sim.phase === 'ufo', 60 * 200);
-  assert.equal(events.find(e => e.type === 'ufoArrived').bombs, 2);
-});
-
-test('il candelotto cade in verticale: una montagna sopra lo scarafaggio lo protegge', () => {
-  const sim = new GameSimulation({ seed: 777, level: 10, rocks: false });
-  sim.start();
-  sim.drainEvents();
-  const target = sim.activeBeetle;
-  const tx = Math.round(target.position.x);
-  const ty = Math.round(target.position.y);
-  // Montagna larga sopra lo scarafaggio, con una grotta dove sta lui
+/** Riempie di terra sopra lo scarafaggio, lasciandogli una grotta */
+function mountainOver(sim, beetle) {
+  const tx = Math.round(beetle.position.x);
+  const ty = Math.round(beetle.position.y);
   for (let x = tx - 120; x <= tx + 120; x++) {
     const ground = sim.terrain.getGroundY(x);
     for (let y = ty - 150; y < ground; y++) {
@@ -104,26 +48,123 @@ test('il candelotto cade in verticale: una montagna sopra lo scarafaggio lo prot
       if (!inCave) sim.terrain.setPixel(x, y, true);
     }
   }
+  return { tx, ty };
+}
+
+test('un solo candelotto a ogni passaggio, a qualunque livello', () => {
+  assert.equal(UFO_BOMBS_PER_PASS, 1);
+  for (const level of [10, 14, 25]) {
+    const sim = quietSim(level);
+    sim.turnTimeLeft = Infinity;
+    sim.startUfoRaid();
+    const events = runUntil(sim, () => !sim.ufo);
+    assert.equal(events.filter(e => e.type === 'ufoDropped').length, 1, `livello ${level}`);
+    assert.equal(events.filter(e => e.type === 'explosion').length, 1, `livello ${level}`);
+  }
+});
+
+test('primo passaggio dopo 90 s al livello 10, 5 s prima a ogni livello successivo', () => {
+  assert.deepEqual([10, 11, 12, 14, 20].map(ufoFirstDelaySeconds), [90, 85, 80, 70, 40]);
+  assert.equal(ufoFirstDelaySeconds(40), 20); // mai prima di 20 s
+});
+
+test('l\'ufo colpisce la squadra di turno, il gioco continua, il candelotto esplode dopo 5 s; poi dopo 10-30 s torna per l\'altra squadra', () => {
+  const sim = quietSim(10);
+  let events = runUntil(sim, () => !!sim.ufo, 60 * 200);
+  assert.ok(sim.ufo);
+  assert.ok(sim.tick >= 90 * 60 && sim.tick < 105 * 60, `arrivato al passo ${sim.tick}`);
+  const first = events.find(e => e.type === 'ufoArrived');
+  assert.equal(first.team, sim.activeBeetle.team_id);
+  assert.equal(first.targetId, sim.activeBeetle.id);
+
+  // Mentre l'ufo passa si gioca: il tempo scorre
+  assert.equal(sim.phase, 'aiming');
+  const timeLeft = sim.turnTimeLeft;
+  events = runUntil(sim, () => !sim.ufo);
+  assert.ok(sim.turnTimeLeft !== timeLeft || events.some(e => e.type === 'turnStarted'));
+  const drop = events.find(e => e.type === 'ufoDropped');
+  const boom = events.find(e => e.type === 'explosion');
+  assert.ok(drop && boom);
+  assert.equal(boom.tick - drop.tick, 5 * 60); // la miccia dura 5 s, come la dinamite
+  assert.ok(Math.abs(boom.x - drop.x) < 0.01);  // cade in verticale
+  // Nessuno prende punti per il botto dell'ufo
+  assert.ok(sim.beetles.every(b => b.score <= 0));
+
+  // Torna dopo 10-30 s per l'altra squadra
+  const endTick = sim.tick;
+  events = runUntil(sim, () => !!sim.ufo, 60 * 60);
+  const second = events.find(e => e.type === 'ufoArrived');
+  assert.ok(second, 'l\'ufo non è tornato');
+  assert.equal(second.team, 1 - first.team);
+  assert.ok(sim.tick - endTick >= UFO_RETURN_MIN_S * 60, `tornato dopo ${(sim.tick - endTick) / 60} s`);
+  assert.ok(sim.tick - endTick <= (UFO_RETURN_MAX_S + 15) * 60, `tornato dopo ${(sim.tick - endTick) / 60} s`);
+
+  // Poi il ciclo ricomincia dopo il tempo iniziale
+  runUntil(sim, () => !sim.ufo);
+  assert.equal(sim.ufoTeam, null);
+  if (sim.phase !== 'gameOver') assert.equal(sim.nextUfoTick, sim.tick + 90 * 60);
+});
+
+test('lo scarafaggio fa in tempo a scappare dal candelotto', () => {
+  const sim = quietSim(10);
+  sim.turnTimeLeft = Infinity;
+  const beetle = sim.activeBeetle;
+  const health = beetle.health;
+  sim.startUfoRaid();
+  runUntil(sim, () => !!(sim.ufo && sim.ufo.bomb));
+  const bombX = sim.ufo.bomb.x;
+  const away = bombX < sim.width / 2 ? { ...NO_INPUT, right: true } : { ...NO_INPUT, left: true };
+  for (let i = 0; i < 60 * 8 && sim.ufo; i++) {
+    sim.step(away);
+    sim.drainEvents();
+  }
+  assert.ok(Math.abs(beetle.position.x - bombX) > 100, `x=${beetle.position.x}, candelotto a ${bombX}`);
+  assert.equal(beetle.health, health);
+});
+
+test('il candelotto cade in verticale: una montagna sopra lo scarafaggio lo protegge', () => {
+  const sim = quietSim(10);
+  sim.turnTimeLeft = Infinity;
+  const target = sim.activeBeetle;
+  const { ty } = mountainOver(sim, target);
   const health = target.health;
   sim.startUfoRaid();
-  const events = runUntil(sim, () => sim.phase === 'aiming');
+  const events = runUntil(sim, () => !sim.ufo);
   const booms = events.filter(e => e.type === 'explosion');
   assert.equal(booms.length, 1);
-  const onMountain = booms[0];
-  assert.ok(onMountain.y <= ty - 140, `esploso a y=${onMountain.y}, scarafaggio a y=${ty}`);
+  assert.ok(booms[0].y <= ty - 140, `esploso a y=${booms[0].y}, scarafaggio a y=${ty}`);
   assert.equal(target.health, health);
 });
 
+test('se l\'ufo uccide lo scarafaggio di turno tocca subito al compagno di squadra', () => {
+  const sim = quietSim(10);
+  sim.turnTimeLeft = Infinity;
+  const victim = sim.activeBeetle;
+  const mate = sim.beetles.find(b => b.team_id === victim.team_id && b !== victim);
+  victim.health = 1;
+  sim.startUfoRaid();
+  const events = runUntil(sim, () => !victim.isAlive() || !sim.ufo);
+  assert.ok(victim.isDead());
+  const started = events.filter(e => e.type === 'turnStarted');
+  assert.equal(started.length, 1);
+  assert.equal(started[0].beetleId, mate.id);
+  assert.equal(sim.activeBeetle, mate);
+  assert.equal(sim.teamId, victim.team_id);
+  assert.equal(sim.phase, 'aiming');
+  assert.ok(sim.turnTimeLeft >= TURN_TIME_MS - 20);
+  // e nessuno ha preso i 500 punti dell'uccisione
+  assert.ok(sim.beetles.every(b => b.score <= 0));
+});
+
 test('se l\'ufo uccide l\'ultimo scarafaggio di una squadra nessuno vince e il livello si ripete', () => {
-  const sim = new GameSimulation({ seed: 777, level: 14, rocks: false });
-  sim.start();
-  sim.drainEvents();
+  const sim = quietSim(14);
+  sim.turnTimeLeft = Infinity;
   // Resta solo uno scarafaggio per squadra, con poca vita
   const survivors = [sim.activeBeetle, sim.nextBeetleOf(1)];
   for (const b of sim.beetles) {
     if (!survivors.includes(b)) b.takeDamage(9999);
   }
-  for (const b of survivors) b.health = 5;
+  for (const b of survivors) b.health = 1;
   sim.startUfoRaid();
   const events = runUntil(sim, () => false);
   const over = events.find(e => e.type === 'gameOver');

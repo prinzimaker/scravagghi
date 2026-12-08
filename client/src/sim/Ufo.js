@@ -1,10 +1,11 @@
 /**
  * Ufo: dal livello 10, di tanto in tanto, un ufo attraversa il cielo da un
- * orizzonte all'altro e sgancia candelotti di dinamite su una squadra,
- * mirati al suo scarafaggio attivo (preciso, ma con un piccolo errore).
- * Mentre passa il gioco si ferma (il tempo del turno non scorre). Il candelotto cade in verticale ed
- * esplode dove tocca: il terreno, una roccia o uno scarafaggio. Una montagna
- * sopra lo scarafaggio quindi lo protegge.
+ * orizzonte all'altro e sgancia UN candelotto di dinamite vicino allo
+ * scarafaggio attivo di una squadra (preciso, ma con un piccolo errore).
+ * Il candelotto cade in verticale fino al terreno (una montagna sopra lo
+ * scarafaggio lo ferma prima) e, come la dinamite normale, esplode dopo
+ * 5 secondi. Intanto il gioco continua: gli scarafaggi si muovono e
+ * possono scappare.
  *
  * Solo dati e regole, niente Phaser: fa parte della simulazione
  * deterministica (stesso seed = stessi passaggi, anche online e nei replay).
@@ -21,6 +22,7 @@ export const UFO_FROM_LEVEL = 10;
  * UFO_MIN_DELAY_S. Colpisce la squadra di turno; finito il passaggio torna
  * dopo 10-30 s (scelti dal seed) per l'altra squadra; poi, dopo di nuovo
  * il tempo iniziale, il ciclo ricomincia.
+ * Il tempo di attesa riparte quando il candelotto è esploso.
  * Se è ora mentre qualcuno sta sparando, l'ufo aspetta che il colpo sia
  * finito e arriva appena il prossimo scarafaggio comincia a mirare.
  */
@@ -47,22 +49,14 @@ export const UFO_BOMB_MAX_SPEED = 600; // px/s
 /** Mezza larghezza dell'ufo (per farlo entrare e uscire tutto dallo schermo) */
 export const UFO_HALF_WIDTH = 40;
 
-/**
- * Candelotti sganciati sulla squadra a ogni passaggio:
- * livelli 10-11: 1 · 12-13: 2 · dal 14 uno in più a ogni livello (14: 3, 15: 4, ...)
- */
-export function ufoBombsPerTeam(level) {
-  if (!Number.isInteger(level) || level < UFO_FROM_LEVEL) return 0;
-  if (level < 12) return 1;
-  if (level < 14) return 2;
-  return level - 11;
-}
+/** Candelotti sganciati a ogni passaggio: uno solo, a qualunque livello */
+export const UFO_BOMBS_PER_PASS = 1;
 
 /**
  * Gli ufo ci sono in questo livello?
  */
 export function ufoInLevel(level) {
-  return ufoBombsPerTeam(level) > 0;
+  return Number.isInteger(level) && level >= UFO_FROM_LEVEL;
 }
 
 /**
@@ -75,6 +69,7 @@ export function ufoSeed(seed) {
 
 /**
  * Un passo (1/60 s) di un candelotto che cade in verticale.
+ * Con `beetles` vuoto passa vicino agli scarafaggi e si ferma sul terreno.
  * @param {object} bomb - { x, y, vy }
  * @param {object} world - { terrain, beetles, waterLevel, height }
  * @returns {null|{type:'impact'|'water', x, y, beetle?}} null se cade ancora

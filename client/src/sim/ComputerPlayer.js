@@ -321,7 +321,8 @@ export class ComputerPlayer {
   nextInput(sim) {
     if (!this.controls(sim) || sim.phase !== 'aiming') return NO_INPUT;
 
-    const key = `${sim.turn}:${sim.teamId}`;
+    // (lo scarafaggio può cambiare a metà turno se l'ufo uccide quello di turno)
+    const key = `${sim.turn}:${sim.teamId}:${sim.activeBeetle.id}`;
     // Dopo il passaggio di un ufo il campo è cambiato: ripensa il colpo
     const passes = sim.ufoPasses || 0;
     if (key === this.turnKey && passes !== this.ufoPassesSeen) {

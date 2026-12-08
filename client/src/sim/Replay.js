@@ -32,7 +32,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 12: le formiche camminano lungo il contorno del terreno (pareti, a testa in giù)
 // 13: formiche: morso 1%, una sola entrata (quante dipende dal livello), 250 punti a formica uccisa
 // 14: neve (una parte delle partite serene): la bomba a mano scivola sul terreno
-export const REPLAY_VERSION = 14;
+// 15: ufo: un solo candelotto con miccia di 5 s, il gioco continua; se uccide chi gioca tocca al compagno
+export const REPLAY_VERSION = 15;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

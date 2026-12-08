@@ -781,8 +781,7 @@ export class GameScene extends Phaser.Scene {
       const view = event.beetleId ? this.beetleViews.get(event.beetleId) : null;
 
       switch (event.type) {
-        case 'turnStarted':
-        case 'turnResumed': { // anche quando riprende dopo il passaggio dell'ufo
+        case 'turnStarted': {
           const beetle = this.sim.activeBeetle;
           this.beetleViews.forEach(v => v.updateSprite());
           if (this.touchControls) this.touchControls.reset();
@@ -1017,7 +1016,7 @@ export class GameScene extends Phaser.Scene {
     sprite.setDepth(weaponDef.launchType === 'place' ? 15 : 5);
 
     let countdownText = null;
-    if (weaponDef.delayedExplosion && kind !== 'bomblet' && kind !== 'ufoBomb') {
+    if (weaponDef.delayedExplosion && kind !== 'bomblet') {
       countdownText = this.add.text(x, y - 25, '', { fontSize: '16px', fill: '#ff0000', fontStyle: 'bold' });
       countdownText.setOrigin(0.5);
       countdownText.setDepth(15);
@@ -1042,7 +1041,7 @@ export class GameScene extends Phaser.Scene {
       const entry = this.projectileSprites.get(p.id);
       if (!entry) continue;
       const placed = p.kind === 'placed';
-      const drawY = placed ? p.y - 20 : p.y;
+      const drawY = placed ? p.y - 20 : p.kind === 'ufoBomb' ? p.y - 10 : p.y;
       entry.sprite.setPosition(p.x, drawY);
       if (p.weaponType === WeaponType.BAZOOKA || p.kind === 'ufoBomb') {
         entry.sprite.setRotation(p.rotation);
@@ -1326,13 +1325,11 @@ export class GameScene extends Phaser.Scene {
    * Passa un ufo: la prima volta spiega cosa fa, poi solo l'avviso
    */
   showUfoArrived({ team, targetId }) {
-    if (this.aimController && this.aimController.isAiming) this.aimController.stopAiming();
-    if (this.touchControls) this.touchControls.reset();
     const target = targetId ? this.sim.getBeetle(targetId) : null;
     const who = target ? `${target.name} (${this.teamLabel(team)})` : `il Team ${this.teamLabel(team)}`;
     if (!this.ufoWarned) {
       this.ufoWarned = true;
-      this.showMessage(`🛸 Arriva un ufo! Sgancia dinamite su ${who}: una montagna sopra protegge`);
+      this.showMessage(`🛸 Arriva un ufo! Sgancia un candelotto su ${who}: scappa o riparati sotto una montagna`);
     } else {
       this.showMessage(`🛸 Torna l'ufo! Ora tocca a ${who}`);
     }
@@ -2307,7 +2304,7 @@ export class GameScene extends Phaser.Scene {
     if (this.soundManager) {
       const walker = this.sim.activeBeetle;
       this.soundManager.setRain(!!this.weather && this.weather.rainy, this.weather ? this.weather.intensity : 0);
-      this.soundManager.setUfo(!!this.sim.ufo && !this.inMenus());
+      this.soundManager.setUfo(!!this.sim.ufo && this.sim.ufo.flying && !this.inMenus());
       this.soundManager.setWalking(!!walker && this.sim.canMove() && this.sim.walkSpeed !== 0 &&
         !walker.airborne && !this.sim.isJumping && !this.inMenus());
     }
