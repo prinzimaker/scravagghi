@@ -319,6 +319,13 @@ export class ComputerPlayer {
    * Input del prossimo passo. Può accodare azioni nella simulazione.
    */
   nextInput(sim) {
+    // Il candelotto dell'ufo è caduto vicino a un suo scarafaggio: scappa dalla parte opposta
+    if (this.controls(sim) && sim.ufoDodge && sim.phase === 'escaping') {
+      const bomb = sim.ufo && sim.ufo.bomb;
+      if (!bomb) return NO_INPUT;
+      const away = sim.activeBeetle.position.x >= bomb.x ? 1 : -1;
+      return { left: away < 0, right: away > 0, pauseTimer: false };
+    }
     if (!this.controls(sim) || sim.phase !== 'aiming') return NO_INPUT;
 
     // (lo scarafaggio può cambiare a metà turno se l'ufo uccide quello di turno)

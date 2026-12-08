@@ -142,6 +142,9 @@ export class GameSimulation {
     this.ufo = null;      // il passaggio in corso: { x, y, dir, team, flying, bomb, ... }
     this.ufoLastTeam = null;
     this.outsiderBlast = false; // true mentre esplode il candelotto dell'ufo
+    // Lo scarafaggio preso di mira scappa mentre non è il suo turno:
+    // { active, teamId, turnTimeLeft } del turno sospeso
+    this.ufoDodge = null;
   }
 
   /**
@@ -1187,6 +1190,7 @@ export class GameSimulation {
       // Il candelotto: cade, poi la miccia brucia per 5 s (se il terreno
       // sotto sparisce ricomincia a cadere)
       const bomb = ufo.bomb;
+      if (bomb && !ufo.dodged) this.tryStartUfoDodge(ufo);
       if (bomb) {
         if (bomb.landed && !this.terrain.isSolid(Math.round(bomb.x), Math.round(bomb.y) + 1)) {
           bomb.landed = false;
@@ -1214,6 +1218,9 @@ export class GameSimulation {
             ufo.bomb = null;
             this.ufoExplode(bomb.x, bomb.y, weaponDef, weaponType);
             if (this.phase === 'gameOver') return true;
+            if (this.ufoDodge) {
+              this.afterTicks(EXPLOSION_SETTLE_TICKS, () => this.whenSettled(() => this.endUfoDodge()));
+            }
           }
         }
       }
@@ -1222,6 +1229,56 @@ export class GameSimulation {
       this.finishUfoRaid();
       return true;
     });
+  }
+
+  /**
+   * Il candelotto è caduto vicino a uno scarafaggio che non sta giocando:
+   * il turno si sospende (tempo fermo) e lui può muoversi per scappare,
+   * comandato da chi gioca con la sua squadra, finché il candelotto non
+   * è esploso. Comincia solo mentre chi è di turno sta mirando (non durante
+   * un colpo o un salto); altrimenti riprova al passo dopo.
+   */
+  tryStartUfoDodge(ufo) {
+    const target = ufo.targetId ? this.getBeetle(ufo.targetId) : null;
+    const active = this.activeBeetle;
+    if (!target || !target.isAlive() || target === active) {
+      ufo.dodged = true; // chi è di turno può già muoversi
+      return;
+    }
+    if (this.phase !== 'aiming' || !active || this.isJumping || active.airborne || this.isTurnTransitioning) return;
+
+    ufo.dodged = true;
+    this.ufoDodge = { active, teamId: this.teamId, turnTimeLeft: this.turnTimeLeft, beetleId: target.id };
+    this.walkSpeed = 0;
+    this.teamId = target.team_id;
+    this.activeBeetle = target;
+    this.beetles.forEach(b => { b.isActive = b === target; });
+    this.phase = 'escaping';
+    this.emit('ufoDodgeStarted', { beetleId: target.id, team: target.team_id, pausedBeetleId: active.id });
+  }
+
+  /**
+   * Il candelotto è esploso: riprende il turno sospeso, con il tempo che
+   * aveva. Se chi stava giocando è morto, gioca il suo compagno di squadra.
+   */
+  endUfoDodge() {
+    const dodge = this.ufoDodge;
+    if (!dodge || this.phase === 'gameOver') return;
+    this.ufoDodge = null;
+    if (this.isJumping) this.finishJump();
+    this.isJumping = false;
+    this.walkSpeed = 0;
+    this.teamId = dodge.teamId;
+    this.activeBeetle = dodge.active;
+    this.beetles.forEach(b => { b.isActive = b === dodge.active; });
+    this.turnTimeLeft = dodge.turnTimeLeft;
+    this.phase = 'aiming';
+    this.emit('ufoDodgeEnded', { beetleId: dodge.beetleId });
+    if (!dodge.active.isAlive()) {
+      this.handOverToMate(dodge.active);
+      return;
+    }
+    this.emit('turnResumed', { beetleId: dodge.active.id, turn: this.turn, team: this.teamId });
   }
 
   /**
@@ -1256,11 +1313,24 @@ export class GameSimulation {
     this.isJumping = false;
     this.walkSpeed = 0;
     if (this.phase !== 'aiming') return; // aveva già tirato: il turno finisce come sempre
+    this.handOverToMate(beetle);
+  }
 
+  /**
+   * Lo scarafaggio di turno è morto per l'ufo prima di tirare: gioca subito
+   * il compagno di squadra, con il tempo pieno
+   */
+  handOverToMate(beetle) {
     const mate = this.nextBeetleOf(beetle.team_id);
+    if (!mate) {
+      this.endTurn();
+      return;
+    }
+    this.teamId = beetle.team_id;
     this.teamElement[beetle.team_id] = mate.team_element;
     this.turnTimeLeft = TURN_TIME_MS;
     this.timerPaused = false;
+    this.phase = 'aiming';
     this.beginTurn();
   }
 
@@ -1291,11 +1361,12 @@ export class GameSimulation {
     if (!this.ants || this.phase === 'gameOver') return;
     if (this.antsWave === 0 && this.tick >= this.antsStartTick && this.activeBeetle) this.antsEnter();
     if (this.ants.ants.length === 0) return;
-    const active = this.activeBeetle;
+    // Mentre uno scappa dal candelotto dell'ufo il turno è sospeso: non mordono
+    const active = this.ufoDodge ? this.ufoDodge.active : this.activeBeetle;
     const target = active && active.isAlive() ? active : null;
     // Mordono SOLO lo scarafaggio di turno e solo prima che spari:
     // dopo il colpo, tra un turno e l'altro o mentre passa l'ufo non mordono
-    const turnInProgress = !this.isTurnTransitioning && ANT_BITE_PHASES.has(this.phase);
+    const turnInProgress = !this.ufoDodge && !this.isTurnTransitioning && ANT_BITE_PHASES.has(this.phase);
     for (const { ant, beetle } of this.ants.step(target, turnInProgress)) {
       this.antBite(ant, beetle);
       if (this.phase === 'gameOver') return;
