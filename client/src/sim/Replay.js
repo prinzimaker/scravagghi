@@ -39,7 +39,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 18: bazooka: oltre metà campo la spinta del razzo cala e cade ad arco
 // 19: bazooka: gittata -25% (la spinta cala a 3/8 del campo, caduta più ripida)
 // 20: bazooka: dopo la spinta parabola con gravità normale (niente frenata), razzo più lento (626 px/s)
-export const REPLAY_VERSION = 20;
+// 21: bazooka: gittata +20% (la spinta dura fino a 0,37 del campo)
+export const REPLAY_VERSION = 21;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

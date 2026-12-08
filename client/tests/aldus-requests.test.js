@@ -29,7 +29,7 @@ test('bazooka più lento', () => {
   assert.ok(def.maxVelocity < 1000, `velocità ${def.maxVelocity}`);
 });
 
-test('razzo: quasi dritto fino a 1/4 del campo, poi parabola (va avanti e cade)', () => {
+test('razzo: quasi dritto per un tratto, poi parabola (va avanti e cade)', () => {
   const def = WeaponDefinitions[WeaponType.BAZOOKA];
   const terrain = new TerrainMask(1200, 700); // campo vuoto
   const startX = 100, startY = 300;
@@ -38,7 +38,7 @@ test('razzo: quasi dritto fino a 1/4 del campo, poi parabola (va avanti e cade)'
   assert.ok(burnoutIndex > 0, 'la spinta cala durante il volo');
   const b = shot.trajectory[burnoutIndex];
   const half = ROCKET_THRUST.distanceFraction * terrain.width;
-  // La spinta cala a 1/4 del campo (in linea d'aria dal lancio)
+  // La spinta cala a ROCKET_THRUST.distanceFraction del campo (in linea d'aria dal lancio)
   assert.ok(Math.abs(Math.hypot(b.x - startX, b.y - startY) - half) < 30, `cala a ${b.x - startX} px`);
   // Fin lì quasi dritto: scende di pochi pixel
   assert.ok(b.y - startY < 10, `prima scende di ${b.y - startY} px`);
@@ -241,7 +241,7 @@ test('c\'è un\'esclamazione per chi vola fuori dallo schermo', () => {
   assert.equal(cat.folder, 'flyoff');
 });
 
-test('bazooka: gittata ridotta del 25% (richiesta di Aldus)', () => {
+test('bazooka: gittata -25% e poi +20% (richieste di Aldus)', () => {
   // Gittata = distanza massima a cui il razzo ritorna all'altezza di partenza,
   // in un campo vuoto largo come quello vero (la soglia della spinta dipende dalla larghezza)
   const def = WeaponDefinitions[WeaponType.BAZOOKA];
@@ -256,6 +256,6 @@ test('bazooka: gittata ridotta del 25% (richiesta di Aldus)', () => {
       if (t[i - 1].y <= 5000 && t[i].y > 5000) { best = Math.max(best, t[i].x); break; }
     }
   }
-  // Con la PR 91 era circa 1120 px: ora circa 840
-  assert.ok(best > 800 && best < 880, `gittata ${Math.round(best)} px`);
+  // Con la PR 91 era circa 1120 px, poi -25% circa 848, ora +20% circa 1018
+  assert.ok(best > 990 && best < 1050, `gittata ${Math.round(best)} px`);
 });
