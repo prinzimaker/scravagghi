@@ -57,11 +57,13 @@ export const BAZOOKA_SPEED = 0.7;
  * un tiro balistico: tiene la sua velocità in avanti e cade con la gravità
  * normale (Physics.GRAVITY, 980 px/s²), cioè una parabola.
  * - distanceFraction: distanza (in linea d'aria dal punto di lancio) dove la
- *   spinta cala, come parte della larghezza del campo (1/4 = 300 px)
+ *   spinta cala, come parte della larghezza del campo (0,37 = 444 px).
+ *   Era 1/4 (300 px, gittata ~848 px): Aldus ha chiesto +20% di gittata,
+ *   la spinta dura di più e il razzo arriva a ~1020 px
  * - rampSeconds: in quanto tempo la spinta passa da forte a nulla
  * - fallGravity: gravità (px/s²) quando la spinta è finita
  */
-export const ROCKET_THRUST = Object.freeze({ distanceFraction: 0.25, rampSeconds: 0.15, fallGravity: 980 });
+export const ROCKET_THRUST = Object.freeze({ distanceFraction: 0.37, rampSeconds: 0.15, fallGravity: 980 });
 
 /**
  * La pallina di cacca lanciata lontano si sfalda in volo: arriva più
@@ -179,7 +181,7 @@ export const WeaponDefinitions = {
     // Con la spinta quasi niente gravità: va quasi dritto
     gravity: 120 / (BAZOOKA_SLOWDOWN * BAZOOKA_SLOWDOWN), // 19,2
     maxVelocity: Math.round(speed(2000 / BAZOOKA_SLOWDOWN) * BAZOOKA_SPEED), // 626 px/s (prima 894)
-    // Oltre 1/4 dello schermo la spinta finisce e il razzo fa una parabola (ROCKET_THRUST)
+    // Oltre 0,37 dello schermo la spinta finisce e il razzo fa una parabola (ROCKET_THRUST)
     thrust: ROCKET_THRUST,
     arcFactor: 8.0, // Arco molto lungo
     explosionRadius: 80, // Esplosione grande
