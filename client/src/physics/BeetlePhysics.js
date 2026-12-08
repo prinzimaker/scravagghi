@@ -193,7 +193,9 @@ export class BeetlePhysics {
         player.vy = 0;
       } else {
         player.position.y = newY;
-        return null;
+        // Sceso camminando sotto il pelo dell'acqua (sulle isole: la spiaggia
+        // che entra in mare): annega come chi ci cade dentro
+        return newY > this.waterLevel + 5 ? 'drowned' : null;
       }
     }
 

@@ -23,9 +23,12 @@ export class TerrainRenderer {
    *   superficie è coperta da uno strato bianco al posto dell'erba
    * @param {object} [snowCover] - SnowCover della simulazione: lo spessore della
    *   neve disegnata è lo stesso che usa la fisica (la bomba scivola solo lì)
+   * @param {number|null} [seaLevel] - sulle isole: livello del mare; vicino
+   *   all'acqua la superficie è una spiaggia di sabbia (niente erba)
    */
-  constructor(scene, terrain, seed = 1, textureKey = 'terrain', weather = null, snowCover = null) {
+  constructor(scene, terrain, seed = 1, textureKey = 'terrain', weather = null, snowCover = null, seaLevel = null) {
     this.noise = new Noise(seed + 101);
+    this.seaLevel = seaLevel;
     this.snowy = !!(weather && weather.snowy);
     this.snowCover = snowCover;
     this.scene = scene;
@@ -72,13 +75,23 @@ export class TerrainRenderer {
       // Spessore della neve (solo quando nevica): da 6 a 12 pixel, a cumuli
       const snowDepth = this.snowCover ? this.snowCover.depth[x] : 6 + Math.floor(n.value1(x / 23 + 70) * 7);
 
+      // Spiaggia (solo sulle isole): la superficie vicina al mare è sabbia
+      const sandDepth = this.isBeach(x, surfaceY) ? 8 + Math.floor(n.value1(x / 17 + 40) * 6) : 0;
+
       for (let y = surfaceY; y < this.height; y++) {
         const depth = y - surfaceY;
         const grain = n.hash(x, y);              // grana fine
         const blotch = n.fbm2(x / 24, y / 24, 3); // macchie larghe
         let r, g, b;
 
-        if (this.snowy && depth < snowDepth) {
+        if (depth < sandDepth) {
+          // SABBIA: chiara e asciutta in alto, più scura e bagnata vicino all'acqua
+          const wet = Math.max(0, Math.min(1, (y - (this.seaLevel - 22)) / 22));
+          const light = 1 - depth / sandDepth;
+          r = (206 + light * 22 + grain * 18) * (1 - wet * 0.3);
+          g = (184 + light * 20 + grain * 16) * (1 - wet * 0.3);
+          b = (128 + light * 14 + grain * 12) * (1 - wet * 0.22);
+        } else if (this.snowy && depth < snowDepth) {
           // NEVE: bianca, più azzurrina e in ombra verso il basso, qualche
           // granello che luccica
           const shadow = depth / snowDepth;
@@ -198,6 +211,15 @@ export class TerrainRenderer {
   /**
    * Fili d'erba sopra la superficie, con qualche fiorellino
    */
+  /**
+   * La colonna x, con la superficie in surfaceY, è spiaggia? Solo sulle isole,
+   * quando la superficie è poco sopra il mare (il bordo è frastagliato)
+   */
+  isBeach(x, surfaceY) {
+    if (this.seaLevel === null || this.seaLevel === undefined) return false;
+    return surfaceY >= this.seaLevel - 34 - this.noise.value1(x / 13 + 90) * 14;
+  }
+
   computeGrass() {
     // Con la neve l'erba è sepolta: niente fili e niente fiori
     if (this.snowy) return;
@@ -207,6 +229,7 @@ export class TerrainRenderer {
     for (let x = 0; x < this.width; x++) {
       const groundY = this.terrain.getGroundY(x);
       if (groundY >= this.height || groundY <= 0) continue;
+      if (this.isBeach(x, groundY)) continue; // sulla sabbia niente erba
       if (n.hash(x, 1) < 0.35) continue; // non tutti i pixel hanno un filo
 
       // Ciuffi: l'altezza segue un rumore lento, più qualche filo lungo

@@ -26,6 +26,8 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/clock/gong/ - GONG quando il tempo scade
  * /sounds/weather/rain/ - Pioggia (in loop, solo nelle partite piovose)
  * /sounds/weather/thunder/ - Tuono dopo un lampo
+ * /sounds/weather/sea/ - Mare in tempesta (in loop, solo sulle isole)
+ * /sounds/weather/splash/ - Tuffo: uno scarafaggio cade in mare
  *
  * A questi si aggiungono (o si tolgono) i suoni scelti dal giocatore nel
  * pannello "Esclamazioni", salvati nel browser (vedi SoundStore.js).
@@ -35,7 +37,10 @@ import { assetUrl } from '../utils/assetUrl.js';
 const CLOCK_MIN_DB = -45;
 
 /** Categorie che si ripetono in loop */
-const LOOP_CATEGORIES = ['walk', 'rain', 'ufo'];
+const LOOP_CATEGORIES = ['walk', 'rain', 'ufo', 'sea'];
+
+/** Volume delle onde del mare in tempesta (piano: non deve coprire le voci) */
+const SEA_VOLUME = 0.35;
 
 const VOICE_CATEGORIES = ['byte-low', 'byte-med', 'byte-hig', 'kill', 'frust', 'flyoff'];
 
@@ -50,6 +55,7 @@ export class SoundManager {
     this.ufoSound = null;
     this.rainSound = null;
     this.rainVolume = 0;
+    this.seaSound = null;
     this.lastPlayed = {}; // Traccia ultimo suono riprodotto per evitare ripetizioni
     this.masterVolume = 1.0;
     this.enabled = true;
@@ -324,6 +330,27 @@ export class SoundManager {
   }
 
   /**
+   * Mare in tempesta (isole): le onde si sentono per tutta la partita
+   * @param {boolean} stormySea
+   */
+  setSea(stormySea) {
+    if (stormySea && this.enabled) {
+      if (this.seaSound && this.seaSound.isPlaying) return;
+      this.seaSound = this.selectRandomSound(this.library.sea, 'sea');
+      if (this.seaSound) {
+        this.seaSound.setVolume(this.masterVolume * SEA_VOLUME);
+        this.seaSound.play();
+      }
+    } else if (this.seaSound) {
+      if (this.seaSound.isPlaying) this.seaSound.stop();
+      this.seaSound = null;
+    }
+  }
+
+  /** EVENT: uno scarafaggio cade in mare (effetto, insieme alla voce della morte) */
+  onSplash() { this.playEffect('splash'); }
+
+  /**
    * EVENT: tuono dopo un lampo. Lontano = più piano e più cupo
    * @param {number} distance - da 0 (vicino) a 1 (lontano)
    */
@@ -428,6 +455,7 @@ export class SoundManager {
     this.masterVolume = Math.max(0, Math.min(1, volume));
     this.allSounds().forEach(sound => sound.setVolume(this.masterVolume));
     if (this.rainSound) this.rainSound.setVolume(this.masterVolume * this.rainVolume);
+    if (this.seaSound) this.seaSound.setVolume(this.masterVolume * SEA_VOLUME);
   }
 
   allSounds() {
@@ -458,6 +486,7 @@ export class SoundManager {
     this.library = {};
     this.walkSound = null;
     this.rainSound = null;
+    this.seaSound = null;
     this.ufoSound = null;
   }
 }
