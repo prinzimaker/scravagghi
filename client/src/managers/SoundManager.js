@@ -20,6 +20,7 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/bazooka/fire/ - Sparo del bazooka (uno a caso)
  * /sounds/jump/       - "BOING!" quando lo scarafaggio salta
  * /sounds/boom/bomb/, /sounds/boom/dynamite/ - Botto della bomba a mano e del candelotto
+ * /sounds/boom/rocket/ - Esplosione del razzo del bazooka
  * /sounds/boom/cluster/, /sounds/boom/bomblet/ - Bomba a grappolo che si apre, bombette
  * /sounds/walk/       - Passi (ripetuti mentre si cammina)
  * /sounds/ufo/        - Ufo che passa (ripetuto finché si vede)
@@ -46,7 +47,7 @@ const SEA_VOLUME = 0.35;
 const VOICE_CATEGORIES = ['byte-low', 'byte-med', 'byte-hig', 'kill', 'frust', 'flyoff'];
 
 /** Botto dedicato per arma (le altre armi non hanno ancora un botto loro) */
-const BOOM_CATEGORY = { grenade: 'boom-bomb', dynamite: 'boom-dynamite' };
+const BOOM_CATEGORY = { grenade: 'boom-bomb', dynamite: 'boom-dynamite', bazooka: 'boom-rocket' };
 
 export class SoundManager {
   constructor(scene) {
@@ -251,7 +252,7 @@ export class SoundManager {
   }
 
   /**
-   * EVENT: esplosione. Bomba a mano e candelotto hanno il loro botto, a tutto volume
+   * EVENT: esplosione. Bomba a mano, candelotto e razzo hanno il loro botto, a tutto volume
    * @param {string} weaponType
    */
   onExplosion(weaponType, bomblet = false) {
