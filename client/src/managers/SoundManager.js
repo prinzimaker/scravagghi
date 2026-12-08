@@ -21,6 +21,7 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/boom/bomb/, /sounds/boom/dynamite/ - Botto della bomba a mano e del candelotto
  * /sounds/boom/cluster/, /sounds/boom/bomblet/ - Bomba a grappolo che si apre, bombette
  * /sounds/walk/       - Passi (ripetuti mentre si cammina)
+ * /sounds/ufo/        - Ufo che passa (ripetuto finché si vede)
  * /sounds/clock/tic/, /sounds/clock/tac/ - Tic tac del tempo del turno
  * /sounds/clock/gong/ - GONG quando il tempo scade
  * /sounds/weather/rain/ - Pioggia (in loop, solo nelle partite piovose)
@@ -34,7 +35,7 @@ import { assetUrl } from '../utils/assetUrl.js';
 const CLOCK_MIN_DB = -45;
 
 /** Categorie che si ripetono in loop */
-const LOOP_CATEGORIES = ['walk', 'rain'];
+const LOOP_CATEGORIES = ['walk', 'rain', 'ufo'];
 
 const VOICE_CATEGORIES = ['byte-low', 'byte-med', 'byte-hig', 'kill', 'frust', 'flyoff'];
 
@@ -46,6 +47,7 @@ export class SoundManager {
     this.scene = scene;
     this.library = {}; // { categoria: [suoni] }, vedi SOUND_CATEGORIES
     this.walkSound = null;
+    this.ufoSound = null;
     this.rainSound = null;
     this.rainVolume = 0;
     this.lastPlayed = {}; // Traccia ultimo suono riprodotto per evitare ripetizioni
@@ -335,6 +337,21 @@ export class SoundManager {
   }
 
   /**
+   * Ufo: il suono si ripete finché l'ufo attraversa il cielo
+   * @param {boolean} flying
+   */
+  setUfo(flying) {
+    if (flying && this.enabled) {
+      if (this.ufoSound && this.ufoSound.isPlaying) return;
+      this.ufoSound = this.selectRandomSound(this.library.ufo, 'ufo');
+      if (this.ufoSound) this.ufoSound.play();
+    } else if (this.ufoSound) {
+      if (this.ufoSound.isPlaying) this.ufoSound.stop();
+      this.ufoSound = null;
+    }
+  }
+
+  /**
    * Passi: il suono si ripete finché lo scarafaggio cammina
    * @param {boolean} walking
    */
@@ -441,5 +458,6 @@ export class SoundManager {
     this.library = {};
     this.walkSound = null;
     this.rainSound = null;
+    this.ufoSound = null;
   }
 }

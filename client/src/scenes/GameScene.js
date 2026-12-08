@@ -10,6 +10,7 @@ import { GameSimulation, SIM_DT, SIM_HZ } from '../sim/GameSimulation.js';
 import { BeetleView } from '../views/BeetleView.js';
 import { CrateView } from '../views/CrateView.js';
 import { AntView } from '../views/AntView.js';
+import { UfoView } from '../views/UfoView.js';
 import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
 import { ComputerPlayer, Difficulty, DIFFICULTY_SETTINGS } from '../sim/ComputerPlayer.js';
 import { SoundPanel } from '../ui/SoundPanel.js';
@@ -176,6 +177,8 @@ export class GameScene extends Phaser.Scene {
     this.antView = this.sim.ants ? new AntView(this) : null;
     this.lastAntOuch = -Infinity;
     this.antsWarned = false;
+    this.ufoView = this.sim.ufoActive ? new UfoView(this) : null;
+    this.ufoWarned = false;
     this.projectileSprites = new Map();
     this.escapeMessage = null;
 
@@ -778,7 +781,8 @@ export class GameScene extends Phaser.Scene {
       const view = event.beetleId ? this.beetleViews.get(event.beetleId) : null;
 
       switch (event.type) {
-        case 'turnStarted': {
+        case 'turnStarted':
+        case 'turnResumed': { // anche quando riprende dopo il passaggio dell'ufo
           const beetle = this.sim.activeBeetle;
           this.beetleViews.forEach(v => v.updateSprite());
           if (this.touchControls) this.touchControls.reset();
@@ -871,6 +875,13 @@ export class GameScene extends Phaser.Scene {
         case 'antsEntered':
           this.showAntsEntered(event);
           break;
+        case 'ufoArrived':
+          this.showUfoArrived(event);
+          break;
+        case 'ufoDropped':
+          // Il candelotto cade con la miccia accesa
+          if (this.soundManager) this.soundManager.onBombPrep();
+          break;
         case 'crateRevealed':
           this.crateView.onRevealed(event);
           break;
@@ -936,7 +947,11 @@ export class GameScene extends Phaser.Scene {
     const weaponDef = WeaponDefinitions[weaponType];
     let sprite;
 
-    if (kind === 'bomblet') {
+    if (kind === 'ufoBomb') {
+      // CANDELOTTO DELL'UFO: cade dal cielo girando
+      sprite = this.add.text(x, y, '🧨', { fontSize: '22px' });
+      sprite.setOrigin(0.5);
+    } else if (kind === 'bomblet') {
       // BOMBETTA: pallina nera con una scintilla
       sprite = this.add.graphics();
       sprite.fillStyle(0x111111, 1);
@@ -999,7 +1014,7 @@ export class GameScene extends Phaser.Scene {
     sprite.setDepth(weaponDef.launchType === 'place' ? 15 : 5);
 
     let countdownText = null;
-    if (weaponDef.delayedExplosion && kind !== 'bomblet') {
+    if (weaponDef.delayedExplosion && kind !== 'bomblet' && kind !== 'ufoBomb') {
       countdownText = this.add.text(x, y - 25, '', { fontSize: '16px', fill: '#ff0000', fontStyle: 'bold' });
       countdownText.setOrigin(0.5);
       countdownText.setDepth(15);
@@ -1026,7 +1041,7 @@ export class GameScene extends Phaser.Scene {
       const placed = p.kind === 'placed';
       const drawY = placed ? p.y - 20 : p.y;
       entry.sprite.setPosition(p.x, drawY);
-      if (p.weaponType === WeaponType.BAZOOKA) {
+      if (p.weaponType === WeaponType.BAZOOKA || p.kind === 'ufoBomb') {
         entry.sprite.setRotation(p.rotation);
       } else if (p.weaponType === WeaponType.POOP_BALL) {
         // Rotola: gira di (strada fatta / raggio), nel verso del moto orizzontale
@@ -1302,6 +1317,22 @@ export class GameScene extends Phaser.Scene {
     if (this.antsWarned) return;
     this.antsWarned = true;
     this.showMessage('🐜 Arrivano le formiche! Vanno verso chi è di turno e mordono');
+  }
+
+  /**
+   * Passa un ufo: la prima volta spiega cosa fa, poi solo l'avviso
+   */
+  showUfoArrived({ team, targetId }) {
+    if (this.aimController && this.aimController.isAiming) this.aimController.stopAiming();
+    if (this.touchControls) this.touchControls.reset();
+    const target = targetId ? this.sim.getBeetle(targetId) : null;
+    const who = target ? `${target.name} (${this.teamLabel(team)})` : `il Team ${this.teamLabel(team)}`;
+    if (!this.ufoWarned) {
+      this.ufoWarned = true;
+      this.showMessage(`🛸 Arriva un ufo! Sgancia dinamite su ${who}: una montagna sopra protegge`);
+    } else {
+      this.showMessage(`🛸 Torna l'ufo! Ora tocca a ${who}`);
+    }
   }
 
   showTimeout({ beetleId, penalty }) {
@@ -1805,7 +1836,9 @@ export class GameScene extends Phaser.Scene {
     const cx = this.gameWidth / 2;
     const teamColor = (team) => (team === 0 ? '#44ff44' : '#ff4444');
     const winnerLine = title || (result.repeat
-      ? 'Hanno vinto le formiche: nessuno vince, il livello si ripete'
+      ? (this.sim.ufoWon
+        ? 'Ha vinto l\'ufo: nessuno vince, il livello si ripete'
+        : 'Hanno vinto le formiche: nessuno vince, il livello si ripete')
       : result.winnerTeam === 0 || result.winnerTeam === 1
         ? `Il Team ${this.teamLabel(result.winnerTeam)} vince il livello!`
         : 'Livello pari!');
@@ -2247,11 +2280,13 @@ export class GameScene extends Phaser.Scene {
     this.updateProjectileSprites();
     this.terrainRenderer.updateRocks(this.sim.rocks.moving);
     if (this.antView) this.antView.draw(this.sim.ants.ants, delta);
+    if (this.ufoView) this.ufoView.draw(this.sim.ufo, delta);
 
     // Passi: il suono si ripete mentre lo scarafaggio di turno cammina
     if (this.soundManager) {
       const walker = this.sim.activeBeetle;
       this.soundManager.setRain(!!this.weather && this.weather.rainy, this.weather ? this.weather.intensity : 0);
+      this.soundManager.setUfo(!!this.sim.ufo && !this.inMenus());
       this.soundManager.setWalking(!!walker && this.sim.canMove() && this.sim.walkSpeed !== 0 &&
         !walker.airborne && !this.sim.isJumping && !this.inMenus());
     }

@@ -78,6 +78,12 @@ export function snapshotGameState(sim) {
     })) : [],
     antsWave: sim.antsWave || 0,
     ants: sim.ants ? sim.ants.ants.map(a => ({ id: a.id, x: round(a.x), y: round(a.y), bite: a.biteWait })) : [],
+    // Solo nei livelli con gli ufo (così le impronte degli altri livelli non cambiano)
+    ...(sim.ufoActive ? {
+      ufo: sim.ufo ? { x: round(sim.ufo.x), dir: sim.ufo.dir, team: sim.ufo.team, drops: sim.ufo.drops.length } : null,
+      nextUfoTick: sim.nextUfoTick,
+      ufoTeam: sim.ufoTeam
+    } : {}),
     terrainHash: fnv1a(sim.terrain.data)
   };
 }
