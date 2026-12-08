@@ -42,7 +42,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 21: bazooka: gittata +20% (la spinta dura fino a 0,37 del campo)
 // 22: dinamite: si può lanciare vicino (potenza >= 0,1), sotto si posa ai piedi come prima
 // 23: le formiche non mordono tra un turno e l'altro (solo durante il turno)
-export const REPLAY_VERSION = 23;
+// 24: ufo: chi è preso di mira (anche se non è il suo turno) può scappare dal candelotto
+export const REPLAY_VERSION = 24;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

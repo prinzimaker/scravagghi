@@ -7,6 +7,7 @@ import { ReplayRecorder, runReplay } from '../src/sim/Replay.js';
 import { newSeries, levelResult } from '../src/sim/Series.js';
 import { DeterministicRandom } from '../src/utils/DeterministicRandom.js';
 import { WeaponType } from '../src/weapons/WeaponSystem.js';
+import { ComputerPlayer } from '../src/sim/ComputerPlayer.js';
 
 console.log = () => {};
 
@@ -174,6 +175,78 @@ test('se l\'ufo uccide l\'ultimo scarafaggio di una squadra nessuno vince e il l
   const result = levelResult(newSeries(), sim);
   assert.equal(result.repeat, true);
   assert.deepEqual(result.totals, [0, 0]);
+});
+
+/** Fa passare l'ufo contro la squadra che non sta giocando */
+function raidOnOtherTeam(sim) {
+  sim.turnTimeLeft = Infinity;
+  const playing = sim.activeBeetle;
+  sim.ufoTeam = 1 - playing.team_id;
+  const target = sim.nextBeetleOf(sim.ufoTeam);
+  sim.startUfoRaid();
+  return { playing, target };
+}
+
+test('se il candelotto cade su uno che non sta giocando, il turno si ferma e lui può scappare', () => {
+  const sim = quietSim(10);
+  const { playing, target } = raidOnOtherTeam(sim);
+  const health = target.health;
+  let events = runUntil(sim, () => !!sim.ufoDodge);
+  const started = events.find(e => e.type === 'ufoDodgeStarted');
+  assert.ok(started);
+  assert.equal(started.beetleId, target.id);
+  assert.equal(sim.activeBeetle, target);
+  assert.equal(sim.teamId, target.team_id);
+  assert.equal(sim.phase, 'escaping');
+  assert.ok(sim.canMove());
+
+  // Scappa dalla parte opposta al candelotto
+  const bombX = sim.ufo.bomb.x;
+  const startX = target.position.x;
+  const away = bombX < target.position.x ? { ...NO_INPUT, right: true } : { ...NO_INPUT, left: true };
+  events = [];
+  for (let i = 0; i < 60 * 10 && sim.ufoDodge; i++) {
+    sim.step(away);
+    events.push(...sim.drainEvents());
+  }
+  assert.ok(Math.abs(target.position.x - startX) > 60, `si è mosso di ${target.position.x - startX} px`);
+  assert.equal(target.health, health);
+  // Poi riprende il turno sospeso
+  const resumed = events.find(e => e.type === 'turnResumed');
+  assert.ok(resumed);
+  assert.equal(resumed.beetleId, playing.id);
+  assert.equal(sim.activeBeetle, playing);
+  assert.equal(sim.teamId, playing.team_id);
+  assert.equal(sim.phase, 'aiming');
+  assert.equal(sim.turnTimeLeft, Infinity); // il tempo era fermo
+});
+
+test('mentre uno scappa dal candelotto chi stava giocando non può sparare', () => {
+  const sim = quietSim(10);
+  raidOnOtherTeam(sim);
+  runUntil(sim, () => !!sim.ufoDodge);
+  sim.queueAction({ type: 'shoot', weapon: WeaponType.GRENADE, angle: 45, power: 0.5 });
+  sim.step(NO_INPUT);
+  const events = sim.drainEvents();
+  assert.ok(!events.some(e => e.type === 'shot'));
+});
+
+test('il computer scappa da solo dal candelotto dell\'ufo', () => {
+  const sim = quietSim(10);
+  const computer = new ComputerPlayer({ teamId: 1, difficulty: 'facile' });
+  assert.equal(sim.activeBeetle.team_id, 0);
+  const { target } = raidOnOtherTeam(sim);
+  assert.equal(target.team_id, 1);
+  const health = target.health;
+  runUntil(sim, () => !!sim.ufoDodge);
+  const startX = target.position.x;
+  for (let i = 0; i < 60 * 10 && sim.ufoDodge; i++) {
+    const input = computer.controls(sim) ? computer.nextInput(sim) : NO_INPUT;
+    sim.step(input);
+    sim.drainEvents();
+  }
+  assert.ok(Math.abs(target.position.x - startX) > 60, `si è mosso di ${target.position.x - startX} px`);
+  assert.equal(target.health, health);
 });
 
 test('con gli ufo stessa partita = stessa impronta, e il replay si rigioca uguale', () => {

@@ -789,7 +789,8 @@ export class GameScene extends Phaser.Scene {
       const view = event.beetleId ? this.beetleViews.get(event.beetleId) : null;
 
       switch (event.type) {
-        case 'turnStarted': {
+        case 'turnStarted':
+        case 'turnResumed': { // anche quando il turno riprende dopo la fuga dal candelotto dell'ufo
           const beetle = this.sim.activeBeetle;
           this.beetleViews.forEach(v => v.updateSprite());
           if (this.touchControls) this.touchControls.reset();
@@ -890,6 +891,18 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'ufoArrived':
           this.showUfoArrived(event);
+          break;
+        case 'ufoDodgeStarted': {
+          // Il candelotto è caduto vicino a uno che non sta giocando: ora scappa lui
+          if (this.aimController.isAiming) this.aimController.stopAiming();
+          if (this.touchControls) this.touchControls.reset();
+          this.beetleViews.forEach(v => v.updateSprite());
+          const dodger = this.sim.getBeetle(event.beetleId);
+          this.showMessage(`🧨 Candelotto vicino a ${dodger.name}: scappa! Il turno riprende dopo il botto`);
+          break;
+        }
+        case 'ufoDodgeEnded':
+          this.beetleViews.forEach(v => v.updateSprite());
           break;
         case 'ufoDropped':
           // Il candelotto cade con la miccia accesa

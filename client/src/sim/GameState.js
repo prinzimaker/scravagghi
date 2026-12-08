@@ -82,7 +82,8 @@ export function snapshotGameState(sim) {
     ...(sim.ufoActive ? {
       ufo: sim.ufo ? { x: round(sim.ufo.x), dir: sim.ufo.dir, team: sim.ufo.team, flying: sim.ufo.flying, dropped: sim.ufo.dropped } : null,
       nextUfoTick: sim.nextUfoTick,
-      ufoTeam: sim.ufoTeam
+      ufoTeam: sim.ufoTeam,
+      ufoDodge: sim.ufoDodge ? sim.ufoDodge.beetleId : null
     } : {}),
     terrainHash: fnv1a(sim.terrain.data)
   };

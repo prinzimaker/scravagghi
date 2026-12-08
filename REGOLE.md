@@ -237,6 +237,10 @@ Dal **livello 10** (costanti in `client/src/sim/Ufo.js`) di tanto in tanto passa
   fino a 14 px); il candelotto **cade in verticale fino al terreno** (una **montagna sopra lo
   scarafaggio lo ferma prima**) ed **esplode dopo 5 secondi** come la dinamite normale: c'è tempo
   per scappare;
+- se il candelotto cade vicino a uno scarafaggio **che non sta giocando** (di solito al passaggio
+  contro l'altra squadra), il turno si **sospende** (tempo fermo, niente tiri) e **lui può scappare**,
+  mosso da chi gioca con la sua squadra (il computer scappa da solo); dopo il botto il turno riprende
+  con il tempo che aveva;
 - i botti dell'ufo non danno punti a nessuno;
 - se l'ufo uccide **lo scarafaggio che sta giocando** (prima che abbia tirato), tocca subito
   **all'altro scarafaggio della stessa squadra**, con il tempo del turno pieno;
