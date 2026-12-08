@@ -18,8 +18,10 @@ export class Physics {
    * @param {Array<{x, y, hp, isAlive}>} beetles - Array di scarabei per collision detection
    * @param {DeterministicRandom} rng - Generatore casuale deterministico
    * @param {Object} weaponDef - Definizione dell'arma (opzionale)
-   * @param {{normal:number, tangent:number}|null} surface - terreno bagnato (vedi
-   *   Weather.WET_BOUNCE): rimbalzi più morbidi; null = terreno asciutto
+   * @param {{normal:number, tangent:number, slide?:object}|null} surface - terreno
+   *   bagnato (Weather.WET_BOUNCE): rimbalzi più morbidi; innevato
+   *   (Weather.SNOW_SURFACE, con slide): la bomba smette di rimbalzare e scivola;
+   *   null = terreno asciutto
    * @returns {Object} Risultato della simulazione
    */
   static simulateShot(startX, startY, angle, power, maxVelocity, terrain, beetles, rng, weaponDef = null, surface = null) {
@@ -47,10 +49,40 @@ export class Physics {
     let maxHeight = startY;
     let time = 0;
     let bounceCount = 0;
+    // Neve: la bomba appoggiata scivola lungo il terreno (velocità con segno,
+    // positiva verso destra)
+    const slide = surface && surface.slide && bounces ? surface.slide : null;
+    let sliding = false;
+    let slideSpeed = 0;
 
     // Simula fino a impatto o fuori schermo
     const maxIterations = 2000; // Aumentato per traiettorie più lunghe
     for (let i = 0; i < maxIterations; i++) {
+      if (sliding) {
+        const step = Physics.slideStep(terrain, x, y, slideSpeed, gravity, slide);
+        time += Physics.TIME_STEP;
+        if (step.stopped) {
+          impactPoint = { x, y };
+          trajectory.push({ x, y, t: time, event: 'stopped' });
+          break;
+        }
+        x = step.x;
+        y = step.y;
+        slideSpeed = step.speed;
+        if (x < 0 || x > terrain.width || y > terrain.height) {
+          trajectory.push({ x, y, t: time, event: 'offscreen' });
+          break;
+        }
+        if (step.airborne) {
+          // Bordo: la bomba vola giù e poi tocca di nuovo la neve
+          sliding = false;
+          vx = step.vx;
+          vy = step.vy;
+        }
+        trajectory.push(sliding ? { x, y, t: time, event: 'slide' } : { x, y, t: time });
+        continue;
+      }
+
       // Aggiorna velocità (gravità)
       vy += gravity * Physics.TIME_STEP;
 
@@ -85,8 +117,14 @@ export class Physics {
             // che scivola (lungo il terreno) perdono di più
             const nx = dotProduct * normal.x;
             const ny = dotProduct * normal.y;
-            vx = ((vx - nx) * surface.tangent - nx * surface.normal) * bounceDecay;
-            vy = ((vy - ny) * surface.tangent - ny * surface.normal) * bounceDecay;
+            if (surface.slide) {
+              // Neve: la bomba non perde velocità lungo il terreno (scivola)
+              vx = (vx - nx) * surface.tangent - nx * surface.normal * bounceDecay;
+              vy = (vy - ny) * surface.tangent - ny * surface.normal * bounceDecay;
+            } else {
+              vx = ((vx - nx) * surface.tangent - nx * surface.normal) * bounceDecay;
+              vy = ((vy - ny) * surface.tangent - ny * surface.normal) * bounceDecay;
+            }
           } else {
             vx = (vx - 2 * dotProduct * normal.x) * bounceDecay;
             vy = (vy - 2 * dotProduct * normal.y) * bounceDecay;
@@ -98,6 +136,22 @@ export class Physics {
 
           bounceCount++;
           trajectory.push({ x, y, t: time, event: 'bounce', bounceCount, impactSpeed });
+
+          if (slide) {
+            // Neve: se il rimbalzo è ormai piccolo (o era l'ultimo) la bomba
+            // si appoggia e comincia a scivolare con la velocità lungo il terreno
+            const away = vx * normal.x + vy * normal.y; // velocità verso fuori dal terreno
+            if (away < slide.startSpeed || bounceCount >= maxBounces) {
+              const ground = Physics.snowGroundY(terrain, Math.floor(x), y);
+              if (Number.isFinite(ground)) y = ground;
+              // Direzione lungo il terreno, verso destra
+              const tx = -normal.y;
+              const ty = normal.x;
+              slideSpeed = (vx - away * normal.x) * tx + (vy - away * normal.y) * ty;
+              sliding = true;
+              continue;
+            }
+          }
 
           // Se la velocità è troppo bassa, fermati
           const speed = Math.sqrt(vx * vx + vy * vy);
@@ -238,6 +292,65 @@ export class Physics {
   /**
    * Calcola la normale del terreno in un punto
    */
+  /**
+   * Neve: l'ultimo pixel vuoto sopra il terreno vicino a (x, y).
+   * @returns {number|null} y del pixel; null = parete (più di 10 px in su);
+   *   Infinity = vuoto (più di 12 px in giù, la bomba cade dal bordo)
+   */
+  static snowGroundY(terrain, x, y) {
+    let gy = Math.floor(y);
+    if (x < 0 || x >= terrain.width) return gy;
+    if (terrain.isSolid(x, gy)) {
+      for (let k = 1; k <= 10; k++) if (!terrain.isSolid(x, gy - k)) return gy - k;
+      return null;
+    }
+    for (let k = 0; k < 12; k++) if (terrain.isSolid(x, gy + k + 1)) return gy + k;
+    return Infinity;
+  }
+
+  /**
+   * Un passo (1/60 s) della bomba che scivola sulla neve: la gravità la spinge
+   * in discesa, l'attrito (basso) la frena, si ferma solo quando l'attrito
+   * vince la pendenza. Contro una parete torna un po' indietro, a un bordo vola.
+   * @returns {{x, y, speed, stopped?, airborne?, vx?, vy?}}
+   */
+  static slideStep(terrain, x, y, speed, gravity, slide) {
+    const dt = Physics.TIME_STEP;
+    const ix = Math.floor(x);
+    const left = Physics.snowGroundY(terrain, ix - 2, y);
+    const right = Physics.snowGroundY(terrain, ix + 2, y);
+    const slope = Number.isFinite(left) && Number.isFinite(right) && left !== null && right !== null
+      ? (right - left) / 4 : 0;
+    const cos = 1 / Math.sqrt(1 + slope * slope);
+    const sin = slope * cos; // > 0: in discesa verso destra
+    const push = gravity * sin;
+    const friction = slide.friction * gravity * cos;
+
+    let v = speed;
+    if (v === 0) {
+      if (Math.abs(push) <= friction) return { x, y, speed: 0, stopped: true };
+      v = (push - Math.sign(push) * friction) * dt;
+    } else {
+      const next = v + (push - Math.sign(v) * friction) * dt;
+      // L'attrito la ferma (non la fa tornare indietro da sola)
+      v = Math.sign(next) !== Math.sign(v) && Math.abs(push) <= friction ? 0 : next;
+    }
+    if (Math.abs(v) < 2 && Math.abs(push) <= friction) return { x, y, speed: 0, stopped: true };
+
+    const nx = x + v * cos * dt;
+    const ground = Physics.snowGroundY(terrain, Math.floor(nx), y);
+    if (ground === null) {
+      // Parete: torna indietro più piano
+      const back = -v * slide.wallBounce;
+      if (Math.abs(back) < 10) return { x, y, speed: 0, stopped: true };
+      return { x, y, speed: back };
+    }
+    if (ground === Infinity) {
+      return { x: nx, y: y + v * sin * dt, speed: v, airborne: true, vx: v * cos, vy: v * sin };
+    }
+    return { x: nx, y: ground, speed: v };
+  }
+
   static getTerrainNormal(terrain, x, y) {
     // Campiona i punti circostanti per determinare la normale
     const samples = [

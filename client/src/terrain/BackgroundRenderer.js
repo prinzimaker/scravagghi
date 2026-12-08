@@ -107,6 +107,8 @@ export function renderGardenBackground(scene, width, height, waterLevel, seed, t
 
   // === TEMPORALE: cielo coperto e banco di nuvole (disegnati qui una volta sola) ===
   if (weather && weather.rainy) paintStormySky(ctx, width, height, weather.intensity, noise);
+  // === NEVE: cielo bianco-grigio, colline e siepe imbiancate, acqua gelida ===
+  if (weather && weather.snowy) paintSnowySky(ctx, width, height, waterLevel, weather.intensity, noise);
 
   texture.refresh();
 
@@ -140,6 +142,33 @@ function paintStormySky(ctx, width, height, intensity, noise) {
   for (let i = 0, x = -10; x < width + 60; x += 46, i++) {
     ctx.beginPath();
     ctx.arc(x, 30 + noise.hash(i, 43) * 16, 16 + noise.hash(i, 44) * 12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * Nevica: una velatura bianco-azzurra su tutto lo sfondo (il paesaggio sembra
+ * imbiancato), più fitta in alto dove il cielo è coperto, l'acqua più fredda
+ * e un banco di nuvole chiare lungo il bordo alto
+ */
+function paintSnowySky(ctx, width, height, waterLevel, intensity, noise) {
+  ctx.fillStyle = `rgba(226, 234, 244, ${0.38 + 0.14 * intensity})`;
+  ctx.fillRect(0, 0, width, waterLevel);
+  const top = ctx.createLinearGradient(0, 0, 0, height * 0.4);
+  top.addColorStop(0, 'rgba(196, 206, 220, 0.6)');
+  top.addColorStop(1, 'rgba(196, 206, 220, 0)');
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, width, height * 0.4);
+
+  // Acqua gelida: più grigio-azzurra
+  ctx.fillStyle = 'rgba(190, 215, 235, 0.35)';
+  ctx.fillRect(0, waterLevel, width, height - waterLevel);
+
+  ctx.fillStyle = 'rgba(214, 221, 231, 0.92)';
+  ctx.fillRect(0, 0, width, 16);
+  for (let i = 0, x = -30; x < width + 60; x += 34, i++) {
+    ctx.beginPath();
+    ctx.arc(x, 8 + noise.hash(i, 51) * 16, 24 + noise.hash(i, 52) * 16, 0, Math.PI * 2);
     ctx.fill();
   }
 }

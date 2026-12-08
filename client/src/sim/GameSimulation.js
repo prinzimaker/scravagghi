@@ -56,7 +56,7 @@ export class GameSimulation {
    * @param {number} options.seed
    * @param {number} [options.width=1200]
    * @param {number} [options.height=600]
-   * @param {string} [options.meteo] - 'pioggia' o 'sereno' per forzare il tempo
+   * @param {string} [options.meteo] - 'pioggia', 'neve' o 'sereno' per forzare il tempo
    *   (solo prove locali; finisce nel registro della partita)
    * @param {boolean} [options.rocks=true] - rocce di marmo nel terreno
    * @param {number} [options.level=1] - livello della serie: dai livelli avanzati
@@ -66,7 +66,7 @@ export class GameSimulation {
     this.seed = seed;
     this.level = Number.isInteger(level) && level >= 1 ? level : 1;
     // Il tempo dipende dal seed: con la pioggia i rimbalzi sono più morbidi
-    this.meteo = meteo === 'pioggia' || meteo === 'sereno' ? meteo : null;
+    this.meteo = meteo === 'pioggia' || meteo === 'neve' || meteo === 'sereno' ? meteo : null;
     this.weather = weatherForSeed(seed, this.meteo);
     this.surface = bounceSurface(this.weather);
     this.width = width;

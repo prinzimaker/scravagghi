@@ -19,9 +19,11 @@ test('pioggia: intensità, vento e lampi in limiti sensati', () => {
   for (let seed = 1; seed < 2000; seed++) {
     const w = weatherForSeed(seed);
     if (!w.rainy) {
-      assert.equal(w.intensity, 0);
+      if (!w.snowy) assert.equal(w.intensity, 0);
+      assert.equal(w.lightningEveryMs, 0); // niente lampi con la neve
       continue;
     }
+    assert.equal(w.snowy, false);
     assert.ok(w.intensity >= 0.5 && w.intensity <= 1);
     assert.ok(Math.abs(w.wind) <= 0.3);
     assert.ok(w.lightningEveryMs >= 8000 && w.lightningEveryMs <= 16000);
@@ -85,4 +87,88 @@ test('il registro ricorda il tempo forzato con ?meteo e si rigioca uguale', () =
   const result = runReplay(json);
   assert.ok(result.ok);
   assert.equal(result.sim.surface, WET_BOUNCE);
+});
+
+// --- Neve: la bomba a mano scivola ---
+import { SNOW_SURFACE, SNOW_CHANCE } from '../src/sim/Weather.js';
+
+test('nevica in circa una partita serena su cinque, e le partite piovose restano quelle di prima', () => {
+  let snowy = 0;
+  let clear = 0;
+  for (let seed = 1; seed <= 4000; seed++) {
+    const w = weatherForSeed(seed * 7919 + 13);
+    assert.ok(!(w.rainy && w.snowy));
+    if (w.snowy) snowy++;
+    if (!w.rainy) clear++;
+  }
+  assert.ok(Math.abs(snowy / clear - SNOW_CHANCE) < 0.03, `neve ${snowy}/${clear}`);
+  // ?seed=42 piove ancora, ?seed=8 nevica
+  assert.equal(weatherForSeed(42).rainy, true);
+  assert.equal(weatherForSeed(8).snowy, true);
+});
+
+test('?meteo=neve forza la neve, e la superficie diventa innevata', () => {
+  const w = weatherForSeed(4242, 'neve');
+  assert.equal(w.snowy, true);
+  assert.equal(w.rainy, false);
+  assert.ok(w.intensity >= 0.5 && w.intensity <= 1);
+  assert.equal(bounceSurface(w), SNOW_SURFACE);
+  assert.equal(new GameSimulation({ seed: 4242, meteo: 'neve' }).surface, SNOW_SURFACE);
+  assert.equal(new GameSimulation({ seed: 8 }).surface, SNOW_SURFACE);
+});
+
+test('sulla neve la bomba smette presto di rimbalzare, scivola più lontano e poi si ferma', () => {
+  for (const power of [0.3, 0.5, 0.7]) {
+    const shot = surface => Physics.simulateShot(100, 300, 45, power, 0, flatGround(), [], null,
+      WeaponDefinitions[WeaponType.GRENADE], surface);
+    const dry = shot(null);
+    const snow = shot(SNOW_SURFACE);
+    const end = r => r.trajectory[r.trajectory.length - 1];
+    const count = (r, ev) => r.trajectory.filter(p => p.event === ev).length;
+    assert.ok(count(snow, 'bounce') < count(dry, 'bounce'), 'meno rimbalzi');
+    assert.ok(count(snow, 'slide') > 20, 'scivola');
+    assert.ok(end(snow).x > end(dry).x + 20, `più lontano: ${end(snow).x} vs ${end(dry).x}`);
+    assert.equal(end(snow).event, 'stopped');
+    // Scivola appoggiata sulla neve (sopra il terreno, che comincia a y=400)
+    snow.trajectory.filter(p => p.event === 'slide').forEach(p => assert.ok(p.y >= 396 && p.y < 400, `y ${p.y}`));
+    // Si ferma prima che finisca la miccia (5 s)
+    assert.ok(end(snow).t < 5, `tempo ${end(snow).t}`);
+  }
+});
+
+test('sulla neve la bomba scivola giù per una discesa anche se appoggiata piano', () => {
+  // Pendio: alto a sinistra, basso a destra (scende di 1 px ogni 3)
+  const terrain = new TerrainMask(1200, 600);
+  for (let x = 0; x < 1200; x++) for (let y = 300 + Math.floor(x / 3); y < 600; y++) terrain.setPixel(x, y, true);
+  const grenade = WeaponDefinitions[WeaponType.GRENADE];
+  // Lasciata cadere da poco sopra il terreno
+  const snow = Physics.simulateShot(200, 360, -90, 0.05, 0, terrain, [], null, grenade, SNOW_SURFACE);
+  const dry = Physics.simulateShot(200, 360, -90, 0.05, 0, terrain, [], null, grenade, null);
+  const end = r => r.trajectory[r.trajectory.length - 1];
+  assert.ok(end(snow).x > end(dry).x + 100, `scivola in discesa: ${end(snow).x} vs ${end(dry).x}`);
+});
+
+test('con la neve la partita resta deterministica e il registro la rigioca uguale', () => {
+  const run = () => {
+    const sim = new GameSimulation({ seed: 4242, meteo: 'neve' });
+    const recorder = new ReplayRecorder(sim);
+    sim.start();
+    sim.queueAction({ type: 'shoot', weapon: WeaponType.GRENADE, angle: 50, power: 0.6 });
+    const events = [];
+    for (let i = 0; i < 900; i++) {
+      const actions = sim.step(NO_INPUT);
+      recorder.record(sim.tick, NO_INPUT, actions);
+      events.push(...sim.drainEvents());
+    }
+    return { sim, recorder, events };
+  };
+  const a = run();
+  assert.ok(a.events.some(e => e.type === 'explosion'), 'la bomba esplode');
+  assert.ok(a.events.some(e => e.type === 'turnEnded'), 'il turno passa');
+  const json = JSON.parse(JSON.stringify(a.recorder.toJSON()));
+  assert.equal(json.meteo, 'neve');
+  const result = runReplay(json);
+  assert.ok(result.ok, result.error);
+  assert.equal(result.sim.surface, SNOW_SURFACE);
+  assert.equal(result.sim.hash(), a.sim.hash());
 });

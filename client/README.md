@@ -32,9 +32,18 @@ lampi sullo sfondo con il tuono che arriva dopo, gocce che schizzano sul terreno
 Lo decide il seed (stesso seed = stesso tempo, anche nei replay e online).
 Il terreno bagnato è più molle: **la bomba a mano rimbalza più bassa e più corta**
 (`WET_BOUNCE` in `src/sim/Weather.js`); il computer ne tiene conto quando mira.
-Per provarlo: `?meteo=pioggia` o `?meteo=sereno` (solo nelle partite locali, e finisce
+Per provarlo: `?meteo=pioggia`, `?meteo=neve` o `?meteo=sereno` (solo nelle partite locali, e finisce
 nel registro della partita; es. `?seed=42` piove già da solo). Pioggia e tuoni si
 possono sostituire dal menu → 5 Esclamazioni.
+
+### ❄️ Neve
+
+Delle partite senza pioggia, circa una su cinque (`SNOW_CHANCE`) è innevata: cielo
+bianco, fiocchi che scendono ondeggiando, terreno coperto di neve (i crateri mostrano la
+terra sotto). Lo decide il seed come la pioggia. La bomba a mano rimbalza poco e poi
+**scivola** lungo il terreno (`SNOW_SURFACE` in `src/sim/Weather.js`,
+`Physics.slideStep`): gravità in discesa, attrito basso, vola giù dai bordi, torna
+indietro contro le pareti. Per provarlo: `?meteo=neve` (es. `?seed=8` nevica già da solo).
 
 ### 🪨 Rocce di marmo e frane
 

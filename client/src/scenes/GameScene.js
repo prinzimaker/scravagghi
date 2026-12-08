@@ -166,7 +166,7 @@ export class GameScene extends Phaser.Scene {
     // Il tempo lo decide la simulazione (seed, o ?meteo nelle prove locali)
     this.weather = this.sim.weather;
     this.renderWormsBackground();
-    this.terrainRenderer = new TerrainRenderer(this, this.sim.terrain, this.gameSeed);
+    this.terrainRenderer = new TerrainRenderer(this, this.sim.terrain, this.gameSeed, 'terrain', this.weather);
     this.weatherView = new WeatherView(this, this.weather, {
       width: this.gameWidth, height: this.gameHeight, waterLevel: this.sim.waterLevel,
       seed: this.gameSeed, terrain: this.sim.terrain,
@@ -1462,9 +1462,11 @@ export class GameScene extends Phaser.Scene {
     this.clouds = [];
     const rng = new DeterministicRandom(this.gameSeed + 500);
 
-    // Crea 5-8 nuvole (con la pioggia: di più, più grandi, grigie e più veloci)
+    // Crea 5-8 nuvole (con la pioggia: di più, più grandi, grigie e più veloci;
+    // con la neve: di più, bianche e lente)
     const rainy = this.weather && this.weather.rainy;
-    const numClouds = rainy ? rng.nextInt(7, 10) : rng.nextInt(5, 8);
+    const snowy = this.weather && this.weather.snowy;
+    const numClouds = rainy || snowy ? rng.nextInt(7, 10) : rng.nextInt(5, 8);
     for (let i = 0; i < numClouds; i++) {
       const cloudX = rng.nextFloat(0, this.gameWidth);
       const cloudY = rainy ? rng.nextFloat(30, 120) : rng.nextFloat(30, 150);
@@ -1476,7 +1478,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.backgroundGraphics = bgGraphics;
-    if (rainy) return; // niente sole quando piove
+    if (rainy || snowy) return; // niente sole quando piove o nevica
 
     // === SOLE (opzionale, stile Worms) ===
     const sunX = this.gameWidth - 80;
@@ -1500,14 +1502,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Prove locali: ?meteo=pioggia o ?meteo=sereno forza il tempo (anche i
+   * Prove locali: ?meteo=pioggia, ?meteo=neve o ?meteo=sereno forza il tempo (anche i
    * rimbalzi). Mai online; nei replay vale quello scritto nel registro.
    */
   weatherOverride(data = {}) {
     if (data.online || data.replay) return null;
     if (data.weather) return data.weather;
     const param = new URLSearchParams(window.location.search).get('meteo');
-    return param === 'pioggia' || param === 'sereno' ? param : null;
+    return param === 'pioggia' || param === 'neve' || param === 'sereno' ? param : null;
   }
 
   /**
