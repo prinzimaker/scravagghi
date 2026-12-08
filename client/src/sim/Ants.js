@@ -1,7 +1,7 @@
 /**
  * Formiche: dai livelli avanzati entrano dai bordi destro e sinistro del
  * campo e vanno verso lo scarafaggio di turno. Si arrampicano su qualunque
- * terreno o roccia (non saltano) e mordono chi trovano sotto le zampe.
+ * terreno o roccia (non saltano) e mordono solo lo scarafaggio di turno.
  *
  * Solo dati e regole, niente Phaser: fa parte della simulazione
  * deterministica (stessi input = stesse formiche, anche online e nei replay).
@@ -107,12 +107,11 @@ export class AntColony {
   }
 
   /**
-   * Un passo (1/60 s): ogni formica va verso `target` e morde chi ha sotto.
-   * @param {object|null} target - scarafaggio verso cui vanno (vivo) o null (stanno ferme)
-   * @param {Array} beetles - tutti gli scarafaggi
+   * Un passo (1/60 s): ogni formica va verso `target` e, se ci è sopra, lo morde.
+   * @param {object|null} target - scarafaggio di turno (vivo) o null (stanno ferme)
    * @returns {Array<{ant, beetle}>} i morsi di questo passo
    */
-  step(target, beetles) {
+  step(target) {
     const bites = [];
     const walk = ANT_SPEED / 60;
     const climb = ANT_CLIMB_SPEED / 60;
@@ -125,12 +124,10 @@ export class AntColony {
 
       if (ant.biteWait > 0) ant.biteWait--;
       if (ant.biteWait === 0) {
-        // Prima lo scarafaggio che cercava, poi chiunque abbia sotto le zampe
-        const victim = (target && touches(ant, target) && target) ||
-          beetles.find(b => b.isAlive() && touches(ant, b));
-        if (victim) {
+        // Mordono SOLO lo scarafaggio di turno (gli altri li scavalcano)
+        if (target && touches(ant, target)) {
           ant.biteWait = ANT_BITE_TICKS;
-          bites.push({ ant, beetle: victim });
+          bites.push({ ant, beetle: target });
         }
       }
     }
