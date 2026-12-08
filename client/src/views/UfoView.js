@@ -18,7 +18,7 @@ export class UfoView {
     this.time += delta;
     const g = this.graphics;
     g.clear();
-    if (!ufo) return;
+    if (!ufo || ufo.flying === false) return;
 
     const x = ufo.x;
     const y = ufo.y + Math.sin(this.time / 220) * 2.5;

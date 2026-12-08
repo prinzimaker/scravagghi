@@ -210,18 +210,20 @@ Prove: `?livello=3` nell'indirizzo fa partire la serie dal livello 3 (con `?live
 
 Dal **livello 10** (costanti in `client/src/sim/Ufo.js`) di tanto in tanto passa un ufo:
 
-- arriva da un orizzonte, attraversa il cielo, **sgancia candelotti di dinamite** e se ne va;
-  mentre passa il gioco si ferma (il tempo del turno non scorre) e poi il turno riprende;
+- arriva da un orizzonte, attraversa il cielo, **sgancia un solo candelotto di dinamite** e se ne va;
+  intanto **il gioco continua**: il tempo del turno scorre e gli scarafaggi si muovono;
 - il **primo passaggio** arriva dopo **90 secondi** di gioco al livello 10, **5 secondi prima** a ogni
   livello successivo (11: 85 s, 12: 80 s, ...), mai prima di 20 s; colpisce la **squadra di turno**;
-- finito il passaggio, **dopo 10-30 secondi** (scelti dal seed) torna e colpisce **l'altra squadra**;
-  poi, dopo di nuovo il tempo iniziale, il ciclo ricomincia;
+- quando il candelotto è esploso, **dopo 10-30 secondi** (scelti dal seed) l'ufo torna e colpisce
+  **l'altra squadra**; poi, dopo di nuovo il tempo iniziale, il ciclo ricomincia;
 - se è ora mentre qualcuno sta sparando, l'ufo aspetta che il colpo sia finito;
-- i candelotti sono mirati allo **scarafaggio attivo** della squadra (preciso, con un errore fino a
-  14 px): **livelli 10-11 uno**, **12-13 due**, dal 14 **uno in più a ogni livello**;
-- il candelotto **cade in verticale ed esplode dove tocca** (terreno, roccia o scarafaggio): una
-  **montagna sopra lo scarafaggio lo protegge**;
+- sgancia il candelotto quando è sopra lo **scarafaggio attivo** della squadra (preciso, con un errore
+  fino a 14 px); il candelotto **cade in verticale fino al terreno** (una **montagna sopra lo
+  scarafaggio lo ferma prima**) ed **esplode dopo 5 secondi** come la dinamite normale: c'è tempo
+  per scappare;
 - i botti dell'ufo non danno punti a nessuno;
+- se l'ufo uccide **lo scarafaggio che sta giocando** (prima che abbia tirato), tocca subito
+  **all'altro scarafaggio della stessa squadra**, con il tempo del turno pieno;
 - se l'ufo uccide **l'ultimo scarafaggio di una squadra** nessuno vince: il livello **si ripete**
   sullo stesso campo, come con le formiche.
 

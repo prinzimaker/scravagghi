@@ -10,7 +10,7 @@ import { CrateField } from './CrateField.js';
 import { snapshotGameState, hashGameState } from './GameState.js';
 import { placeMarbleRocks, RockField, rockGround, fallCrushPercent } from './Rocks.js';
 import { AntColony, antsInLevel, antsPerSideForLevel, antsDelaySeconds, ANT_BITE_PERCENT, ANT_KILL_POINTS } from './Ants.js';
-import { ufoInLevel, ufoBombsPerTeam, ufoSeed, ufoFirstDelaySeconds, stepUfoBomb, UFO_RETURN_MIN_S, UFO_RETURN_MAX_S, UFO_SPEED, UFO_Y, UFO_AIM_ERROR, UFO_HALF_WIDTH } from './Ufo.js';
+import { ufoInLevel, ufoSeed, ufoFirstDelaySeconds, stepUfoBomb, UFO_RETURN_MIN_S, UFO_RETURN_MAX_S, UFO_SPEED, UFO_Y, UFO_AIM_ERROR, UFO_HALF_WIDTH } from './Ufo.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
 /**
@@ -121,8 +121,9 @@ export class GameSimulation {
     this.nextUfoTick = this.ufoActive ? ufoFirstDelaySeconds(this.level) * SIM_HZ : Infinity;
     this.ufoTeam = null;  // squadra del prossimo passaggio (null: quella di turno)
     this.ufoPasses = 0;   // passaggi fatti in questo livello
-    this.ufo = null;      // il passaggio in corso: { x, y, dir, team, drops, bombs }
+    this.ufo = null;      // il passaggio in corso: { x, y, dir, team, flying, bomb, ... }
     this.ufoLastTeam = null;
+    this.outsiderBlast = false; // true mentre esplode il candelotto dell'ufo
   }
 
   /**
@@ -559,6 +560,7 @@ export class GameSimulation {
 
       const event = this.physics.step(beetle, SIM_DT);
       if (event === 'landed') {
+        beetle.blastedByUfo = false;
         this.emit('landed', { beetleId: beetle.id });
         if (beetle === this.activeBeetle) {
           if (this.isJumping) this.finishJump();
@@ -579,6 +581,10 @@ export class GameSimulation {
     beetle.vy = 0;
     this.emit('drowned', { beetleId: beetle.id });
 
+    if (beetle.blastedByUfo) {
+      this.ufoKilled(beetle);
+      return;
+    }
     if (beetle === this.activeBeetle) {
       if (this.isJumping) this.finishJump();
       if (this.phase === 'aiming') this.endTurn();
@@ -598,7 +604,7 @@ export class GameSimulation {
     beetle.vx = 0;
     beetle.vy = 0;
 
-    const attacker = this.scoringBeetle();
+    const attacker = beetle.blastedByUfo ? null : this.scoringBeetle();
     if (attacker && attacker !== beetle && attacker.team_id !== beetle.team_id) attacker.addScore(500);
 
     this.emit('flewOff', {
@@ -606,6 +612,10 @@ export class GameSimulation {
       vx, vy, side: beetle.position.x < this.width / 2 ? -1 : 1
     });
 
+    if (beetle.blastedByUfo) {
+      this.ufoKilled(beetle);
+      return;
+    }
     if (beetle === this.activeBeetle) {
       if (this.isJumping) this.finishJump();
       if (this.phase === 'aiming') this.endTurn();
@@ -920,6 +930,8 @@ export class GameSimulation {
     for (const { beetle: target, damage, percent, knockbackMultiplier } of damages) {
       const beetle = target.beetle;
       const enemy = attacker && beetle.team_id !== attacker.team_id;
+      // Chi viene sbalzato dall'ufo e poi annega o vola via: è colpa dell'ufo
+      beetle.blastedByUfo = this.outsiderBlast;
 
       // Punti all'attaccante per i danni agli avversari, +500 per uccisione
       if (enemy) attacker.addScore(Math.round(percent * 100));
@@ -1070,98 +1082,156 @@ export class GameSimulation {
 
   /**
    * Chi prende i punti per danni e uccisioni: lo scarafaggio di turno,
-   * ma non durante il passaggio dell'ufo (i suoi botti non sono di nessuno)
+   * ma non per il candelotto dell'ufo (i suoi botti non sono di nessuno)
    */
   scoringBeetle() {
-    return this.phase === 'ufo' ? null : this.activeBeetle;
+    return this.outsiderBlast ? null : this.activeBeetle;
   }
 
   /**
-   * Passa un ufo (vedi Ufo.js): attraversa il cielo e sgancia i candelotti,
-   * per ogni squadra mirati allo scarafaggio che deve giocare. Nessuno è di
-   * turno finché non è finito: il tempo non scorre e nessuno prende punti.
+   * Passa un ufo (vedi Ufo.js): attraversa il cielo e, quando è sopra lo
+   * scarafaggio attivo della squadra (con un piccolo errore), sgancia un
+   * candelotto. Il candelotto cade fino al terreno ed esplode dopo 5 s come
+   * la dinamite normale. Il gioco intanto continua.
    */
   startUfoRaid() {
-    this.phase = 'ufo';
-    this.walkSpeed = 0;
-
     // Contro chi: la squadra di turno, poi l'altra
     const team = this.ufoTeam === null ? this.activeBeetle.team_id : this.ufoTeam;
     const target = team === this.activeBeetle.team_id ? this.activeBeetle : this.nextBeetleOf(team);
     const rng = this.ufoRng;
     const dir = rng.nextBool() ? 1 : -1; // 1: entra da sinistra
-    const drops = [];
-    if (target && target.isAlive()) {
-      for (let i = 0; i < ufoBombsPerTeam(this.level); i++) {
-        const error = rng.nextFloat(-UFO_AIM_ERROR, UFO_AIM_ERROR);
-        const x = Math.max(4, Math.min(this.width - 4, target.position.x + error));
-        drops.push({ x: Math.round(x * 10) / 10, team, targetId: target.id });
-      }
-    }
-    // In ordine di passaggio
-    drops.sort((a, b) => dir * (a.x - b.x));
+    const error = Math.round(rng.nextFloat(-UFO_AIM_ERROR, UFO_AIM_ERROR) * 10) / 10;
 
     const ufo = {
       x: dir > 0 ? -UFO_HALF_WIDTH : this.width + UFO_HALF_WIDTH,
-      y: UFO_Y, dir, team, drops, bombs: []
+      y: UFO_Y, dir, team, error, flying: true, dropped: false, bomb: null,
+      targetId: target ? target.id : null
     };
     this.ufo = ufo;
-    this.emit('ufoArrived', { dir, team, bombs: drops.length, targetId: target ? target.id : null });
+    this.emit('ufoArrived', { dir, team, bombs: 1, targetId: ufo.targetId });
 
     const weaponType = WeaponType.DYNAMITE;
     const weaponDef = WeaponDefinitions[weaponType];
+    const fuseTicks = Math.round(weaponDef.explosionDelay / 1000 * SIM_HZ);
     const speed = UFO_SPEED / SIM_HZ;
-    let salt = 0;
+    // Cade vicino agli scarafaggi senza fermarsi su di loro: si ferma sul terreno
+    const world = { terrain: this.terrain, beetles: [], waterLevel: this.waterLevel, height: this.height };
+
     this.addTask(() => {
       if (this.phase === 'gameOver') return true;
 
-      // L'ufo avanza e sgancia quando passa sopra il punto
-      ufo.x += dir * speed;
-      while (ufo.drops.length > 0 && dir * (ufo.x - ufo.drops[0].x) >= 0) {
-        const drop = ufo.drops.shift();
-        const bomb = {
-          id: this.nextEntityId++, weaponType, kind: 'ufoBomb',
-          x: drop.x, y: ufo.y + 12, vy: 0, rotation: 0, countdown: null
-        };
-        ufo.bombs.push(bomb);
-        this.projectiles.push(bomb);
-        this.emit('projectileAdded', { id: bomb.id, weaponType, kind: 'ufoBomb', x: bomb.x, y: bomb.y });
-        this.emit('ufoDropped', { id: bomb.id, x: bomb.x, team: drop.team, targetId: drop.targetId });
+      // L'ufo avanza e sgancia quando è sopra il bersaglio (che intanto può muoversi)
+      if (ufo.flying) {
+        ufo.x += dir * speed;
+        const victim = ufo.targetId ? this.getBeetle(ufo.targetId) : null;
+        if (!ufo.dropped && victim && victim.isAlive()) {
+          const aimX = Math.max(4, Math.min(this.width - 4, victim.position.x + ufo.error));
+          if (dir * (ufo.x - aimX) >= 0 && ufo.x > 2 && ufo.x < this.width - 2) {
+            ufo.dropped = true;
+            const bomb = {
+              id: this.nextEntityId++, weaponType, kind: 'ufoBomb',
+              x: Math.round(ufo.x * 10) / 10, y: ufo.y + 12, vy: 0, rotation: 0,
+              countdown: Math.ceil(fuseTicks / SIM_HZ), fuse: -1, landed: false
+            };
+            ufo.bomb = bomb;
+            this.projectiles.push(bomb);
+            this.emit('projectileAdded', { id: bomb.id, weaponType, kind: 'ufoBomb', x: bomb.x, y: bomb.y });
+            this.emit('ufoDropped', { id: bomb.id, x: bomb.x, team, targetId: victim.id });
+          }
+        }
+        const gone = dir > 0 ? ufo.x > this.width + UFO_HALF_WIDTH : ufo.x < -UFO_HALF_WIDTH;
+        if (gone) {
+          ufo.flying = false;
+          this.emit('ufoLeft', { team });
+        }
       }
 
-      // I candelotti cadono ed esplodono dove toccano
-      const world = { terrain: this.terrain, beetles: this.beetles, waterLevel: this.waterLevel, height: this.height };
-      ufo.bombs = ufo.bombs.filter(bomb => {
-        const outcome = stepUfoBomb(bomb, world);
-        bomb.rotation += 0.15;
-        if (!outcome) return true;
-        this.removeProjectile(bomb);
-        if (outcome.type === 'impact') {
-          this.explode(outcome.x, outcome.y, weaponDef, weaponType, { salt: ++salt });
-        } else {
-          this.emit('splash', { x: outcome.x, y: outcome.y });
+      // Il candelotto: cade, poi la miccia brucia per 5 s (se il terreno
+      // sotto sparisce ricomincia a cadere)
+      const bomb = ufo.bomb;
+      if (bomb) {
+        if (bomb.landed && !this.terrain.isSolid(Math.round(bomb.x), Math.round(bomb.y) + 1)) {
+          bomb.landed = false;
+          bomb.vy = 0;
         }
-        return false;
-      });
-      if (this.phase === 'gameOver') return true;
+        if (!bomb.landed) {
+          const outcome = stepUfoBomb(bomb, world);
+          bomb.rotation += 0.15;
+          if (outcome && outcome.type === 'water') {
+            this.removeProjectile(bomb);
+            this.emit('splash', { x: outcome.x, y: outcome.y });
+            ufo.bomb = null;
+          } else if (outcome) {
+            bomb.landed = true;
+            bomb.y = outcome.y - 1;
+            bomb.rotation = 0;
+            this.emit('ufoBombLanded', { id: bomb.id, x: bomb.x, y: bomb.y });
+          }
+        }
+        if (ufo.bomb) {
+          bomb.fuse++;
+          bomb.countdown = Math.max(1, Math.ceil((fuseTicks - bomb.fuse) / SIM_HZ));
+          if (bomb.fuse >= fuseTicks) {
+            this.removeProjectile(bomb);
+            ufo.bomb = null;
+            this.ufoExplode(bomb.x, bomb.y, weaponDef, weaponType);
+            if (this.phase === 'gameOver') return true;
+          }
+        }
+      }
 
-      const gone = dir > 0 ? ufo.x > this.width + UFO_HALF_WIDTH : ufo.x < -UFO_HALF_WIDTH;
-      if (!gone || ufo.drops.length > 0 || ufo.bombs.length > 0) return false;
-
-      this.ufoLastTeam = ufo.team;
-      this.ufo = null;
-      this.emit('ufoLeft', { team: ufo.team });
-      this.afterTicks(EXPLOSION_SETTLE_TICKS, () => this.whenSettled(() => this.finishUfoRaid()));
+      if (ufo.flying || ufo.bomb) return false;
+      this.finishUfoRaid();
       return true;
     });
   }
 
   /**
-   * Dopo il passaggio: se l'ufo ha ucciso l'ultimo scarafaggio di una squadra
-   * nessuno vince e il livello si ripete; altrimenti comincia il turno
+   * Il botto del candelotto dell'ufo: nessuno prende punti
+   */
+  ufoExplode(x, y, weaponDef, weaponType) {
+    this.outsiderBlast = true;
+    const hits = this.explode(x, y, weaponDef, weaponType, { salt: 17 });
+    this.outsiderBlast = false;
+    for (const hit of hits) {
+      const beetle = this.getBeetle(hit.beetleId);
+      if (hit.killed) this.ufoKilled(beetle);
+      if (this.phase === 'gameOver') return;
+    }
+  }
+
+  /**
+   * L'ufo ha ucciso `beetle`. Se era l'ultimo della squadra nessuno vince e
+   * il livello si ripete. Se stava giocando, tocca subito al compagno di
+   * squadra (con il tempo del turno pieno).
+   */
+  ufoKilled(beetle) {
+    if (this.phase === 'gameOver') return;
+    beetle.blastedByUfo = false;
+    if (!this.beetles.some(b => b.team_id === beetle.team_id && b.isAlive())) {
+      this.ufoWon = true;
+      this.endGame();
+      return;
+    }
+    if (beetle !== this.activeBeetle) return;
+    if (this.isJumping) this.finishJump();
+    this.isJumping = false;
+    this.walkSpeed = 0;
+    if (this.phase !== 'aiming') return; // aveva già tirato: il turno finisce come sempre
+
+    const mate = this.nextBeetleOf(beetle.team_id);
+    this.teamElement[beetle.team_id] = mate.team_element;
+    this.turnTimeLeft = TURN_TIME_MS;
+    this.timerPaused = false;
+    this.beginTurn();
+  }
+
+  /**
+   * Finito il passaggio (candelotto esploso): quando torna l'ufo
    */
   finishUfoRaid() {
-    if (this.phase === 'gameOver') return;
+    this.ufoLastTeam = this.ufo.team;
+    this.ufo = null;
     this.ufoPasses++;
 
     // Il prossimo passaggio: dopo 10-30 s per l'altra squadra,
@@ -1172,22 +1242,6 @@ export class GameSimulation {
       : ufoFirstDelaySeconds(this.level);
     this.nextUfoTick = this.tick + wait * SIM_HZ;
     this.ufoTeam = firstOfPair ? 1 - this.ufoLastTeam : null;
-
-    const wiped = [0, 1].some(t => !this.beetles.some(b => b.team_id === t && b.isAlive()));
-    if (wiped) {
-      this.ufoWon = true;
-      this.endGame();
-      return;
-    }
-
-    // Si riprende il turno da dove era rimasto (il tempo era fermo)
-    this.phase = 'aiming';
-    const active = this.activeBeetle;
-    if (!active || !active.isAlive()) {
-      this.endTurn();
-      return;
-    }
-    this.emit('turnResumed', { beetleId: active.id, turn: this.turn, team: this.teamId });
   }
 
   // --- Formiche ------------------------------------------------------
@@ -1260,6 +1314,10 @@ export class GameSimulation {
     }
     this.emit('crushed', { beetleId: beetle.id, damage, percent, material, killed: beetle.isDead() });
 
+    if (beetle.isDead() && this.outsiderBlast) {
+      this.ufoKilled(beetle);
+      return;
+    }
     if (beetle.isDead() && beetle === this.activeBeetle && this.phase === 'aiming') this.endTurn();
   }
 }
