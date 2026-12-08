@@ -357,8 +357,14 @@ export class WeaponSelector {
       this.weaponSlots.push(slot);
     });
 
-    // Istruzioni
-    const instructions = this.scene.add.text(0, barHeight/2 - 10, '← → per scegliere, INVIO per confermare, ESC per annullare', {
+    this.barWidth = barWidth;
+    this.barHeight = barHeight;
+
+    // Istruzioni (sul telefono si tocca)
+    const help = this.scene.touchControls && this.scene.touchControls.enabled
+      ? 'Tocca un\'arma per sceglierla, tocca fuori per chiudere'
+      : '← → per scegliere, INVIO per confermare, ESC per annullare';
+    const instructions = this.scene.add.text(0, barHeight/2 - 10, help, {
       fontSize: '10px',
       fill: '#aaaaaa'
     });
@@ -579,6 +585,26 @@ export class WeaponSelector {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Arma sotto il punto (x, y) dello schermo, o -1 (per il touch)
+   */
+  slotAt(x, y) {
+    if (!this.container) return -1;
+    const slot = this.weaponSlots.find(s =>
+      Math.abs(x - (this.container.x + s.container.x)) <= 32 &&
+      Math.abs(y - (this.container.y + s.container.y)) <= 27);
+    return slot ? slot.index : -1;
+  }
+
+  /**
+   * Il punto (x, y) è dentro la barra delle armi?
+   */
+  contains(x, y) {
+    if (!this.container || !this.barWidth) return false;
+    return Math.abs(x - this.container.x) <= this.barWidth / 2 &&
+      Math.abs(y - this.container.y) <= this.barHeight / 2;
   }
 
   /**

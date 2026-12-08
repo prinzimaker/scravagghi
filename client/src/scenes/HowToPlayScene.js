@@ -1,6 +1,7 @@
 import { GameScene, CREDIT_TEXT, HOW_TO_PLAY_KEY } from './GameScene.js';
 import { HowToPlayDirector, HOW_TO_PLAY_SEED, CHAPTERS } from '../sim/HowToPlayScript.js';
 import { SoundManager } from '../managers/SoundManager.js';
+import { isTouchDevice, enterFullscreenOnTouch } from '../input/TouchControls.js';
 import { ComputerPlayer, Difficulty } from '../sim/ComputerPlayer.js';
 import { NO_INPUT } from '../sim/GameSimulation.js';
 import { SOUND_CATEGORIES, mergeSoundLists } from '../managers/SoundStore.js';
@@ -61,7 +62,7 @@ export class HowToPlayScene extends GameScene {
 
   create(data = {}) {
     this.options = {
-      prompt: data.prompt === undefined ? 'Clicca per giocare' : data.prompt,
+      prompt: data.prompt === undefined ? (isTouchDevice() ? 'Tocca per giocare' : 'Clicca per giocare') : data.prompt,
       exitOnInput: data.exitOnInput !== false,
       exitTo: data.exitTo || { key: 'GameScene', data: { showMenu: true } },
       loop: data.loop !== false,
@@ -145,7 +146,7 @@ export class HowToPlayScene extends GameScene {
       this.tweens.add({
         targets: prompt, alpha: { from: 1, to: 0.45 }, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut'
       });
-      if (this.options.exitOnInput) {
+      if (this.options.exitOnInput && !isTouchDevice()) {
         overlay.add(this.add.text(cx, 132, 'oppure premi INVIO', {
           fontSize: '15px', fill: '#ffffff', stroke: '#000000', strokeThickness: 3
         }).setOrigin(0.5));
@@ -386,6 +387,7 @@ export class HowToPlayScene extends GameScene {
     }
     if (this.exiting) return;
     this.exiting = true;
+    enterFullscreenOnTouch(this); // sul telefono il gioco prende tutto lo schermo
     this.events.emit('howtoplay-exit');
     const { key, data } = this.options.exitTo;
     this.scene.start(key, data);

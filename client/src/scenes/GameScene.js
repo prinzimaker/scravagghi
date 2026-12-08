@@ -2,6 +2,7 @@ import { TerrainRenderer } from '../terrain/TerrainRenderer.js';
 import { renderGardenBackground } from '../terrain/BackgroundRenderer.js';
 import { WeatherView } from '../views/WeatherView.js';
 import { AimController } from '../input/AimController.js';
+import { TouchControls, enterFullscreenOnTouch } from '../input/TouchControls.js';
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
 import { SoundManager } from '../managers/SoundManager.js';
 import { WeaponSelector, WeaponDefinitions, WeaponType, poopCrumble } from '../weapons/WeaponSystem.js';
@@ -205,6 +206,10 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
+    // Telefono / tablet: gesti col dito (diventano gli stessi input della tastiera)
+    this.touchControls = new TouchControls(this);
+    this.touchControls.create();
+
     this.aimController = new AimController(this);
     this.aimController.create();
     this.aimController.setKeys(this.keys);
@@ -342,7 +347,7 @@ export class GameScene extends Phaser.Scene {
     const screen = this.add.container(0, 0);
     screen.setDepth(260);
 
-    const prompt = this.add.text(cx, cy - 20, 'Clicca per giocare', {
+    const prompt = this.add.text(cx, cy - 20, this.isTouch() ? 'Tocca per giocare' : 'Clicca per giocare', {
       fontSize: '34px',
       fill: '#ffffff',
       fontStyle: 'bold',
@@ -358,7 +363,7 @@ export class GameScene extends Phaser.Scene {
       repeat: -1,
       ease: 'Sine.easeInOut'
     });
-    screen.add(this.add.text(cx, cy + 22, 'oppure premi INVIO', {
+    if (!this.isTouch()) screen.add(this.add.text(cx, cy + 22, 'oppure premi INVIO', {
       fontSize: '16px', fill: '#ffffff', stroke: '#000000', strokeThickness: 3
     }).setOrigin(0.5));
 
@@ -386,7 +391,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   openMenuFromTitle() {
-    if (this.titleScreen) this.showModeMenu();
+    if (this.titleScreen) {
+      enterFullscreenOnTouch(this);
+      this.showModeMenu();
+    }
   }
 
   /**
@@ -538,7 +546,7 @@ export class GameScene extends Phaser.Scene {
       case 'next':
         // L'avversario vuole passare al livello successivo
         this.nextLevel.remote = true;
-        if (this.levelResult && !this.nextLevel.local) this.setEndStatus('L\'avversario vuole andare avanti: premi INVIO');
+        if (this.levelResult && !this.nextLevel.local) this.setEndStatus(`L'avversario vuole andare avanti: ${this.isTouch() ? 'tocca Prossimo livello' : 'premi INVIO'}`);
         this.tryNextLevel();
         break;
       case 'quit':
@@ -580,6 +588,9 @@ export class GameScene extends Phaser.Scene {
     });
     text.setOrigin(0.5);
     text.setDepth(300);
+    // Sul telefono si tocca la scritta
+    text.setInteractive();
+    text.once('pointerup', () => this.scene.restart({ mode: null, showMenu: true }));
     this.input.keyboard.off('keydown-M');
     this.input.keyboard.once('keydown-M', () => this.scene.restart({ mode: null, showMenu: true }));
   }
@@ -725,9 +736,10 @@ export class GameScene extends Phaser.Scene {
   readInput() {
     const cursors = this.aimController && this.aimController.cursors;
     const blocked = this.isSelectingWeapon;
+    const walk = this.touchControls ? this.touchControls.walkDir : 0;
     return {
-      left: !blocked && !!(cursors && cursors.left.isDown),
-      right: !blocked && !!(cursors && cursors.right.isDown),
+      left: !blocked && (!!(cursors && cursors.left.isDown) || walk < 0),
+      right: !blocked && (!!(cursors && cursors.right.isDown) || walk > 0),
       // Il timer del turno si ferma mentre si carica il colpo o si sceglie l'arma
       pauseTimer: !!((this.aimController && this.aimController.isCharging) || this.isSelectingWeapon)
     };
@@ -748,6 +760,7 @@ export class GameScene extends Phaser.Scene {
         case 'turnStarted': {
           const beetle = this.sim.activeBeetle;
           this.beetleViews.forEach(v => v.updateSprite());
+          if (this.touchControls) this.touchControls.reset();
           if (this.lockstep) this.lockstep.remoteAim = null;
           if (!this.replayPlayer) {
             this.aimController.startAiming(beetle.position.x, beetle.position.y - beetle.height, beetle.team_id === 1);
@@ -1507,7 +1520,9 @@ export class GameScene extends Phaser.Scene {
 
     // Legenda comandi (in alto a destra, piccola)
     this.instructionsText = this.add.text(this.gameWidth - 10, 90,
-      '↑↓ Angolo | ←→ Muovi | C Salta | SPAZIO Spara | ENTER Armi | L Carica replay', {
+      this.isTouch()
+        ? 'Dito di lato: muovi | Tocco veloce: salta | Pulsante Armi | Dito in su: mira, sollevalo per sparare (torna giù per annullare)'
+        : '↑↓ Angolo | ←→ Muovi | C Salta | SPAZIO Spara | ENTER Armi | L Carica replay', {
       fontSize: '10px',
       fill: '#888888',
       backgroundColor: '#000000aa',
@@ -1638,6 +1653,7 @@ export class GameScene extends Phaser.Scene {
    * Barra dei comandi in fondo alla schermata finale
    */
   endCommands(text) {
+    if (this.isTouch()) return this.endButtons(text);
     const bar = this.endText(this.gameWidth / 2, this.gameHeight - 45, text, {
       fontSize: '19px', fontStyle: 'normal', backgroundColor: '#333333', padding: { x: 18, y: 10 }
     });
@@ -1645,10 +1661,51 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
+   * Sul telefono i comandi della schermata finale diventano pulsanti da toccare:
+   * 'INVIO prossimo livello  ·  P rivedi' → [Prossimo livello] [Rivedi]
+   * Ogni pulsante fa quello che fa il suo tasto (vedi bindEndKeys).
+   */
+  endButtons(text) {
+    const parts = text.split('·').map(t => t.trim()).filter(Boolean).map(part => {
+      const space = part.indexOf(' ');
+      const key = part.slice(0, space).toUpperCase();
+      const label = part.slice(space + 1);
+      return { key: key === 'INVIO' ? 'ENTER' : key, label: label.charAt(0).toUpperCase() + label.slice(1) };
+    });
+    const gap = 14;
+    const buttons = parts.map(({ key, label }) => {
+      const button = this.add.text(0, this.gameHeight - 45, label, {
+        fontSize: '22px', fill: '#ffffff', fontStyle: 'bold', backgroundColor: '#3a3a5a', padding: { x: 16, y: 12 }
+      }).setOrigin(0, 0.5);
+      button.setInteractive();
+      button.on('pointerup', () => {
+        if (this.leavingLevel) return;
+        if (key === 'L') { this.loadReplayFile(); return; }
+        const action = this.endBindings && this.endBindings[key];
+        if (action) action();
+      });
+      this.endScreen.add(button);
+      return button;
+    });
+    const total = buttons.reduce((w, b) => w + b.width, 0) + gap * (buttons.length - 1);
+    let x = (this.gameWidth - total) / 2;
+    buttons.forEach(b => { b.x = x; x += b.width + gap; });
+    return buttons[0];
+  }
+
+  /**
+   * Si gioca col dito? (telefono o tablet, vedi TouchControls)
+   */
+  isTouch() {
+    return !!(this.touchControls && this.touchControls.enabled);
+  }
+
+  /**
    * Tasti della schermata finale: toglie quelli vecchi e mette i nuovi
    * @param {object} bindings - { R: fn, N: fn, ... }
    */
   bindEndKeys(bindings) {
+    this.endBindings = bindings;
     const keyboard = this.input.keyboard;
     ['R', 'P', 'S', 'M', 'N', 'Q', 'ENTER'].forEach(key => keyboard.off(`keydown-${key}`));
     this.leavingLevel = false;
@@ -1739,7 +1796,7 @@ export class GameScene extends Phaser.Scene {
       this.endCommands('INVIO prossimo livello  ·  S salva registrazione  ·  Q smetti');
       const next = () => this.requestNextLevel();
       this.bindEndKeys({ ENTER: next, N: next, S: save, Q: () => this.quitOnlineSeries() });
-      if (this.nextLevel && this.nextLevel.remote) this.setEndStatus('L\'avversario vuole andare avanti: premi INVIO');
+      if (this.nextLevel && this.nextLevel.remote) this.setEndStatus(`L'avversario vuole andare avanti: ${this.isTouch() ? 'tocca Prossimo livello' : 'premi INVIO'}`);
       return;
     }
 
@@ -2057,6 +2114,7 @@ export class GameScene extends Phaser.Scene {
     if (this.aimController && !this.isSelectingWeapon && !this.aimController.locked) {
       this.aimController.update(delta);
     }
+    if (this.touchControls) this.touchControls.update();
 
     // Simulazione a passi fissi: quanti passi servono per il tempo trascorso
     this.simAccumulator += Math.min(delta, 250) / 1000;
@@ -2139,7 +2197,9 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (this.sim.phase === 'escaping' && this.isHumanTurn()) {
-      if (!this.escapeMessage) this.showEscapeMessage('SCAPPA! ← → per muoverti');
+      if (!this.escapeMessage) {
+        this.showEscapeMessage(this.isTouch() ? 'SCAPPA! Trascina il dito per muoverti' : 'SCAPPA! ← → per muoverti');
+      }
     } else if (this.escapeMessage) {
       this.hideEscapeMessage();
     }
