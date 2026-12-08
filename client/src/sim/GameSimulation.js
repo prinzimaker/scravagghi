@@ -1199,7 +1199,7 @@ export class GameSimulation {
     if (this.ants.ants.length === 0) return;
     const active = this.activeBeetle;
     const target = active && active.isAlive() ? active : null;
-    for (const { ant, beetle } of this.ants.step(target, this.beetles)) {
+    for (const { ant, beetle } of this.ants.step(target)) {
       this.antBite(ant, beetle);
       if (this.phase === 'gameOver') return;
     }

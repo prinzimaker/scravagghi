@@ -193,3 +193,19 @@ test('con le formiche stessa partita = stessa impronta, e il replay si rigioca u
   assert.ok(replayed.ok, JSON.stringify(replayed.mismatches.slice(0, 3)));
   assert.equal(replayed.sim.hash(), a.sim.hash());
 });
+
+test('le formiche mordono solo lo scarafaggio di turno, non gli altri', () => {
+  const sim = antSim(777);
+  const active = sim.activeBeetle;
+  const other = sim.beetles.find(b => b !== active && b.team_id !== active.team_id);
+  const ant = sim.ants.ants[0];
+  const health = other.health;
+  // Ferma sopra un avversario (lo scarafaggio di turno è lontano)
+  for (let i = 0; i < 120; i++) {
+    ant.x = other.position.x;
+    ant.y = other.position.y;
+    sim.step(NO_INPUT);
+  }
+  assert.equal(other.health, health);
+  assert.ok(!sim.drainEvents().some(e => e.type === 'antBite' && e.beetleId === other.id));
+});

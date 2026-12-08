@@ -185,7 +185,7 @@ Dal **livello 3** della serie (costante `ANTS_FROM_LEVEL` in `client/src/sim/Ant
 - vanno sempre verso lo **scarafaggio di turno**: quando il turno passa, cambiano direzione;
 - camminano veloci come uno scarafaggio, non saltano e **si arrampicano su qualunque terreno o roccia**
   (sull'acqua galleggiano);
-- una formica sopra uno scarafaggio lo **morde**: ogni morso toglie il **3%** della vita, al massimo un
+- mordono **solo lo scarafaggio di turno** (gli altri li scavalcano): una formica sopra di lui lo **morde**: ogni morso toglie il **3%** della vita, al massimo un
   morso al secondo per formica. Si sente un grido ("ahi", "ahie", "uhi") e il rumore del morso
   (menu 5 Esclamazioni: categorie "Morso di formica");
 - i morsi non danno punti a nessuno; le **esplosioni uccidono le formiche** vicine;
