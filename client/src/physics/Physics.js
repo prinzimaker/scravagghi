@@ -96,8 +96,8 @@ export class Physics {
         }
         // 0 = spinta piena, 1 = spinta calata (passaggio graduale)
         const fade = burnoutTime === null ? 0 : Math.min(1, (time - burnoutTime) / thrust.rampSeconds);
+        // Senza spinta è un tiro balistico: la velocità in avanti resta, cade con la gravità
         vy += (gravity + (thrust.fallGravity - gravity) * fade) * Physics.TIME_STEP;
-        vx *= Math.exp(-thrust.drag * fade * Physics.TIME_STEP);
       } else {
         vy += gravity * Physics.TIME_STEP;
       }

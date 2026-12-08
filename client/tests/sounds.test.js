@@ -43,6 +43,8 @@ test('suoni di partenza: 3 varianti per preparazione, lancio e rimbalzo, 1 per p
   }
   assert.equal(manifestFiles(manifest, 'walk').length, 1);
   assert.deepEqual(manifestFiles(manifest, 'jump'), ['BOING.WAV']);
+  // Sparo del bazooka: i due suoni dati da Aldus, uno a caso
+  assert.deepEqual(manifestFiles(manifest, 'bazooka-fire'), ['SPARO1.WAV', 'SPARO2.WAV']);
   assert.equal(manifestFiles(manifest, 'clock-tic').length, 1);
   assert.equal(manifestFiles(manifest, 'boom-bomb').length, 1);
   assert.equal(manifestFiles(manifest, 'boom-dynamite').length, 1);
