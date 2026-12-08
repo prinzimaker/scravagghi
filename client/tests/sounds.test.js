@@ -48,6 +48,8 @@ test('suoni di partenza: 3 varianti per preparazione, lancio e rimbalzo, 1 per p
   assert.equal(manifestFiles(manifest, 'clock-tic').length, 1);
   assert.equal(manifestFiles(manifest, 'boom-bomb').length, 1);
   assert.equal(manifestFiles(manifest, 'boom-dynamite').length, 1);
+  // Esplosione del razzo: il suono dato da Aldus
+  assert.deepEqual(manifestFiles(manifest, 'boom-rocket'), ['RAZZO.WAV']);
   assert.equal(manifestFiles(manifest, 'boom-cluster').length, 1);
   assert.equal(manifestFiles(manifest, 'boom-bomblet').length, 3);
   assert.equal(manifestFiles(manifest, 'clock-tac').length, 1);
