@@ -93,6 +93,15 @@ Con la neve il cielo è bianco, cadono i fiocchi e il terreno è coperto da uno 
 
 Le altre armi non rimbalzano e non cambiano. Rocce e scarafaggi si muovono come col sereno.
 
+### 🏝️ Due isole e il mare in tempesta
+
+Circa una partita su sette si gioca su **due isole**: la squadra Verde sta sull'isola di sinistra, la Rossa su quella di destra. In mezzo c'è un tratto di mare in tempesta (largo almeno 200 pixel, troppo per un salto) che gli scarafaggi **non possono attraversare**. Lo decide il campo di gioco, quindi è uguale per tutti, anche online e nei replay; nelle prove si può forzare con `?scenario=isole` nell'indirizzo (`?scenario=campo` per il campo di sempre). `?seed=31` è una partita sulle isole.
+- Chi entra in mare, camminando giù dalla spiaggia o spinto da un'esplosione, **annega e muore**.
+- Se è stato spinto da un colpo dell'altra squadra, chi ha sparato prende 500 punti, come per chi vola fuori dallo schermo (vale anche quando si annega in una buca piena d'acqua sul campo di sempre).
+- Le armi passano sopra il mare: si spara da un'isola all'altra.
+- Sulle isole c'è sempre la tempesta: piove forte, con lampi e tuoni, e la bomba a mano rimbalza come sul bagnato.
+- Le formiche che cadono in mare annegano anche loro. Le casse non sono mai sott'acqua.
+
 ### 🪨 Rocce di marmo, frane e schiacciamento
 
 - In ogni partita ci sono **da 8 a 11 rocce di marmo** sepolte nella terra, in posti a caso (sempre gli stessi per lo stesso campo, quindi uguali online e nei replay). Si vedono come macchie bianco-grigie con le venature.

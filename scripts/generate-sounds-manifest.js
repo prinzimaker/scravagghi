@@ -92,7 +92,10 @@ function generateManifest() {
     // Meteo: pioggia (in loop) e tuoni, solo nelle partite piovose
     weather: {
       rain: getAudioFiles(path.join(SOUNDS_DIR, 'weather/rain')),
-      thunder: getAudioFiles(path.join(SOUNDS_DIR, 'weather/thunder'))
+      thunder: getAudioFiles(path.join(SOUNDS_DIR, 'weather/thunder')),
+      // Isole: mare in tempesta (in loop) e tuffo di chi cade in mare
+      sea: getAudioFiles(path.join(SOUNDS_DIR, 'weather/sea')),
+      splash: getAudioFiles(path.join(SOUNDS_DIR, 'weather/splash'))
     }
   };
 
@@ -109,7 +112,8 @@ function generateManifest() {
     manifest.boom.bomb.length + manifest.boom.dynamite.length +
     manifest.boom.cluster.length + manifest.boom.bomblet.length +
     manifest.jump.length + manifest.walk.length + manifest.clock.tic.length + manifest.clock.tac.length + manifest.clock.gong.length +
-    manifest.weather.rain.length + manifest.weather.thunder.length;
+    manifest.weather.rain.length + manifest.weather.thunder.length +
+    manifest.weather.sea.length + manifest.weather.splash.length;
 
   if (totalFiles === 0) {
     console.log('⚠️ No audio files found in /sounds/ directories');
@@ -143,6 +147,7 @@ function generateManifest() {
   console.log(`   - Walk: ${manifest.walk.length} files`);
   console.log(`   - Clock tic/tac/gong: ${manifest.clock.tic.length}/${manifest.clock.tac.length}/${manifest.clock.gong.length} files`);
   console.log(`   - Weather rain/thunder: ${manifest.weather.rain.length}/${manifest.weather.thunder.length} files`);
+  console.log(`   - Sea waves/splash: ${manifest.weather.sea.length}/${manifest.weather.splash.length} files`);
   console.log(`   Total: ${totalFiles} audio files`);
   console.log('');
 

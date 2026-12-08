@@ -81,10 +81,12 @@ export function antsInLevel(level) {
 
 export class AntColony {
   /**
-   * @param {object} world - { terrain, width, waterLevel }
+   * @param {object} world - { terrain, width, waterLevel, sea }
+   *   sea: true sulle isole, il mare in tempesta non regge: chi ci cade annega
    */
-  constructor({ terrain, width, waterLevel }) {
+  constructor({ terrain, width, waterLevel, sea = false }) {
     this.terrain = terrain;
+    this.sea = sea;
     this.width = width;
     this.waterLevel = waterLevel;
     this.ants = [];
@@ -98,7 +100,7 @@ export class AntColony {
    */
   solid(x, y) {
     if (y < 0) return false;
-    if (y >= this.waterLevel) return true;
+    if (y >= this.waterLevel) return !this.sea;
     const col = Math.max(0, Math.min(this.width - 1, x));
     return this.terrain.isSolid(col, y);
   }
@@ -154,6 +156,7 @@ export class AntColony {
    */
   step(target) {
     const bites = [];
+    if (this.sea) this.ants = this.ants.filter(ant => ant.y < this.waterLevel); // annegate
     for (const ant of this.ants) {
       this.move(ant, target);
 
