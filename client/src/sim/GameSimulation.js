@@ -49,8 +49,11 @@ const TEAM_SETUP = [
 /** Ammorbidimento del profilo del terreno (vedi generateTerrain) */
 export const TERRAIN_SMOOTHING = Object.freeze({ radius: 6, passes: 2 });
 
-/** Fasi in cui lo scarafaggio di turno sta giocando (le formiche possono morderlo) */
-const ANT_BITE_PHASES = new Set(['aiming', 'shooting', 'escaping']);
+/**
+ * Fasi in cui le formiche possono mordere lo scarafaggio di turno: solo mentre
+ * prende la mira. Una volta che ha sparato (o posato la dinamite) non lo mordono più.
+ */
+const ANT_BITE_PHASES = new Set(['aiming']);
 
 export const NO_INPUT = Object.freeze({ left: false, right: false, pauseTimer: false });
 
@@ -1290,8 +1293,8 @@ export class GameSimulation {
     if (this.ants.ants.length === 0) return;
     const active = this.activeBeetle;
     const target = active && active.isAlive() ? active : null;
-    // Mordono SOLO lo scarafaggio di turno e solo mentre il suo turno è in corso:
-    // tra un turno e l'altro (o mentre passa l'ufo) non è di turno nessuno
+    // Mordono SOLO lo scarafaggio di turno e solo prima che spari:
+    // dopo il colpo, tra un turno e l'altro o mentre passa l'ufo non mordono
     const turnInProgress = !this.isTurnTransitioning && ANT_BITE_PHASES.has(this.phase);
     for (const { ant, beetle } of this.ants.step(target, turnInProgress)) {
       this.antBite(ant, beetle);
