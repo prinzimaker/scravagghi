@@ -9,7 +9,7 @@ import { Beetle } from './Beetle.js';
 import { CrateField } from './CrateField.js';
 import { snapshotGameState, hashGameState } from './GameState.js';
 import { placeMarbleRocks, RockField, rockGround, fallCrushPercent } from './Rocks.js';
-import { AntColony, antsInLevel, antsPerSide, ANT_BITE_PERCENT } from './Ants.js';
+import { AntColony, antsInLevel, antsPerSide, antsDelaySeconds, ANT_BITE_PERCENT } from './Ants.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
 /**
@@ -105,7 +105,10 @@ export class GameSimulation {
     this.ants = antsInLevel(this.level)
       ? new AntColony({ terrain: this.terrain, width, waterLevel: this.waterLevel })
       : null;
-    this.antsTurn = 0; // ultimo turno in cui sono entrate le formiche
+    // Le formiche arrivano dopo un po' di gioco (120 s al livello 3, poi sempre prima)
+    this.antsStartTick = this.ants ? antsDelaySeconds(this.level) * SIM_HZ : Infinity;
+    this.antsWave = 0; // entrate di formiche fatte finora
+    this.antsTurn = 0; // turno dell'ultima entrata
   }
 
   /**
@@ -388,12 +391,19 @@ export class GameSimulation {
 
     this.emit('turnStarted', { beetleId: selected.id, turn: this.turn, team: this.teamId });
 
-    // A ogni nuovo turno entrano le formiche, sempre di più
-    if (this.ants && this.turn !== this.antsTurn) {
-      this.antsTurn = this.turn;
-      const added = this.ants.spawn(antsPerSide(this.turn));
-      if (added.length > 0) this.emit('antsEntered', { count: added.length, turn: this.turn });
-    }
+    // Dopo la prima entrata, a ogni nuovo turno entrano altre formiche, sempre di più
+    if (this.antsWave > 0 && this.turn !== this.antsTurn) this.antsEnter();
+  }
+
+  /**
+   * Entrata di formiche dai bordi: la prima quando scade il ritardo
+   * (anche a metà turno), le altre all'inizio dei turni successivi
+   */
+  antsEnter() {
+    this.antsWave++;
+    this.antsTurn = this.turn;
+    const added = this.ants.spawn(antsPerSide(this.antsWave));
+    if (added.length > 0) this.emit('antsEntered', { count: added.length, turn: this.turn, wave: this.antsWave });
   }
 
   endTurn() {
@@ -1029,7 +1039,9 @@ export class GameSimulation {
    * Le formiche vanno verso lo scarafaggio di turno e mordono (vedi Ants.js)
    */
   updateAnts() {
-    if (!this.ants || this.ants.ants.length === 0 || this.phase === 'gameOver') return;
+    if (!this.ants || this.phase === 'gameOver') return;
+    if (this.antsWave === 0 && this.tick >= this.antsStartTick && this.activeBeetle) this.antsEnter();
+    if (this.ants.ants.length === 0) return;
     const active = this.activeBeetle;
     const target = active && active.isAlive() ? active : null;
     for (const { ant, beetle } of this.ants.step(target, this.beetles)) {

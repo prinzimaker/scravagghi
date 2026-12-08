@@ -26,7 +26,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 4: quando piove la bomba a mano rimbalza più morbida (terreno bagnato)
 // 5: rocce di marmo nel terreno, frane e massi che schiacciano gli scarafaggi
 // 8: formiche dai livelli avanzati (il registro salva il livello: campo level)
-export const REPLAY_VERSION = 8;
+// 9: le formiche entrano dopo un ritardo (120 s al livello 3, 5 s in meno per livello)
+export const REPLAY_VERSION = 9;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {
