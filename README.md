@@ -50,6 +50,18 @@ Azioni principali:
 
 La schermata iniziale è una partita dimostrativa che si gioca da sola, in loop e con i suoni del gioco a 3/4 del volume, con una didascalia per ogni cosa: squadre, tempo del turno, camminare (← →), saltare (C), mirare (↑ ↓), caricare e lanciare (SPAZIO), scegliere l'arma (INVIO), bomba a mano, dinamite, bazooka, casse, bomba a grappolo e i suoni (ognuno li personalizza dalla voce 5 del menu, "Esclamazioni", di cui si vede la schermata). Alla fine gli scarabei giocano da soli per 20 secondi, senza didascalie, poi la spiegazione ricomincia. Clic o INVIO aprono il menu. I browser non fanno suonare una pagina finché non la si tocca: alla prima apertura l'animazione è muta e in basso a destra c'è "🔈 Accendi i suoni", che accende l'audio senza uscire.
 
+### Sul telefono (comandi touch)
+
+Su smartphone e tablet il gioco va a tutto schermo e si gioca in orizzontale (in verticale chiede di girare il telefono). La tastiera resta com'era; col dito:
+
+- **trascina di lato**: lo scarafaggio cammina da quella parte (conta dove sta il dito rispetto a dove l'hai appoggiato; torna al punto di partenza e si ferma);
+- **tocco veloce** (meno di 0,2 s): salto, anche da fermo; mentre cammini puoi saltare toccando con un secondo dito;
+- **pulsante "Armi"** in basso a destra: apre la scelta dell'arma; tocca l'arma che vuoi, o tocca fuori per chiudere;
+- **trascina in su** (o in diagonale in su): mira. Il cerchietto giallo è il **vertice** della curva, cioè il punto più alto del tiro, e segue il dito; più in alto e più lontano = tiro più forte. Bazooka e dinamite seguono solo la direzione;
+- **solleva il dito**: parte il colpo. Per annullare riporta il dito vicino a dove l'hai appoggiato e sollevalo.
+
+Il dito deve spostarsi di almeno 16 px prima che il gioco decida se cammini o miri; la direzione del primo trascinamento sceglie e resta quella finché non alzi il dito. A fine livello i comandi diventano pulsanti. Per provare i gesti dal computer col mouse: `?touch=1` nell'indirizzo (`?touch=0` li spegne).
+
 Il copione è in `client/src/sim/HowToPlayScript.js` (senza Phaser, provato da `npm test`), la grafica in `client/src/scenes/HowToPlayScene.js`. La scena si può riusare dove si aspetta (per esempio una sala d'attesa): `this.scene.launch('HowToPlayScene', { prompt: 'In attesa…', exitOnInput: false })` e poi `this.scene.stop('HowToPlayScene')`.
 
 ---

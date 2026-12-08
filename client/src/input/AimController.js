@@ -1,4 +1,5 @@
 import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
+import { apexToShot, shotApex } from './TouchControls.js';
 
 /**
  * Pezzo di traiettoria mostrato mentre si mira con le armi da lancio
@@ -62,6 +63,7 @@ export class AimController {
     this.chargeStartTime = 0;
     this.maxChargeTime = 2000; // 2 secondi per carica massima
     this.locked = false; // true nel turno del computer: la tastiera non spara
+    this.touchAiming = false; // si sta mirando col dito (vedi TouchControls)
   }
 
   /**
@@ -222,6 +224,37 @@ export class AimController {
   }
 
   /**
+   * Mira col dito: dx, up = dove si vuole il vertice del tiro rispetto allo scarafaggio
+   */
+  setTouchAim(dx, up) {
+    if (!this.isAiming || this.locked) return;
+    const shot = apexToShot(dx, up, this.currentWeaponDef, this.minAngle, this.maxAngle);
+    this.touchAiming = true;
+    this.angle = shot.angle;
+    this.power = shot.power;
+    this.updateGraphics();
+  }
+
+  /**
+   * Dito sollevato: parte il colpo con l'angolo e la potenza della mira col dito
+   */
+  fireTouch() {
+    if (!this.isAiming || this.locked) return;
+    this.touchAiming = false;
+    if (this.currentWeaponDef && this.currentWeaponDef.instantFire) this.power = 1.0;
+    this.fireInstant();
+  }
+
+  /**
+   * Mira col dito annullata: il mirino resta, senza vertice
+   */
+  cancelTouchAim() {
+    if (!this.touchAiming) return;
+    this.touchAiming = false;
+    if (this.isAiming) this.updateGraphics();
+  }
+
+  /**
    * Inizia la fase di mira
    */
   startAiming(beetleX, beetleY, flipped) {
@@ -235,6 +268,7 @@ export class AimController {
     this.angle = flipped ? 135 : 45;
     this.power = 0.5;
     this.isCharging = false;
+    this.touchAiming = false;
 
     this.setVisible(true);
   }
@@ -245,6 +279,7 @@ export class AimController {
   stopAiming() {
     this.isAiming = false;
     this.isCharging = false;
+    this.touchAiming = false;
     this.setVisible(false);
   }
 
@@ -354,6 +389,18 @@ export class AimController {
       this.aimLine.fillStyle(0xffffff, alpha);
       this.aimLine.fillCircle(p.x, p.y, r);
     });
+
+    // Mira col dito: cerchietto sul vertice della curva (il punto più alto del tiro)
+    const apex = this.touchAiming
+      ? shotApex(this.shooterX, this.shooterY, this.angle, this.power, this.currentWeaponDef) : null;
+    if (apex) {
+      this.aimLine.lineStyle(3, 0x000000, 0.5);
+      this.aimLine.strokeCircle(apex.x, apex.y, 11);
+      this.aimLine.lineStyle(2, 0xffff66, 0.95);
+      this.aimLine.strokeCircle(apex.x, apex.y, 10);
+      this.aimLine.fillStyle(0xffff66, 0.95);
+      this.aimLine.fillCircle(apex.x, apex.y, 2.5);
+    }
 
     // Barra potenza
     const barWidth = 200;
