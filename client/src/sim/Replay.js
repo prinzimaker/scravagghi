@@ -37,7 +37,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 16: neve: la bomba scivola solo dove c'è ancora la neve; nei crateri la terra è bagnata
 // 17: scenario isole col mare in tempesta (dal seed); chi annega dopo un botto dà 500 punti a chi ha sparato
 // 18: bazooka: oltre metà campo la spinta del razzo cala e cade ad arco
-export const REPLAY_VERSION = 18;
+// 19: bazooka: gittata -25% (la spinta cala a 3/8 del campo, caduta più ripida)
+export const REPLAY_VERSION = 19;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

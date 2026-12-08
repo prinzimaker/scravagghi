@@ -17,7 +17,7 @@ import { WeaponDefinitions, WeaponType } from '../weapons/WeaponSystem.js';
  */
 
 /** Campo della dimostrazione: scelto perché ogni colpo vada a segno e si raccolga una cassa */
-export const HOW_TO_PLAY_SEED = 244;
+export const HOW_TO_PLAY_SEED = 11; // era 244: col bazooka a gittata -25% il razzo non arrivava più
 
 /** Le didascalie, nell'ordine in cui compaiono */
 export const CHAPTERS = [
