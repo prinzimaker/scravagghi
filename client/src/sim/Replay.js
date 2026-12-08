@@ -29,7 +29,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 9: le formiche entrano dopo un ritardo (120 s al livello 3, 5 s in meno per livello)
 // 10: ufo dal livello 10
 // 11: le formiche mordono solo lo scarafaggio di turno
-export const REPLAY_VERSION = 11;
+// 12: le formiche camminano lungo il contorno del terreno (pareti, a testa in giù)
+export const REPLAY_VERSION = 12;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {
