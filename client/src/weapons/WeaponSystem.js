@@ -43,17 +43,29 @@ const speed = (base) => Math.round(base * SPEED_FOR_RANGE);
 export const BAZOOKA_SLOWDOWN = 2.5;
 
 /**
+ * Gittata del razzo rispetto alla PR 91 (richiesta di Aldus: -25%).
+ * Tutto il volo è rimpicciolito di questo fattore alla stessa velocità:
+ * le distanze × k, i tempi × k, quindi gravità e frenata × 1/k.
+ */
+export const BAZOOKA_RANGE = 0.75;
+
+/**
  * Spinta del razzo (richiesta di Aldus): finché la spinta è forte il razzo
  * va quasi dritto; quando si è allontanato dal punto di lancio di
- * `distanceFraction` della larghezza del campo (metà schermo) la spinta
- * cala e il razzo comincia a cadere ad arco.
+ * `distanceFraction` della larghezza del campo la spinta cala e il razzo
+ * comincia a cadere ad arco. Era metà schermo; con la gittata -25% è 3/8.
  * - distanceFraction: distanza (in linea d'aria dal punto di lancio) dove la
  *   spinta cala, come parte della larghezza del campo
  * - rampSeconds: in quanto tempo la spinta passa da forte a debole
  * - fallGravity: gravità (px/s²) quando la spinta è calata
  * - drag: quanto il razzo perde velocità in avanti senza spinta (per secondo)
  */
-export const ROCKET_THRUST = Object.freeze({ distanceFraction: 0.5, rampSeconds: 0.25, fallGravity: 1000, drag: 1.5 });
+export const ROCKET_THRUST = Object.freeze({
+  distanceFraction: 0.5 * BAZOOKA_RANGE, // 0,375 = 450 px su 1200
+  rampSeconds: 0.25 * BAZOOKA_RANGE,
+  fallGravity: 1000 / BAZOOKA_RANGE,
+  drag: 1.5 / BAZOOKA_RANGE
+});
 
 /**
  * La pallina di cacca lanciata lontano si sfalda in volo: arriva più
@@ -168,9 +180,10 @@ export const WeaponDefinitions = {
     // Fisica del proiettile - gravità bassissima finché c'è spinta
     // Rallentato (richiesta di Aldus): il razzo ci mette BAZOOKA_SLOWDOWN
     // volte il tempo di prima, così lo si vede volare.
-    gravity: 120 / (BAZOOKA_SLOWDOWN * BAZOOKA_SLOWDOWN), // 120 / 6,25 = 19,2
+    // Gittata -25% (BAZOOKA_RANGE): gravità / 0,75 = 25,6
+    gravity: 120 / (BAZOOKA_SLOWDOWN * BAZOOKA_SLOWDOWN) / BAZOOKA_RANGE,
     maxVelocity: speed(2000 / BAZOOKA_SLOWDOWN), // 894 px/s (prima 2236)
-    // Oltre metà schermo la spinta cala e il razzo cade ad arco (ROCKET_THRUST)
+    // Oltre 3/8 dello schermo la spinta cala e il razzo cade ad arco (ROCKET_THRUST)
     thrust: ROCKET_THRUST,
     arcFactor: 8.0, // Arco molto lungo
     explosionRadius: 80, // Esplosione grande

@@ -29,7 +29,7 @@ test('bazooka più lento', () => {
   assert.ok(def.maxVelocity < 1000, `velocità ${def.maxVelocity}`);
 });
 
-test('razzo: quasi dritto fino a metà campo, poi la spinta cala e cade', () => {
+test('razzo: quasi dritto fino a 3/8 del campo, poi la spinta cala e cade', () => {
   const def = WeaponDefinitions[WeaponType.BAZOOKA];
   const terrain = new TerrainMask(1200, 700); // campo vuoto
   const startX = 100, startY = 300;
@@ -235,4 +235,23 @@ test('c\'è un\'esclamazione per chi vola fuori dallo schermo', () => {
   const cat = SOUND_CATEGORIES.find(c => c.id === 'flyoff');
   assert.ok(cat);
   assert.equal(cat.folder, 'flyoff');
+});
+
+test('bazooka: gittata ridotta del 25% (richiesta di Aldus)', () => {
+  // Gittata = distanza massima a cui il razzo ritorna all'altezza di partenza,
+  // in un campo vuoto largo come quello vero (la soglia della spinta dipende dalla larghezza)
+  const def = WeaponDefinitions[WeaponType.BAZOOKA];
+  const field = new TerrainMask(1200, 700);
+  const terrain = { width: 1200, height: 100000, isSolid: () => false };
+  let best = 0;
+  for (let a = 0; a <= 60; a++) {
+    const shot = Physics.simulateShot(0, 5000, a, 1, def.maxVelocity, { ...terrain, width: 4000 }, [], null,
+      { ...def, thrust: { ...def.thrust, distanceFraction: def.thrust.distanceFraction * field.width / 4000 } });
+    const t = shot.trajectory;
+    for (let i = 6; i < t.length; i++) {
+      if (t[i - 1].y <= 5000 && t[i].y > 5000) { best = Math.max(best, t[i].x); break; }
+    }
+  }
+  // Con la PR 91 era circa 1120 px: ora circa 840
+  assert.ok(best > 800 && best < 880, `gittata ${Math.round(best)} px`);
 });
