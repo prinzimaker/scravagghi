@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { GameSimulation, NO_INPUT, SIM_HZ } from '../src/sim/GameSimulation.js';
 import { BeetlePhysics } from '../src/physics/BeetlePhysics.js';
 import { TerrainMask } from '../src/terrain/TerrainMask.js';
+import { Physics } from '../src/physics/Physics.js';
 import { RockField, ROCK_COUNT, ROCK_GROUND } from '../src/sim/Rocks.js';
 import {
-  WeaponDefinitions, WeaponType, CrateContents, BAZOOKA_SLOWDOWN, POOP_CRUMBLE,
+  WeaponDefinitions, WeaponType, CrateContents, BAZOOKA_SLOWDOWN, ROCKET_THRUST, POOP_CRUMBLE,
   poopCrumble, explosionRadiusFor
 } from '../src/weapons/WeaponSystem.js';
 import { previewTrajectory } from '../src/input/AimController.js';
@@ -22,14 +23,32 @@ test('niente più pistola: né tra le armi né nelle casse', () => {
   for (const b of sim.beetles) assert.equal(b.weaponInventory.getAmmo('pistol'), 0);
 });
 
-test('bazooka più lento, stessa traiettoria', () => {
+test('bazooka più lento', () => {
   const def = WeaponDefinitions[WeaponType.BAZOOKA];
   assert.ok(BAZOOKA_SLOWDOWN >= 2);
   assert.ok(def.maxVelocity < 1000, `velocità ${def.maxVelocity}`);
-  // Gittata (v²/g) uguale a prima: 2236²/120
-  const before = Math.round(2000 * Math.sqrt(1.25)) ** 2 / 120;
-  const now = def.maxVelocity ** 2 / def.gravity;
-  assert.ok(Math.abs(now - before) / before < 0.01);
+});
+
+test('razzo: quasi dritto fino a metà campo, poi la spinta cala e cade', () => {
+  const def = WeaponDefinitions[WeaponType.BAZOOKA];
+  const terrain = new TerrainMask(1200, 700); // campo vuoto
+  const startX = 100, startY = 300;
+  const shot = Physics.simulateShot(startX, startY, 0, 1, def.maxVelocity, terrain, [], null, def);
+  const burnoutIndex = shot.trajectory.findIndex(p => p.burnout);
+  assert.ok(burnoutIndex > 0, 'la spinta cala durante il volo');
+  const b = shot.trajectory[burnoutIndex];
+  const half = ROCKET_THRUST.distanceFraction * terrain.width;
+  // La spinta cala a metà campo (in linea d'aria dal lancio)
+  assert.ok(Math.abs(Math.hypot(b.x - startX, b.y - startY) - half) < 30, `cala a ${b.x - startX} px`);
+  // Fin lì quasi dritto: scende di pochi pixel
+  assert.ok(b.y - startY < 10, `prima scende di ${b.y - startY} px`);
+  // Dopo cade ad arco: nel resto del campo scende di molto
+  const last = shot.trajectory[shot.trajectory.length - 1];
+  assert.equal(last.event, 'offscreen');
+  assert.ok(last.y - b.y > 150, `dopo scende di ${Math.round(last.y - b.y)} px`);
+  // Senza spinta perde velocità in avanti
+  const p1 = shot.trajectory[burnoutIndex - 1], p2 = shot.trajectory[shot.trajectory.length - 2], p3 = shot.trajectory[shot.trajectory.length - 3];
+  assert.ok(p2.x - p3.x < b.x - p1.x);
 });
 
 test('la pallina di cacca lanciata lontano si sfalda e colpisce più largo', () => {

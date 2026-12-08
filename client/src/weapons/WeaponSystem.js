@@ -43,6 +43,19 @@ const speed = (base) => Math.round(base * SPEED_FOR_RANGE);
 export const BAZOOKA_SLOWDOWN = 2.5;
 
 /**
+ * Spinta del razzo (richiesta di Aldus): finché la spinta è forte il razzo
+ * va quasi dritto; quando si è allontanato dal punto di lancio di
+ * `distanceFraction` della larghezza del campo (metà schermo) la spinta
+ * cala e il razzo comincia a cadere ad arco.
+ * - distanceFraction: distanza (in linea d'aria dal punto di lancio) dove la
+ *   spinta cala, come parte della larghezza del campo
+ * - rampSeconds: in quanto tempo la spinta passa da forte a debole
+ * - fallGravity: gravità (px/s²) quando la spinta è calata
+ * - drag: quanto il razzo perde velocità in avanti senza spinta (per secondo)
+ */
+export const ROCKET_THRUST = Object.freeze({ distanceFraction: 0.5, rampSeconds: 0.25, fallGravity: 1000, drag: 1.5 });
+
+/**
  * La pallina di cacca lanciata lontano si sfalda in volo: arriva più
  * larga e colpisce una superficie più grande.
  * - startDistance: fino a questa distanza (px, in orizzontale) resta intera
@@ -152,12 +165,13 @@ export const WeaponDefinitions = {
     damage: 85, // 85% del max HP per colpo diretto
     maxAmmo: 3,
     startingAmmo: 3,
-    // Fisica del proiettile - gravità bassissima per gittata lunga
-    // Rallentato (richiesta di Aldus): stessa traiettoria di prima, ma il
-    // razzo ci mette BAZOOKA_SLOWDOWN volte il tempo, così lo si vede volare.
-    // Velocità × 1/k e gravità × 1/k² lasciano identica la curva.
+    // Fisica del proiettile - gravità bassissima finché c'è spinta
+    // Rallentato (richiesta di Aldus): il razzo ci mette BAZOOKA_SLOWDOWN
+    // volte il tempo di prima, così lo si vede volare.
     gravity: 120 / (BAZOOKA_SLOWDOWN * BAZOOKA_SLOWDOWN), // 120 / 6,25 = 19,2
     maxVelocity: speed(2000 / BAZOOKA_SLOWDOWN), // 894 px/s (prima 2236)
+    // Oltre metà schermo la spinta cala e il razzo cade ad arco (ROCKET_THRUST)
+    thrust: ROCKET_THRUST,
     arcFactor: 8.0, // Arco molto lungo
     explosionRadius: 80, // Esplosione grande
     // Comportamento speciale
