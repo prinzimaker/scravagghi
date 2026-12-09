@@ -314,3 +314,19 @@ test('candelotto: si posa ai piedi o si lancia, ma molto vicino (richiesta di Al
   const dist = Math.abs(thrown.boom.x - thrown.x0);
   assert.ok(dist > 40 && dist < 260, `lanciato a ${Math.round(dist)} px`);
 });
+
+test('casse: le armi raccolte si sommano a quelle che ha (3 razzi + 1 = 4)', async () => {
+  const { WeaponInventory } = await import('../src/weapons/WeaponSystem.js');
+  const inv = new WeaponInventory();
+  for (const c of CrateContents.filter(c => c.type)) {
+    const before = inv.getAmmo(c.type);
+    inv.addAmmo(c.type, c.amount);
+    assert.equal(inv.getAmmo(c.type), before + c.amount, c.name);
+  }
+  const inv2 = new WeaponInventory();
+  assert.equal(inv2.getAmmo(WeaponType.BAZOOKA), 3);
+  inv2.addAmmo(WeaponType.BAZOOKA, 1);
+  assert.equal(inv2.getAmmo(WeaponType.BAZOOKA), 4);
+  inv2.addAmmo(WeaponType.POOP_BALL, 1);
+  assert.equal(inv2.getAmmo(WeaponType.POOP_BALL), Infinity);
+});

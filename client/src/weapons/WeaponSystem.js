@@ -290,13 +290,14 @@ export class WeaponInventory {
   }
 
   /**
-   * Aggiunge munizioni
+   * Aggiunge munizioni (es. da una cassa): si sommano sempre a quelle che ha,
+   * senza tetto (richiesta di Aldus: 3 razzi + 1 dalla cassa = 4 razzi).
+   * maxAmmo non limita più quello che si raccoglie.
    */
   addAmmo(weaponType, amount) {
     if (this.ammo[weaponType] === Infinity) return;
-    const def = WeaponDefinitions[weaponType];
-    if (def) {
-      this.ammo[weaponType] = Math.min(def.maxAmmo, this.ammo[weaponType] + amount);
+    if (WeaponDefinitions[weaponType]) {
+      this.ammo[weaponType] = (this.ammo[weaponType] || 0) + amount;
     }
   }
 
