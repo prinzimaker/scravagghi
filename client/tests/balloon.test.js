@@ -134,6 +134,12 @@ test('isole: la bomba in mare non esplode', () => {
   assert.ok(has('rifleShot')(events) && has('splash')(events) && !has('explosion')(events));
 });
 
+test('la bomba del palloncino fa lo stesso danno della bomba a mano', () => {
+  const bomb = WeaponDefinitions[WeaponType.BALLOON];
+  const grenade = WeaponDefinitions[WeaponType.GRENADE];
+  for (const key of ['damage', 'explosionRadius', 'knockbackMultiplier']) assert.equal(bomb[key], grenade[key], key);
+});
+
 test('replay e partita online restano identici', () => {
   const sim = new GameSimulation({ seed: 777 });
   const recorder = new ReplayRecorder(sim);

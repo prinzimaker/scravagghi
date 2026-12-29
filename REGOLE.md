@@ -133,7 +133,7 @@ Un palloncino con una piccola bomba appesa (2 all'inizio, altri nelle casse). No
 
 1. **SPAZIO** lascia andare il palloncino, che sale e si sposta da solo **verso il nemico più vicino**, scavalcando le colline;
 2. **SPAZIO di nuovo**: lo scarafaggio spara col fucile. La mira è automatica e il colpo prende sempre il palloncino, che scoppia;
-3. la bomba **cade in verticale** ed **esplode appena tocca il terreno** (o uno scarafaggio): toglie fino al 50% della vita, raggio 50 px.
+3. la bomba **cade in verticale** ed **esplode appena tocca il terreno** (o uno scarafaggio): fa lo stesso danno della bomba a mano (fino al 65% della vita, raggio 60 px).
 
 Conta solo il momento giusto: il palloncino vola **al massimo 5 secondi dal lancio** (il conto alla rovescia è sopra il palloncino; intanto il tempo del turno è fermo). Se non si spara prima, **scoppia da solo** e la bomba cade lo stesso dove si trova; se invece è già uscito dallo schermo, il colpo è perso. La bomba che cade in acqua non esplode. Sul telefono: trascina in su e solleva per lasciarlo andare, poi tocca lo schermo per sparare. Il computer per ora non lo usa.
 
