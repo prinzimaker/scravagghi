@@ -48,7 +48,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 27: palloncino con dinamite (arma nuova, anche nelle casse; azione shootBalloon)
 // 28: in alcune casse c'è una vita
 // 29: palloncino più veloce, vola al massimo 5 s dal lancio e poi scoppia da solo; appesa c'è una piccola bomba che esplode appena tocca
-export const REPLAY_VERSION = 29;
+// 30: la bomba del palloncino fa lo stesso danno della bomba a mano
+export const REPLAY_VERSION = 30;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

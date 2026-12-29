@@ -250,20 +250,21 @@ export const WeaponDefinitions = {
     name: 'Palloncino con Bomba',
     icon: '🎈',
     description: 'Vola verso i nemici: SPAZIO spara e fa cadere la bomba',
-    // Danno, raggio e spinta della piccola bomba appesa (richiesta di Aldus):
-    // cade e scoppia appena tocca il terreno o uno scarafaggio
-    damage: 50,
+    // Piccola bomba appesa (richiesta di Aldus): cade e scoppia appena tocca il
+    // terreno o uno scarafaggio. Danno, raggio e spinta come la bomba a mano
+    // (Aldus: "fa lo stesso danno della bomba con la miccia")
+    damage: 65,
     maxAmmo: 3,
     startingAmmo: 2,
     gravity: 0,
     maxVelocity: 0,
     arcFactor: 1.0,
-    explosionRadius: 50,
+    explosionRadius: 60,
     bounces: false,
     explodeOnImpact: true,
     delayedExplosion: false,
     explosionDelay: 0,
-    knockbackMultiplier: 1.5,
+    knockbackMultiplier: 2.0,
     instantFire: true, // SPAZIO lo lascia andare subito, niente carica
     noAim: true,       // niente mirino: va da solo verso i nemici (sim/Balloon.js)
     launchType: 'release'
