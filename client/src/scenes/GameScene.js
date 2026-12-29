@@ -21,7 +21,7 @@ import { OnlinePanel } from '../ui/OnlinePanel.js';
 import { LockstepSession, CATCH_UP_SLACK } from '../net/LockstepSession.js';
 import { roomCodeFromUrl } from '../net/OnlineConnection.js';
 import {
-  newSeries, normalizeSeries, levelResult, advanceSeries, levelsWon, seriesLeader, nextLevelSeed, teamScores, signed
+  newSeries, normalizeSeries, levelResult, advanceSeries, levelsWon, seriesLeader, seriesWinner, withPlayers, nextLevelSeed, teamScores, signed
 } from '../sim/Series.js';
 
 const MAX_TICKS_PER_FRAME = 15;
@@ -317,6 +317,11 @@ export class GameScene extends Phaser.Scene {
   startMatch() {
     this.closeMenus();
     this.setHudVisible(true);
+    if (!this.replayPlayer) {
+      // Le vite le hanno i giocatori, non il computer
+      this.series = withPlayers(this.series, DIFFICULTY_SETTINGS[this.mode] ? COMPUTER_TEAM : null);
+      if (this.recorder) this.recorder.series = normalizeSeries(this.series);
+    }
     // In un replay gli input del computer sono già nel registro: niente IA
     if (!this.replayPlayer && DIFFICULTY_SETTINGS[this.mode]) {
       // Il computer impara: nei livelli successivi della serie parte già più bravo
@@ -649,6 +654,7 @@ export class GameScene extends Phaser.Scene {
     if (this.online.localTeam !== 0) return; // il nuovo campo lo sceglie chi ha creato la stanza
     // Hanno vinto le formiche: si rigioca lo stesso campo
     const result = this.levelResult || levelResult(this.series, this.sim);
+    if (result.outOfLives !== -1) return; // vite finite: la serie è finita
     const seed = result.repeat ? this.sim.seed : 1 + Math.floor(Math.random() * 999999999);
     this.online.connection.send({ t: 'start', seed });
     this.restartOnline(seed);
@@ -942,7 +948,7 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'crateCollected': {
           const beetle = this.sim.getBeetle(event.beetleId);
-          this.crateView.onCollected(event, beetle.position);
+          this.crateView.onCollected(event, beetle.position, this.series.lives[event.team] !== null);
           break;
         }
         case 'explosion':
@@ -1972,6 +1978,7 @@ export class GameScene extends Phaser.Scene {
     const winnerLine = title || (result.repeat
       ? (this.sim.ufoWon
         ? 'Ha vinto l\'ufo: nessuno vince, il livello si ripete'
+        : !this.sim.antsWon ? 'Livello pari: nessuno vince, il livello si ripete'
         : 'Hanno vinto le formiche: nessuno vince, il livello si ripete')
       : result.winnerTeam === 0 || result.winnerTeam === 1
         ? `Il Team ${this.teamLabel(result.winnerTeam)} vince il livello!`
@@ -2025,12 +2032,26 @@ export class GameScene extends Phaser.Scene {
       ? 'Le squadre sono pari'
       : `In testa: Team ${this.teamLabel(leader)} con ${gap.toLocaleString('it-IT')} punti di vantaggio`,
     { fontSize: '18px', fill: leader === -1 ? '#ffff00' : teamColor(leader), fontStyle: 'normal' });
+    if (!title) this.endText(cx, y + 50, this.livesSummary(result), { fontSize: '20px', fill: '#ff8fa3' });
 
     // Riga per i messaggi (online: "aspetto l'avversario")
     this.endStatusText = this.endText(cx, this.gameHeight - 95, '', { fontSize: '17px', fill: '#ffe680', fontStyle: 'normal' });
 
     const replay = this.currentReplay();
     const save = () => this.downloadReplay(replay);
+
+    if (!title && result.outOfLives !== -1) {
+      // Vite finite: resta solo il riepilogo della serie
+      const end = () => this.showSeriesEnd();
+      this.endCommands(`INVIO riepilogo finale${this.lockstep ? '' : '  ·  P rivedi'}  ·  S salva registrazione`);
+      this.bindEndKeys({
+        ENTER: end,
+        N: end,
+        S: save,
+        ...(this.lockstep ? {} : { P: () => this.leaveLevel({ replay, mode: this.mode, series: this.series }) })
+      });
+      return;
+    }
 
     if (this.lockstep) {
       // Online: si va avanti quando lo vogliono tutti e due
@@ -2053,7 +2074,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    this.endCommands(`INVIO ${result.repeat ? 'rigioca il livello' : 'prossimo livello'}  ·  P rivedi  ·  S salva registrazione  ·  Q smetti`);
+    this.endCommands(`INVIO ${result.advance ? 'prossimo livello' : 'rigioca il livello'}  ·  P rivedi  ·  S salva registrazione  ·  Q smetti`);
     const next = () => this.goToNextLevel();
     this.bindEndKeys({
       ENTER: next,
@@ -2062,6 +2083,21 @@ export class GameScene extends Phaser.Scene {
       S: save,
       Q: () => this.showSeriesEnd()
     });
+  }
+
+  /**
+   * Vite rimaste a fine livello, e cosa è cambiato
+   */
+  livesSummary(result) {
+    const { lives, outOfLives } = result;
+    if (lives.includes(null)) {
+      const left = lives.find(n => n !== null);
+      if (outOfLives !== -1) return '💔 Hai perso l\'ultima vita';
+      const lost = !result.repeat && !result.advance;
+      return `${lost ? '💔 Hai perso una vita  ·  ' : ''}❤️ Vite rimaste: ${left}`;
+    }
+    const text = `❤️ Vite: Verde ${lives[0]}  ·  Rosso ${lives[1]}`;
+    return outOfLives === -1 ? text : `${text}  ·  il Team ${this.teamLabel(outOfLives)} ha finito le vite`;
   }
 
   /**
@@ -2081,7 +2117,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Livello successivo (stesso PC o contro il computer): campo nuovo, punti che continuano
+   * Dopo un livello (stesso PC o contro il computer): il successivo se si è vinto, altrimenti
+   * lo stesso livello. Campo nuovo, punti che continuano
    */
   goToNextLevel() {
     const result = this.levelResult || levelResult(this.series, this.sim);
@@ -2091,7 +2128,7 @@ export class GameScene extends Phaser.Scene {
       // Un registro caricato da file non dice contro chi si giocava: si continua in due
       mode: this.mode || GameMode.TWO_PLAYERS,
       series,
-      // Hanno vinto le formiche: stesso livello, stesso campo
+      // Non ha vinto nessuno: stesso livello, stesso campo
       seed: result.repeat ? this.sim.seed : nextLevelSeed(this.sim.seed, series.level)
     });
   }
@@ -2106,13 +2143,19 @@ export class GameScene extends Phaser.Scene {
     this.createEndScreen();
     const cx = this.gameWidth / 2;
     const teamColor = (team) => (team === 0 ? '#44ff44' : '#ff4444');
-    const leader = seriesLeader(series.totals);
+    const leader = seriesWinner(series);
+    const gameOver = result.outOfLives !== -1;
+    // Contro il computer, vite finite: conta fin dove si è arrivati
+    const heading = gameOver && series.lives.includes(null)
+      ? `💀 Vite finite! Sei arrivato al livello ${series.level}`
+      : leader === -1 ? '🤝 Fine della serie: pareggio!' : `🏆 Fine della serie: vince il Team ${this.teamLabel(leader)}!`;
+    const notes = [gameOver && !series.lives.includes(null) ? `il Team ${this.teamLabel(result.outOfLives)} ha finito le vite` : null, note].filter(Boolean);
     const played = series.history.length;
 
-    this.endText(cx, 48, leader === -1 ? '🤝 Fine della serie: pareggio!' : `🏆 Fine della serie: vince il Team ${this.teamLabel(leader)}!`, {
+    this.endText(cx, 48, heading, {
       fontSize: '30px', fill: leader === -1 ? '#ffff00' : teamColor(leader), stroke: '#000000', strokeThickness: 4
     });
-    this.endText(cx, 90, `${played} ${played === 1 ? 'livello giocato' : 'livelli giocati'}${note ? `  ·  ${note}` : ''}`, {
+    this.endText(cx, 90, `${played} ${played === 1 ? 'partita giocata' : 'partite giocate'}${notes.map(n => `  ·  ${n}`).join('')}`, {
       fontSize: '18px', fill: '#cccccc', fontStyle: 'normal'
     });
 
@@ -2131,7 +2174,7 @@ export class GameScene extends Phaser.Scene {
     const rows = series.history.slice(-MAX_ROWS);
     let y = 160;
     if (series.history.length > MAX_ROWS) {
-      this.endText(cx, y, `… ${series.history.length - MAX_ROWS} livelli prima`, { fontSize: '14px', fill: '#888888', fontStyle: 'normal' });
+      this.endText(cx, y, `… ${series.history.length - MAX_ROWS} partite prima`, { fontSize: '14px', fill: '#888888', fontStyle: 'normal' });
       y += 24;
     }
     rows.forEach(h => {
@@ -2265,7 +2308,12 @@ export class GameScene extends Phaser.Scene {
     if (this.seriesText) {
       const level = teamScores(sim);
       const total = [this.series.totals[0] + level[0], this.series.totals[1] + level[1]];
-      this.seriesText.setText(`Livello ${this.series.level}  ·  Punti: Verde ${signed(total[0])}  ·  Rosso ${signed(total[1])}`);
+      // Vite, comprese quelle appena trovate nelle casse di questo livello
+      const lives = this.series.lives.map((n, team) => (n === null ? null : n + sim.crates.livesFound[team]));
+      const livesText = lives.includes(null)
+        ? `❤️ Vite ${lives.find(n => n !== null)}`
+        : `❤️ Vite: Verde ${lives[0]}, Rosso ${lives[1]}`;
+      this.seriesText.setText(`Livello ${this.series.level}  ·  Punti: Verde ${signed(total[0])}  ·  Rosso ${signed(total[1])}\n${livesText}`);
     }
 
     const beetle = sim.activeBeetle;

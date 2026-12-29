@@ -84,7 +84,7 @@ export const CHAPTERS = [
     id: 'casse',
     title: 'Casse',
     keys: ['←', '→'],
-    text: 'Passa sopra una cassa per prenderla: dentro ci sono armi in più o un kit medico.'
+    text: 'Passa sopra una cassa per prenderla: dentro ci sono armi in più, un kit medico o, se sei fortunato, una vita.'
   },
   {
     id: 'grappolo',

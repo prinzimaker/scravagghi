@@ -1,7 +1,13 @@
 /**
- * Serie di livelli: a fine livello si passa a un campo nuovo e il punteggio
- * delle squadre si somma, anche quando è negativo. La serie finisce quando
- * qualcuno smette; vince la squadra con il totale più alto.
+ * Serie di livelli: si va al livello successivo solo vincendo, e il punteggio
+ * delle squadre si somma, anche quando è negativo.
+ *
+ * Vite: ogni giocatore parte con START_LIVES e ne perde una per ogni livello
+ * perso; quelle trovate nelle casse si aggiungono. Il computer non ha vite
+ * (null): se vince lui, il giocatore rigioca lo stesso livello su un campo
+ * nuovo. In due c'è sempre un vincitore, quindi si va avanti e perde una vita
+ * chi ha perso. La serie finisce quando una squadra resta senza vite, oppure
+ * quando qualcuno smette (allora vince chi ha più punti).
  *
  * Solo dati semplici (niente Phaser): passa da un livello all'altro con
  * scene.restart({ series }) ed è identica nei due browser di una partita
@@ -9,14 +15,28 @@
  *
  * series = {
  *   level: 1, 2, ...            // livello che si sta giocando
+ *   lives: [verde, rosso],       // vite PRIMA di questo livello; null = il computer, senza vite
  *   totals: [verde, rosso],      // punti delle squadre PRIMA di questo livello
  *   playerTotals: { id: punti }, // punti di ogni scarafaggio prima di questo livello
  *   history: [{ level, seed, teamScores: [v, r], winnerTeam }]  // livelli finiti
  * }
  */
 
+/** Vite di ogni giocatore all'inizio della serie */
+export const START_LIVES = 3;
+
 export function newSeries() {
-  return { level: 1, totals: [0, 0], playerTotals: {}, history: [] };
+  return { level: 1, lives: [START_LIVES, START_LIVES], totals: [0, 0], playerTotals: {}, history: [] };
+}
+
+/**
+ * La stessa serie con le vite adatte a chi gioca: la squadra del computer non
+ * ne ha, le squadre dei giocatori sì
+ * @param {number|null} computerTeam - squadra del computer (null: solo giocatori)
+ */
+export function withPlayers(series, computerTeam = null) {
+  const lives = series.lives.map((n, team) => (team === computerTeam ? null : n === null ? START_LIVES : n));
+  return { ...series, lives };
 }
 
 /**
@@ -26,6 +46,9 @@ export function normalizeSeries(series) {
   if (!series || !Number.isInteger(series.level) || series.level < 1) return newSeries();
   const totals = Array.isArray(series.totals) && series.totals.length === 2 &&
     series.totals.every(Number.isFinite) ? [...series.totals] : [0, 0];
+  const validLives = Array.isArray(series.lives) && series.lives.length === 2 &&
+    series.lives.every(n => n === null || (Number.isInteger(n) && n > 0)) && series.lives.some(n => n !== null);
+  const lives = validLives ? [...series.lives] : [START_LIVES, START_LIVES];
   const playerTotals = {};
   if (series.playerTotals && typeof series.playerTotals === 'object') {
     for (const [id, points] of Object.entries(series.playerTotals)) {
@@ -33,7 +56,7 @@ export function normalizeSeries(series) {
     }
   }
   const history = Array.isArray(series.history) ? series.history.map(h => ({ ...h })) : [];
-  return { level: series.level, totals, playerTotals, history };
+  return { level: series.level, lives, totals, playerTotals, history };
 }
 
 /**
@@ -50,14 +73,25 @@ export function teamScores(sim) {
  */
 export function levelResult(series, sim) {
   const levelScores = teamScores(sim);
-  // Hanno vinto le formiche o un ufo: il livello si rigioca e i suoi punti non contano
-  const repeat = !!(sim.antsWon || sim.ufoWon);
+  // Nessuno ha vinto (pari, formiche o ufo): il livello si rigioca uguale e
+  // punti e vite trovate non contano
+  const repeat = !!(sim.antsWon || sim.ufoWon) || sim.winnerTeam === -1;
   const counted = repeat ? [0, 0] : levelScores;
+  const winnerTeam = !repeat && (sim.winnerTeam === 0 || sim.winnerTeam === 1) ? sim.winnerTeam : -1;
+  const livesFound = repeat ? [0, 0] : [...sim.crates.livesFound];
+  const lives = series.lives.map((n, team) => (
+    n === null ? null : n + livesFound[team] - (winnerTeam === 1 - team ? 1 : 0)
+  ));
   return {
     level: series.level,
     seed: sim.seed,
     repeat,
-    winnerTeam: !repeat && (sim.winnerTeam === 0 || sim.winnerTeam === 1) ? sim.winnerTeam : -1,
+    winnerTeam,
+    lives,
+    // Si va avanti solo se ha vinto un giocatore (non il computer)
+    advance: winnerTeam !== -1 && series.lives[winnerTeam] !== null,
+    // Squadra rimasta senza vite: la serie è finita (-1 = nessuna)
+    outOfLives: lives.indexOf(0),
     teamScores: levelScores,
     totals: [series.totals[0] + counted[0], series.totals[1] + counted[1]],
     players: sim.beetles.map(b => ({
@@ -80,7 +114,8 @@ export function advanceSeries(series, result) {
   const playerTotals = { ...series.playerTotals };
   result.players.forEach(p => { playerTotals[p.id] = p.total; });
   return {
-    level: series.level + 1,
+    level: series.level + (result.advance ? 1 : 0),
+    lives: [...result.lives],
     totals: [...result.totals],
     playerTotals,
     history: [...series.history, {
@@ -102,7 +137,16 @@ export function levelsWon(history) {
 }
 
 /**
- * Chi vince la serie: la squadra con più punti in totale (-1 = pari)
+ * Chi vince la serie quando finisce: chi ha ancora vite, altrimenti (qualcuno
+ * ha smesso) chi ha più punti
+ */
+export function seriesWinner(series) {
+  const out = series.lives.indexOf(0);
+  return out === -1 ? seriesLeader(series.totals) : 1 - out;
+}
+
+/**
+ * Chi è in testa ai punti: la squadra con più punti in totale (-1 = pari)
  */
 export function seriesLeader(totals) {
   if (totals[0] > totals[1]) return 0;

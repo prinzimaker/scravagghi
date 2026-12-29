@@ -39,7 +39,10 @@ export class CrateView {
     });
   }
 
-  onCollected({ index, content, healed }, beetlePosition) {
+  /**
+   * @param {boolean} [lifeCounts=true] - false se la vita l'ha presa il computer, che non ne ha
+   */
+  onCollected({ index, content, healed }, beetlePosition, lifeCounts = true) {
     const entry = this.sprites.get(index);
     if (entry) {
       this.stopTweens(entry);
@@ -60,8 +63,8 @@ export class CrateView {
       beetlePosition.y - 50,
       content.healPercent
         ? (healed > 0 ? `${content.icon} +${healed} vita` : `${content.icon} Vita già piena`)
-        : `${content.icon} ${content.name}`,
-      { fontSize: '20px', fill: content.healPercent ? '#ff6b9d' : '#00ff00', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }
+        : content.life && !lifeCounts ? '💔 Vita persa: l\'ha presa il computer' : `${content.icon} ${content.name}`,
+      { fontSize: '20px', fill: content.healPercent || content.life ? '#ff6b9d' : '#00ff00', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3 }
     );
     text.setOrigin(0.5);
     text.setDepth(25);
