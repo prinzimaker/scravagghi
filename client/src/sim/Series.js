@@ -9,6 +9,11 @@
  * chi ha perso. La serie finisce quando una squadra resta senza vite, oppure
  * quando qualcuno smette (allora vince chi ha più punti).
  *
+ * Munizioni: i giocatori non ricaricano le armi tra un livello e l'altro
+ * (richiesta di Aldus). Ogni scarafaggio riparte con i colpi che gli erano
+ * rimasti, anche se era morto e anche se il livello è perso. Il computer
+ * invece ricomincia sempre con i colpi iniziali.
+ *
  * Solo dati semplici (niente Phaser): passa da un livello all'altro con
  * scene.restart({ series }) ed è identica nei due browser di una partita
  * online, perché si calcola dalla simulazione (deterministica).
@@ -18,6 +23,7 @@
  *   lives: [verde, rosso],       // vite PRIMA di questo livello; null = il computer, senza vite
  *   totals: [verde, rosso],      // punti delle squadre PRIMA di questo livello
  *   playerTotals: { id: punti }, // punti di ogni scarafaggio prima di questo livello
+ *   ammo: { id: { arma: colpi } }, // colpi con cui comincia questo livello; chi manca ha quelli iniziali
  *   history: [{ level, seed, teamScores: [v, r], winnerTeam }]  // livelli finiti
  * }
  */
@@ -26,7 +32,7 @@
 export const START_LIVES = 3;
 
 export function newSeries() {
-  return { level: 1, lives: [START_LIVES, START_LIVES], totals: [0, 0], playerTotals: {}, history: [] };
+  return { level: 1, lives: [START_LIVES, START_LIVES], totals: [0, 0], playerTotals: {}, ammo: {}, history: [] };
 }
 
 /**
@@ -55,8 +61,14 @@ export function normalizeSeries(series) {
       if (Number.isFinite(points)) playerTotals[id] = points;
     }
   }
+  const ammo = {};
+  if (series.ammo && typeof series.ammo === 'object') {
+    for (const [id, weapons] of Object.entries(series.ammo)) {
+      if (weapons && typeof weapons === 'object') ammo[id] = { ...weapons };
+    }
+  }
   const history = Array.isArray(series.history) ? series.history.map(h => ({ ...h })) : [];
-  return { level: series.level, lives, totals, playerTotals, history };
+  return { level: series.level, lives, totals, playerTotals, ammo, history };
 }
 
 /**
@@ -100,6 +112,7 @@ export function levelResult(series, sim) {
       team: b.team_id,
       alive: b.isAlive(),
       score: b.score,
+      ammo: b.weaponInventory.limitedAmmo(),
       total: (series.playerTotals[b.id] || 0) + (repeat ? 0 : b.score)
     }))
   };
@@ -110,14 +123,19 @@ export function levelResult(series, sim) {
  */
 export function advanceSeries(series, result) {
   // Livello da ripetere: si resta allo stesso livello, con gli stessi punti
+  // e gli stessi colpi con cui era cominciato
   if (result.repeat) return normalizeSeries(series);
   const playerTotals = { ...series.playerTotals };
   result.players.forEach(p => { playerTotals[p.id] = p.total; });
+  // Solo i giocatori: la squadra del computer (senza vite) ricomincia coi colpi iniziali
+  const ammo = {};
+  result.players.forEach(p => { if (series.lives[p.team] !== null) ammo[p.id] = { ...p.ammo }; });
   return {
     level: series.level + (result.advance ? 1 : 0),
     lives: [...result.lives],
     totals: [...result.totals],
     playerTotals,
+    ammo,
     history: [...series.history, {
       level: result.level,
       seed: result.seed,

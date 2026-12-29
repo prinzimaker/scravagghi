@@ -281,6 +281,8 @@ Ogni livello introduce:
 - Si gioca una **serie di livelli**: si va al livello successivo **solo vincendo**, su un campo nuovo, e il **punteggio delle
   squadre continua** (anche negativo), finché qualcuno smette o finisce le vite
 - Ogni giocatore ha **3 vite**: ogni livello perso ne toglie una; in alcune casse nascoste c'è una vita in più
+- Alcune armi arrivano più avanti: razzi dal livello 3, palloncini dal 5, forza mentale dal 7
+- Le armi **non si ricaricano** tra un livello e l'altro: restano i colpi avanzati, altri si trovano nelle casse
 - Punti: +100 per ogni 1% di vita tolta a un avversario, +500 per ogni avversario ucciso,
   -1 per ogni passo di gioco camminato, -5 per ogni salto
 - A ogni fine livello c'è un riepilogo (punti del livello e totali) con le scelte: prossimo livello,

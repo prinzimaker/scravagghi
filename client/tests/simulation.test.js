@@ -12,7 +12,7 @@ console.log = () => {};
  * Fa girare una partita con un copione: { tick: azione | input }
  */
 function play(seed, script, ticks) {
-  const sim = new GameSimulation({ seed });
+  const sim = new GameSimulation({ seed, allWeapons: true });
   sim.start();
   const events = [...sim.drainEvents()];
   let input = { ...NO_INPUT };
@@ -87,7 +87,7 @@ test('camminata e salto', () => {
 
 for (const weapon of [WeaponType.POOP_BALL, WeaponType.GRENADE, WeaponType.DYNAMITE, WeaponType.BAZOOKA]) {
   test(`arma ${weapon}: colpo, esplosione o mancato, turno all'altra squadra`, () => {
-    const sim = new GameSimulation({ seed: 4242 });
+    const sim = new GameSimulation({ seed: 4242, allWeapons: true });
     sim.start();
     const shooter = sim.activeBeetle;
     const ammoBefore = shooter.weaponInventory.getAmmo(weapon);

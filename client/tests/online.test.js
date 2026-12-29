@@ -67,7 +67,7 @@ function playOnline(seed, { delayMax = 8, maxFrames = 60000 } = {}) {
     queues[to].push({ arrival, msg: JSON.parse(JSON.stringify(msg)) });
   };
   const players = [0, 1].map(team => ({
-    sim: new GameSimulation({ seed }),
+    sim: new GameSimulation({ seed, allWeapons: true }),
     session: new LockstepSession({ send: sendTo(1 - team), localTeam: team }),
     bot: makeBot(seed * 7 + team),
     waited: 0

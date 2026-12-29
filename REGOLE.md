@@ -206,6 +206,29 @@ Il punteggio di una squadra è la somma dei suoi scarafaggi e **può essere nega
 
 ---
 
+### 🔓 Armi che arrivano più avanti
+
+| Arma | Disponibile dal livello |
+|---|---|
+| 🚀 Bazooka (razzi) | **3** |
+| 🎈 Palloncino con bomba | **5** |
+| 🧠 Forza mentale | **7** |
+
+Prima di quel livello non le ha nessuno, nemmeno il computer, e non si trovano nelle casse: nel selettore hanno un
+lucchetto con il livello. Quando arrivano si hanno i colpi iniziali. Le altre armi ci sono dal livello 1
+(`WEAPON_FROM_LEVEL` in `client/src/weapons/WeaponSystem.js`). Prove: `?livello=7`.
+
+### 🎒 Munizioni tra un livello e l'altro
+
+- Le armi dei giocatori **non si ricaricano** passando di livello: ogni scarafaggio comincia con i colpi che gli
+  erano rimasti, compresi quelli trovati nelle casse. Vale anche per chi era morto e dopo un livello perso.
+- Per avere altri colpi bisogna trovarli nelle **casse**. La palla di cacca resta infinita.
+- Il **computer** invece ricomincia ogni livello con i colpi iniziali.
+- Se non vince nessuno (pari, formiche o ufo) il livello si ripete con i colpi che si avevano al suo inizio.
+- Una **serie nuova** riparte con i colpi iniziali.
+
+---
+
 ### 🪜 Livelli in sequenza
 
 Una partita è una **serie di livelli**:

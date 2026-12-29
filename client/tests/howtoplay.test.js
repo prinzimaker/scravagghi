@@ -12,7 +12,7 @@ console.log = () => {};
  */
 function playDemo(seed = HOW_TO_PLAY_SEED) {
   // Come HowToPlayScene: il copione è fatto col sereno
-  const sim = new GameSimulation({ seed, meteo: 'sereno' });
+  const sim = new GameSimulation({ seed, meteo: 'sereno', allWeapons: true });
   sim.start();
   const director = new HowToPlayDirector(sim);
   const events = [];
@@ -36,7 +36,7 @@ test('la dimostrazione mostra tutte le didascalie, in ordine, e finisce', () => 
 });
 
 test('ogni didascalia resta almeno 4 secondi', () => {
-  const director = new HowToPlayDirector(new GameSimulation({ seed: HOW_TO_PLAY_SEED, meteo: 'sereno' }));
+  const director = new HowToPlayDirector(new GameSimulation({ seed: HOW_TO_PLAY_SEED, allWeapons: true, meteo: 'sereno' }));
   director.sim.start();
   let last = null;
   let since = 0;

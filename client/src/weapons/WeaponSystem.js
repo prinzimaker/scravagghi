@@ -31,6 +31,26 @@ export const CrateContents = [
   { healPercent: 50, icon: '💊', name: 'Kit medico +50%' }
 ];
 
+/**
+ * Livello della serie da cui un'arma è disponibile (richiesta di Aldus): prima
+ * nessuno ce l'ha, nemmeno il computer, e non si trova nelle casse. Le armi
+ * che non sono qui ci sono dal livello 1.
+ */
+export const WEAPON_FROM_LEVEL = Object.freeze({
+  [WeaponType.BAZOOKA]: 3,
+  [WeaponType.BALLOON]: 5,
+  [WeaponType.MIND_FORCE]: 7
+});
+
+export function weaponFromLevel(weaponType) {
+  return WEAPON_FROM_LEVEL[weaponType] || 1;
+}
+
+/** Contenuti possibili delle casse a un certo livello */
+export function crateContentsForLevel(level) {
+  return CrateContents.filter(c => !c.type || weaponFromLevel(c.type) <= level);
+}
+
 /** Vita in più per la serie (vedi Series.js): sta in una cassa ogni tanto */
 export const LifeCrateContent = Object.freeze({ life: 1, icon: '❤️', name: '+1 Vita' });
 /** Probabilità che una cassa nascosta contenga una vita */
@@ -302,7 +322,12 @@ export const WeaponDefinitions = {
  * Classe per gestire l'inventario armi di un giocatore
  */
 export class WeaponInventory {
-  constructor() {
+  /**
+   * @param {number} [weaponLevel] - livello che decide le armi disponibili
+   *   (senza: tutte)
+   */
+  constructor(weaponLevel = Infinity) {
+    this.weaponLevel = weaponLevel;
     this.ammo = {};
     this.currentWeapon = WeaponType.POOP_BALL;
 
@@ -315,9 +340,36 @@ export class WeaponInventory {
    */
   reset() {
     for (const [type, def] of Object.entries(WeaponDefinitions)) {
-      this.ammo[type] = def.startingAmmo;
+      this.ammo[type] = this.isLocked(type) ? 0 : def.startingAmmo;
     }
     this.currentWeapon = WeaponType.POOP_BALL;
+  }
+
+  /**
+   * L'arma arriva solo a un livello più avanti?
+   */
+  isLocked(weaponType) {
+    return weaponFromLevel(weaponType) > this.weaponLevel;
+  }
+
+  /**
+   * I colpi contati, da portare al livello successivo. Mancano le armi infinite e
+   * quelle non ancora disponibili, che al loro livello arrivano coi colpi iniziali
+   */
+  limitedAmmo() {
+    return Object.fromEntries(Object.entries(this.ammo).filter(([type, n]) => Number.isFinite(n) && !this.isLocked(type)));
+  }
+
+  /**
+   * Riparte dai colpi rimasti nel livello precedente. Un'arma che manca
+   * dall'elenco ha i colpi iniziali.
+   */
+  restoreAmmo(ammo) {
+    for (const [type, def] of Object.entries(WeaponDefinitions)) {
+      if (!this.isLocked(type) && Number.isFinite(def.startingAmmo) && Number.isInteger(ammo[type]) && ammo[type] >= 0) {
+        this.ammo[type] = ammo[type];
+      }
+    }
   }
 
   /**
@@ -614,7 +666,9 @@ export class WeaponSelector {
       const canUse = this.inventory.canUse(slot.type);
 
       // Aggiorna testo munizioni
-      if (ammo === Infinity) {
+      if (this.inventory.isLocked(slot.type)) {
+        slot.ammoText.setText(`🔒 Liv. ${weaponFromLevel(slot.type)}`);
+      } else if (ammo === Infinity) {
         slot.ammoText.setText('∞');
       } else {
         slot.ammoText.setText(`${ammo}`);

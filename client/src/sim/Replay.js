@@ -1,4 +1,5 @@
 import { GameSimulation, NO_INPUT } from './GameSimulation.js';
+import { normalizeSeries } from './Series.js';
 
 /**
  * Registrazione e riproduzione di una partita.
@@ -16,7 +17,8 @@ import { GameSimulation, NO_INPUT } from './GameSimulation.js';
  *   frames: [[tick, inputBits | null, actions | null], ...],
  *   checkpoints: { "<tick>": "<hash>" },
  *   endTick, finalHash,
- *   series: { level, lives, totals, playerTotals, history }   (facoltativo, vedi Series.js)
+ *   series: { level, lives, totals, playerTotals, ammo, history }   (facoltativo, vedi Series.js;
+ *            ammo serve per rigiocare: sono i colpi con cui comincia il livello)
  * }
  * inputBits: 1 = sinistra, 2 = destra, 4 = timer in pausa.
  */
@@ -50,7 +52,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 29: palloncino più veloce, vola al massimo 5 s dal lancio e poi scoppia da solo; appesa c'è una piccola bomba che esplode appena tocca
 // 30: la bomba del palloncino fa lo stesso danno della bomba a mano
 // 31: forza mentale (arma nuova, anche nelle casse; azione mindRelease)
-export const REPLAY_VERSION = 31;
+// 32: le armi non si ricaricano tra i livelli; razzi dal livello 3, palloncini dal 5, forza mentale dal 7
+export const REPLAY_VERSION = 32;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {
@@ -113,7 +116,7 @@ export class ReplayRecorder {
       level: this.level,
       ...(this.meteo ? { meteo: this.meteo } : {}),
       ...(this.scenario ? { scenario: this.scenario } : {}),
-      // Livello della serie e punti delle squadre prima di questo livello (solo informazione)
+      // Livello della serie e punti delle squadre prima di questo livello, e i colpi con cui si comincia
       ...(this.series ? { series: this.series } : {}),
       width: this.width,
       height: this.height,
@@ -155,7 +158,8 @@ export class ReplayPlayer {
     const { seed, width, height, meteo, scenario } = this.replay;
     const level = Number.isInteger(this.replay.level) ? this.replay.level
       : (this.replay.series && this.replay.series.level) || 1;
-    return new GameSimulation({ seed, width, height, meteo, level, scenario });
+    const { ammo } = normalizeSeries(this.replay.series);
+    return new GameSimulation({ seed, width, height, meteo, level, scenario, ammo });
   }
 
   /**

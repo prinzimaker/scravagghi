@@ -75,7 +75,7 @@ export class HowToPlayScene extends GameScene {
     if (this.soundManager) this.soundManager.masterVolume = Math.max(0, Math.min(1, this.options.volume));
     this.audioButtonPressed = false;
     // il copione è fatto col sereno, sul campo di sempre
-    super.create({ mode: DEMO_MODE, seed: HOW_TO_PLAY_SEED, weather: 'sereno', scenario: 'campo' });
+    super.create({ mode: DEMO_MODE, seed: HOW_TO_PLAY_SEED, weather: 'sereno', scenario: 'campo', allWeapons: true });
 
     // La tastiera non gioca: niente "carica replay" e niente fine partita
     this.input.keyboard.off('keydown-L');

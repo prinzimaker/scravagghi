@@ -2,19 +2,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameSimulation } from '../src/sim/GameSimulation.js';
-import { ReplayRecorder } from '../src/sim/Replay.js';
+import { ReplayRecorder, runReplay } from '../src/sim/Replay.js';
 import {
   newSeries, normalizeSeries, levelResult, advanceSeries, levelsWon, seriesLeader, seriesWinner, withPlayers, START_LIVES,
   nextLevelSeed, teamScores, signed
 } from '../src/sim/Series.js';
 
-import { LifeCrateContent } from '../src/weapons/WeaponSystem.js';
+import { LifeCrateContent, WeaponDefinitions } from '../src/weapons/WeaponSystem.js';
 
 console.log = () => {};
 
 /** Simulazione finta con punti decisi da noi */
-function fakeSim(seed, points, winnerTeam) {
-  const sim = new GameSimulation({ seed });
+function fakeSim(seed, points, winnerTeam, level = 1) {
+  const sim = new GameSimulation({ seed, level });
   sim.beetles.forEach((b, i) => { b.score = points[i]; });
   sim.winnerTeam = winnerTeam;
   return sim;
@@ -181,4 +181,95 @@ test('le vite stanno in alcune casse, circa una su dieci', () => {
     lives += crates.filter(c => c.content.life).length;
   }
   assert.ok(lives / total > 0.06 && lives / total < 0.14, `${lives}/${total}`);
+});
+
+const ammoOf = (sim, id) => sim.beetles.find(b => b.id === id).weaponInventory.limitedAmmo();
+
+test('le armi dei giocatori non si ricaricano al livello successivo, né dopo un livello perso', () => {
+  for (const winner of [0, 1]) {
+    const series = withPlayers({ ...newSeries(), level: 7 }, 1);
+    const sim = fakeSim(11, [0, 0, 0, 0], winner, 7);
+    const full = ammoOf(sim, 'p0');
+    const [p0, p1, p2] = sim.beetles.map(b => b.weaponInventory);
+    for (let i = 0; i < 3; i++) p0.useAmmo('grenade');
+    p0.addAmmo('bazooka', 4);
+    p1.useAmmo('dynamite');
+    sim.beetles[1].health = 0; // anche chi muore tiene i suoi colpi
+    p2.useAmmo('bazooka');
+
+    const next = advanceSeries(series, levelResult(series, sim));
+    const sim2 = new GameSimulation({ seed: 12, level: next.level, ammo: next.ammo });
+    assert.deepEqual(ammoOf(sim2, 'p0'), { ...full, grenade: 0, bazooka: full.bazooka + 4 });
+    assert.deepEqual(ammoOf(sim2, 'p1'), { ...full, dynamite: full.dynamite - 1 });
+    assert.equal(sim2.beetles[0].weaponInventory.canUse('grenade'), false);
+    assert.equal(sim2.beetles[0].weaponInventory.getAmmo('poop_ball'), Infinity);
+    // Il computer (Team Rosso) riparte coi colpi iniziali
+    assert.deepEqual(ammoOf(sim2, 'p2'), full);
+  }
+});
+
+test('in due i colpi restano a tutte e due le squadre; un livello ripetuto riparte dai colpi di prima', () => {
+  const sim = fakeSim(11, [0, 0, 0, 0], 0, 7);
+  sim.beetles.forEach(b => b.weaponInventory.useAmmo('bazooka'));
+  const start = { ...newSeries(), level: 7 };
+  const next = advanceSeries(start, levelResult(start, sim));
+  const sim2 = new GameSimulation({ seed: 12, level: next.level, ammo: next.ammo });
+  sim2.beetles.forEach((b, i) => assert.deepEqual(ammoOf(sim2, b.id), ammoOf(sim, sim.beetles[i].id)));
+
+  sim2.beetles[0].weaponInventory.useAmmo('bazooka');
+  sim2.winnerTeam = -1;
+  assert.deepEqual(advanceSeries(next, levelResult(next, sim2)), next);
+});
+
+test('la registrazione di un livello riparte dai colpi rimasti (anche dopo il salvataggio in JSON)', () => {
+  const start = fakeSim(11, [0, 0, 0, 0], 0, 7);
+  start.beetles.forEach(b => b.weaponInventory.useAmmo('grenade'));
+  const series = advanceSeries(newSeries(), levelResult(newSeries(), start));
+  const sim = new GameSimulation({ seed: 12, level: series.level, ammo: series.ammo });
+  const recorder = new ReplayRecorder(sim);
+  recorder.series = normalizeSeries(series);
+  sim.start();
+  for (let tick = 1; tick <= 400; tick++) {
+    const input = { left: false, right: tick < 60, pauseTimer: false };
+    recorder.record(tick, input, sim.step(input));
+  }
+  const saved = JSON.parse(JSON.stringify(recorder.toJSON()));
+  assert.equal(runReplay(saved).ok, true);
+  delete saved.series.ammo; // controprova: senza i colpi la partita non torna
+  assert.equal(runReplay(saved).ok, false);
+});
+
+test('razzi dal livello 3, palloncini dal 5, forza mentale dal 7: arrivano coi colpi iniziali, poi non si ricaricano', () => {
+  const from = { bazooka: 3, balloon: 5, mind_force: 7 };
+  let series = newSeries();
+  for (let level = 1; level <= 8; level++) {
+    assert.equal(series.level, level);
+    const sim = new GameSimulation({ seed: level, level, ammo: series.ammo });
+    for (const { weaponInventory: inv } of sim.beetles) {
+      for (const [type, first] of Object.entries(from)) {
+        const initial = WeaponDefinitions[type].startingAmmo;
+        assert.equal(inv.getAmmo(type), level < first ? 0 : level === first ? initial : initial - 1, `${type} al livello ${level}`);
+        assert.equal(inv.selectWeapon(type), level >= first);
+        if (level === first) inv.useAmmo(type);
+      }
+      assert.ok(inv.canUse('grenade') && inv.canUse('dynamite') && inv.canUse('cluster_bomb'));
+    }
+    sim.winnerTeam = 0;
+    series = { ...advanceSeries(series, levelResult(series, sim)), lives: [3, 3] };
+  }
+});
+
+test('le casse non contengono armi che arrivano a un livello più avanti', () => {
+  const found = (level) => {
+    const types = new Set();
+    for (let seed = 1; seed <= 150; seed++) {
+      new GameSimulation({ seed, level }).crates.crates.forEach(c => { if (c.content.type) types.add(c.content.type); });
+    }
+    return [...types].sort();
+  };
+  const base = ['cluster_bomb', 'dynamite', 'grenade'];
+  assert.deepEqual(found(2), base);
+  assert.deepEqual(found(3), ['bazooka', ...base]);
+  assert.deepEqual(found(5), ['balloon', 'bazooka', ...base]);
+  assert.deepEqual(found(7), ['balloon', 'bazooka', ...base, 'mind_force']);
 });

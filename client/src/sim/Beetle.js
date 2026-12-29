@@ -9,7 +9,7 @@ export class Beetle {
   static WIDTH = 28;
   static HEIGHT = 17;
 
-  constructor(id, name, teamId, teamElement, x, y) {
+  constructor(id, name, teamId, teamElement, x, y, weaponLevel = Infinity) {
     this.id = id;
     this.name = name;
     this.team_id = teamId;          // 0 o 1
@@ -18,7 +18,7 @@ export class Beetle {
     this.health = 100;
     this.maxHealth = 100;
     this.score = 0;
-    this.weaponInventory = new WeaponInventory();
+    this.weaponInventory = new WeaponInventory(weaponLevel);
 
     // Convenzione: position.y è la riga dei piedi (vedi BeetlePhysics)
     this.position = { x, y };
