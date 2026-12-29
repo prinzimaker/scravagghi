@@ -29,6 +29,11 @@ export const CrateContents = [
   { healPercent: 50, icon: '💊', name: 'Kit medico +50%' }
 ];
 
+/** Vita in più per la serie (vedi Series.js): sta in una cassa ogni tanto */
+export const LifeCrateContent = Object.freeze({ life: 1, icon: '❤️', name: '+1 Vita' });
+/** Probabilità che una cassa nascosta contenga una vita */
+export const LIFE_CRATE_CHANCE = 0.1;
+
 /**
  * Gittata delle armi da lancio rispetto ai valori originali (+25%).
  * In un tiro parabolico la gittata cresce col quadrato della velocità,

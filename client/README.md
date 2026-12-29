@@ -82,7 +82,7 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 | **C** | Salta |
 | **SPAZIO** | Tieni premuto per caricare la potenza (2 s = massimo), rilascia per sparare |
 | **INVIO** | Apre il selettore armi; ← → per scegliere, INVIO per confermare, ESC per annullare |
-| **INVIO** (o N) | A fine livello: prossimo livello, i punti delle squadre continuano |
+| **INVIO** (o N) | A fine livello: prossimo livello (o rigioca, se si è perso), i punti delle squadre continuano |
 | **Q** | A fine livello: smetti (riepilogo della serie) |
 | **R** | Dopo aver smesso: nuova serie da zero nella stessa modalità |
 | **M** | Dopo aver smesso: torna al menu delle modalità |
@@ -110,13 +110,14 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
    Gli scarafaggi e le casse che restano senza terreno sotto cadono.
 5. **Acqua**: in fondo allo schermo c'è l'acqua. Chi ci finisce dentro annega.
 6. **Casse di armi**: 5-7 casse nascoste sotto terra. Si scoprono scavando con le esplosioni
-   e si raccolgono passandoci sopra.
+   e si raccolgono passandoci sopra. Circa una su dieci contiene una vita.
 7. **Punteggio**: chi spara guadagna 100 punti per ogni 1% di vita tolta agli avversari
    e +500 per ogni avversario ucciso; camminare costa 1 punto per passo di gioco, saltare 5.
    Il punteggio può andare sotto zero.
 8. **Vittoria e livelli**: vince il livello la squadra che elimina tutti gli scarafaggi avversari.
-   Poi si passa al livello successivo (campo nuovo, vita piena) e i punti delle squadre si sommano
-   (`sim/Series.js`), finché qualcuno smette con **Q**: vince la serie chi ha più punti in totale.
+   Contro il computer si passa al livello successivo solo vincendo; ogni livello perso toglie una delle
+   3 vite. A ogni livello campo nuovo e vita piena, e i punti delle squadre si sommano
+   (`sim/Series.js`), finché qualcuno finisce le vite (e perde) o smette con **Q** (vince chi ha più punti in totale).
    Ogni livello ha la sua registrazione; dentro c'è anche il numero del livello e i punti di partenza.
 
 ### Armi

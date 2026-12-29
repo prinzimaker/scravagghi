@@ -1,8 +1,15 @@
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
-import { CrateContents } from '../weapons/WeaponSystem.js';
+import { CrateContents, LifeCrateContent, LIFE_CRATE_CHANCE } from '../weapons/WeaponSystem.js';
+
+/** Rimescola il seed: con seed vicini il generatore darebbe numeri quasi uguali */
+function mixSeed(seed) {
+  let h = Math.imul((seed >>> 0) ^ 0x5bd1e995, 2654435761) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+  return (h ^ (h >>> 13)) >>> 0;
+}
 
 /**
- * Casse (armi o kit medico) nascoste nel terreno (solo logica, niente grafica).
+ * Casse (armi, kit medico o una vita) nascoste nel terreno (solo logica, niente grafica).
  * Si scoprono scavando, cadono sul terreno sottostante, si raccolgono
  * passandoci sopra. La grafica è in views/CrateView.js.
  */
@@ -24,6 +31,7 @@ export class CrateField {
     this.physics = physics;
     this.emit = emit;
     this.crates = [];
+    this.livesFound = [0, 0]; // vite raccolte dalle due squadre in questo livello
     this.hide(seed);
   }
 
@@ -32,13 +40,16 @@ export class CrateField {
    */
   hide(seed) {
     const rng = new DeterministicRandom(seed + 1000);
+    // Generatore a parte: posizioni e altri contenuti restano quelli di sempre
+    const lifeRng = new DeterministicRandom(mixSeed(seed));
     const numCrates = rng.nextInt(5, 8);
 
     for (let i = 0; i < numCrates; i++) {
       const x = rng.nextInt(100, this.terrain.width - 100);
       const y = this.terrain.getGroundY(x) + rng.nextInt(20, 60);
       // nextInt esclude il massimo
-      const content = CrateContents[rng.nextInt(0, CrateContents.length)];
+      const usual = CrateContents[rng.nextInt(0, CrateContents.length)];
+      const content = lifeRng.nextFloat(0, 1) < LIFE_CRATE_CHANCE ? LifeCrateContent : usual;
 
       if (this.seaLevel !== null && y > this.seaLevel - CrateField.SIZE / 2) continue;
       if (y < this.terrain.height && this.terrain.isSolid(x, y)) {
@@ -102,7 +113,9 @@ export class CrateField {
         crate.collected = true;
         const content = crate.content;
         let healed = 0;
-        if (content.healPercent) {
+        if (content.life) {
+          this.livesFound[beetle.team_id] += content.life;
+        } else if (content.healPercent) {
           // Kit medico: percentuale della vita MASSIMA, senza superarla
           const before = beetle.health;
           beetle.heal(Math.round(beetle.maxHealth * content.healPercent / 100));
@@ -110,7 +123,7 @@ export class CrateField {
         } else {
           beetle.weaponInventory.addAmmo(content.type, content.amount);
         }
-        this.emit('crateCollected', { index: crate.index, beetleId: beetle.id, content, healed });
+        this.emit('crateCollected', { index: crate.index, beetleId: beetle.id, team: beetle.team_id, content, healed });
         collected = true;
       }
     }

@@ -62,6 +62,7 @@ export function snapshotGameState(sim) {
       revealed: c.revealed,
       collected: c.collected
     })),
+    livesFound: [...sim.crates.livesFound],
     projectiles: sim.projectiles.map(p => ({
       id: p.id,
       weaponType: p.weaponType,

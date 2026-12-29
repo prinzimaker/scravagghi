@@ -4,8 +4,11 @@ import assert from 'node:assert/strict';
 import { GameSimulation } from '../src/sim/GameSimulation.js';
 import { ReplayRecorder } from '../src/sim/Replay.js';
 import {
-  newSeries, normalizeSeries, levelResult, advanceSeries, levelsWon, seriesLeader, nextLevelSeed, teamScores, signed
+  newSeries, normalizeSeries, levelResult, advanceSeries, levelsWon, seriesLeader, seriesWinner, withPlayers, START_LIVES,
+  nextLevelSeed, teamScores, signed
 } from '../src/sim/Series.js';
+
+import { LifeCrateContent } from '../src/weapons/WeaponSystem.js';
 
 console.log = () => {};
 
@@ -101,4 +104,81 @@ test('punti con il segno', () => {
   assert.equal(signed(5), '+5');
   assert.equal(signed(-5), '-5');
   assert.equal(signed(0), '0');
+});
+
+test('contro il computer: si va avanti solo vincendo, ogni sconfitta toglie una vita', () => {
+  let series = withPlayers(newSeries(), 1);
+  assert.deepEqual(series.lives, [START_LIVES, null]);
+
+  const won = levelResult(series, fakeSim(11, [0, 0, 0, 0], 0));
+  assert.equal(won.advance, true);
+  series = advanceSeries(series, won);
+  assert.equal(series.level, 2);
+  assert.deepEqual(series.lives, [3, null]);
+
+  for (const left of [2, 1, 0]) {
+    const lost = levelResult(series, fakeSim(11, [0, 0, 0, 0], 1));
+    assert.equal(lost.advance, false);
+    assert.equal(lost.outOfLives, left === 0 ? 0 : -1);
+    series = advanceSeries(series, lost);
+    assert.equal(series.level, 2);
+    assert.deepEqual(series.lives, [left, null]);
+  }
+  assert.equal(seriesWinner(series), 1);
+});
+
+test('in due: chi perde il livello perde una vita, chi le finisce perde la serie', () => {
+  let series = newSeries();
+  for (let i = 0; i < 3; i++) series = advanceSeries(series, levelResult(series, fakeSim(11, [0, 9000, 0, 9000], 0)));
+  assert.equal(series.level, 4);
+  assert.deepEqual(series.lives, [3, 0]);
+  assert.equal(seriesWinner(series), 0);
+});
+
+test('le vite trovate si sommano, senza tetto; se nessuno vince non contano', () => {
+  const series = withPlayers(newSeries(), 1);
+  const sim = fakeSim(11, [0, 0, 0, 0], 0);
+  sim.crates.livesFound = [2, 1];
+  assert.deepEqual(levelResult(series, sim).lives, [5, null]);
+
+  // Ultima vita, ma ne ha trovata una: perde e resta in gioco
+  sim.winnerTeam = 1;
+  sim.crates.livesFound = [1, 0];
+  const saved = levelResult({ ...series, lives: [1, null] }, sim);
+  assert.deepEqual(saved.lives, [1, null]);
+  assert.equal(saved.outOfLives, -1);
+
+  // Pari: si ripete, niente vita persa né guadagnata
+  sim.winnerTeam = -1;
+  const draw = levelResult(series, sim);
+  assert.equal(draw.repeat, true);
+  assert.deepEqual(advanceSeries(series, draw), series);
+});
+
+test('una cassa con la vita la dà alla squadra di chi la raccoglie', () => {
+  const sim = new GameSimulation({ seed: 9 });
+  sim.start();
+  sim.drainEvents();
+  const crate = sim.crates.crates[0];
+  Object.assign(crate, { content: LifeCrateContent, revealed: true });
+  const beetle = sim.beetles.find(b => b.team_id === 1);
+  const before = sim.hash();
+  beetle.position.x = crate.x;
+  beetle.position.y = crate.y;
+  const health = beetle.health;
+  assert.ok(sim.crates.checkCollection(beetle));
+  assert.deepEqual(sim.crates.livesFound, [0, 1]);
+  assert.equal(beetle.health, health);
+  assert.notEqual(sim.hash(), before);
+});
+
+test('le vite stanno in alcune casse, circa una su dieci', () => {
+  let lives = 0;
+  let total = 0;
+  for (let seed = 1; seed <= 150; seed++) {
+    const { crates } = new GameSimulation({ seed }).crates;
+    total += crates.length;
+    lives += crates.filter(c => c.content.life).length;
+  }
+  assert.ok(lives / total > 0.06 && lives / total < 0.14, `${lives}/${total}`);
 });
