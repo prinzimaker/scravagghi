@@ -12,6 +12,7 @@ import { snapshotGameState, hashGameState } from './GameState.js';
 import { placeMarbleRocks, RockField, rockGround, fallCrushPercent } from './Rocks.js';
 import { AntColony, antsInLevel, antsPerSideForLevel, antsDelaySeconds, ANT_BITE_PERCENT, ANT_KILL_POINTS } from './Ants.js';
 import { ufoInLevel, ufoSeed, ufoFirstDelaySeconds, stepUfoBomb, UFO_RETURN_MIN_S, UFO_RETURN_MAX_S, UFO_SPEED, UFO_Y, UFO_AIM_ERROR, UFO_HALF_WIDTH } from './Ufo.js';
+import { balloonDirection, stepBalloon, BALLOON_ROPE, BALLOON_ARM_TICKS } from './Balloon.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
 /**
@@ -91,6 +92,7 @@ export class GameSimulation {
     this.actionQueue = [];
     this.projectiles = [];
     this.nextEntityId = 1;
+    this.balloon = null; // palloncino in volo (vedi Balloon.js)
 
     this.tick = 0;
     this.turn = 1;
@@ -279,7 +281,7 @@ export class GameSimulation {
   /**
    * Accoda un'azione, applicata all'inizio del prossimo passo.
    * Azioni: {type:'jump'}, {type:'shoot', weapon, angle, power},
-   * {type:'selectWeapon', weapon}
+   * {type:'selectWeapon', weapon}, {type:'shootBalloon'}
    */
   queueAction(action) {
     this.actionQueue.push(action);
@@ -381,6 +383,9 @@ export class GameSimulation {
         break;
       case 'shoot':
         this.shoot(action);
+        break;
+      case 'shootBalloon':
+        this.shootBalloon();
         break;
       case 'selectWeapon':
         if (this.phase === 'aiming' && this.activeBeetle &&
@@ -489,6 +494,7 @@ export class GameSimulation {
     this.phase = 'gameOver';
     this.tasks = [];
     this.projectiles = [];
+    this.balloon = null;
 
     const alive = [0, 1].map(t => this.beetles.filter(b => b.team_id === t && b.isAlive()).length);
     const outsiders = this.antsWon || this.ufoWon;
@@ -699,7 +705,9 @@ export class GameSimulation {
     const placed = weaponDef.placeBelowPower !== undefined && shot.power < weaponDef.placeBelowPower;
     this.emit('shot', { beetleId: beetle.id, weaponType, angle: shot.angle, power: shot.power, placed });
 
-    if (placed) {
+    if (weaponType === WeaponType.BALLOON) {
+      this.releaseBalloon();
+    } else if (placed) {
       this.placeDynamite(shot);
     } else if (weaponType === WeaponType.POOP_BALL) {
       // La pallina "cresce" prima del lancio
@@ -712,6 +720,125 @@ export class GameSimulation {
     } else {
       this.fireProjectile(shot);
     }
+  }
+
+  /**
+   * Lascia andare il palloncino: vola da solo verso i nemici finché il
+   * giocatore non spara (shootBalloon) o finché non esce dallo schermo
+   */
+  releaseBalloon() {
+    const beetle = this.activeBeetle;
+    const weaponType = WeaponType.BALLOON;
+    const balloon = {
+      id: this.nextEntityId++, weaponType, kind: 'balloon',
+      x: beetle.position.x, y: beetle.position.y - beetle.height - BALLOON_ROPE - 12,
+      rotation: 0, countdown: null,
+      dir: balloonDirection(beetle, this.beetles), age: 0, stuck: 0
+    };
+    this.balloon = balloon;
+    this.projectiles.push(balloon);
+    this.emit('projectileAdded', { id: balloon.id, weaponType, kind: 'balloon', x: balloon.x, y: balloon.y });
+
+    this.addTask(() => {
+      if (this.balloon !== balloon) return true; // già scoppiato
+      const outcome = stepBalloon(balloon, this);
+      if (!outcome) return false;
+      if (outcome === 'stuck') {
+        this.popBalloon();
+        return true;
+      }
+      this.balloon = null;
+      this.removeProjectile(balloon);
+      this.emit('shotMissed', {});
+      this.endTurn();
+      return true;
+    });
+  }
+
+  /**
+   * Si può sparare al palloncino? (è in volo e chi l'ha lasciato è vivo)
+   */
+  canShootBalloon() {
+    return !!this.balloon && this.balloon.age >= BALLOON_ARM_TICKS &&
+      this.phase === 'shooting' && !!this.activeBeetle && this.activeBeetle.isAlive();
+  }
+
+  /**
+   * Fucilata: la mira è automatica, il colpo prende sempre il palloncino
+   */
+  shootBalloon() {
+    if (!this.canShootBalloon()) return;
+    const beetle = this.activeBeetle;
+    this.emit('rifleShot', {
+      beetleId: beetle.id, fromX: beetle.position.x, fromY: beetle.position.y - beetle.height,
+      x: this.balloon.x, y: this.balloon.y
+    });
+    this.popBalloon();
+  }
+
+  /**
+   * Il palloncino scoppia: il candelotto cade fino al terreno ed esplode
+   * 5 s dopo lo scoppio, come la dinamite normale (intanto si può scappare)
+   */
+  popBalloon() {
+    const { id, x, y } = this.balloon;
+    this.removeProjectile(this.balloon);
+    this.balloon = null;
+    this.emit('balloonPopped', { id, x, y });
+
+    const weaponType = WeaponType.DYNAMITE;
+    const weaponDef = WeaponDefinitions[weaponType];
+    const fuseTicks = Math.round(weaponDef.explosionDelay / 1000 * SIM_HZ);
+    const world = { terrain: this.terrain, beetles: [], waterLevel: this.waterLevel, height: this.height };
+    const bomb = {
+      id: this.nextEntityId++, weaponType, kind: 'balloonBomb',
+      x: Math.max(4, Math.min(this.width - 4, x)), y: y + BALLOON_ROPE, vy: 0, rotation: 0,
+      countdown: Math.ceil(fuseTicks / SIM_HZ), landed: false
+    };
+    this.phase = 'escaping';
+    this.projectiles.push(bomb);
+    this.emit('projectileAdded', { id: bomb.id, weaponType, kind: 'balloonBomb', x: bomb.x, y: bomb.y });
+
+    let tick = 0;
+    this.addTask(() => {
+      tick++;
+      if (this.stepDroppedBomb(bomb, world) === 'water') {
+        this.emit('shotMissed', {});
+        this.endTurn();
+        return true;
+      }
+      bomb.countdown = Math.max(1, Math.ceil((fuseTicks - tick) / SIM_HZ));
+      if (tick < fuseTicks) return false;
+      this.removeProjectile(bomb);
+      this.explode(bomb.x, bomb.y, weaponDef, weaponType);
+      this.endTurn();
+      return true;
+    });
+  }
+
+  /**
+   * Un passo di un candelotto che cade dal cielo (ufo o palloncino): si ferma
+   * sul terreno, e se il terreno sotto sparisce ricomincia a cadere
+   * @returns {null|'landed'|'water'}
+   */
+  stepDroppedBomb(bomb, world) {
+    if (bomb.landed && !this.terrain.isSolid(Math.round(bomb.x), Math.round(bomb.y) + 1)) {
+      bomb.landed = false;
+      bomb.vy = 0;
+    }
+    if (bomb.landed) return null;
+    const outcome = stepUfoBomb(bomb, world);
+    bomb.rotation += 0.15;
+    if (!outcome) return null;
+    if (outcome.type === 'water') {
+      this.removeProjectile(bomb);
+      this.emit('splash', { x: outcome.x, y: outcome.y });
+      return 'water';
+    }
+    bomb.landed = true;
+    bomb.y = outcome.y - 1;
+    bomb.rotation = 0;
+    return 'landed';
   }
 
   placeDynamite({ weaponType, weaponDef }) {
@@ -1192,24 +1319,9 @@ export class GameSimulation {
       const bomb = ufo.bomb;
       if (bomb && !ufo.dodged) this.tryStartUfoDodge(ufo);
       if (bomb) {
-        if (bomb.landed && !this.terrain.isSolid(Math.round(bomb.x), Math.round(bomb.y) + 1)) {
-          bomb.landed = false;
-          bomb.vy = 0;
-        }
-        if (!bomb.landed) {
-          const outcome = stepUfoBomb(bomb, world);
-          bomb.rotation += 0.15;
-          if (outcome && outcome.type === 'water') {
-            this.removeProjectile(bomb);
-            this.emit('splash', { x: outcome.x, y: outcome.y });
-            ufo.bomb = null;
-          } else if (outcome) {
-            bomb.landed = true;
-            bomb.y = outcome.y - 1;
-            bomb.rotation = 0;
-            this.emit('ufoBombLanded', { id: bomb.id, x: bomb.x, y: bomb.y });
-          }
-        }
+        const outcome = this.stepDroppedBomb(bomb, world);
+        if (outcome === 'water') ufo.bomb = null;
+        else if (outcome === 'landed') this.emit('ufoBombLanded', { id: bomb.id, x: bomb.x, y: bomb.y });
         if (ufo.bomb) {
           bomb.fuse++;
           bomb.countdown = Math.max(1, Math.ceil((fuseTicks - bomb.fuse) / SIM_HZ));
