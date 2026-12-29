@@ -48,11 +48,12 @@ test('vola da solo verso i nemici senza entrare nel terreno e in 5 s arriva sopr
       for (const e of enemies) if (Math.abs(b.x - e.position.x) < 4) over.add(e.id);
     });
     assert.ok(over.size >= 1, `seed ${seed}: passa sopra almeno un nemico`);
-    // Nessuno spara: dopo 5 s dal lancio esplode da solo in aria
+    // Nessuno spara: dopo 5 s dal lancio scoppia da solo e il candelotto cade
     const pop = events.find(e => e.type === 'balloonPopped');
     const boom = events.find(e => e.type === 'explosion');
-    assert.ok(pop && pop.blast && boom, `seed ${seed}`);
-    assert.equal(pop.tick, boom.tick);
+    assert.ok(pop && boom, `seed ${seed}`);
+    assert.equal(boom.x, pop.x);
+    assert.ok(boom.y > pop.y + 30, `seed ${seed}: il candelotto è caduto`);
     assert.ok(Math.abs(pop.tick - (events[0] ? events[0].tick : 1) - BALLOON_LIFE_S * SIM_HZ) <= 2, `seed ${seed}: ${pop.tick}`);
     assert.ok(!has('rifleShot')(events) && !has('timeout')(events));
     assert.equal(sim.balloon, null);

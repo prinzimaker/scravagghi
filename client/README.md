@@ -128,7 +128,7 @@ Il computer non usa la dinamite. Per saltare il menu: `?cpu=facile`, `?cpu=medio
 | 🧨 Dinamite | 5 / 5 | Si posa dove sei, esplode dopo 5 s; intanto si può scappare |
 | 🚀 Bazooka | 3 / 3 | Gittata lunga, traiettoria quasi dritta, esplosione grande. Rallentato di 2,5 volte (`BAZOOKA_SLOWDOWN`) per vederlo volare: stessa traiettoria di prima |
 | 🎆 Bomba a Grappolo | 1 / 3 | Si lancia come la pallina; mentre scende si apre in aria (~110 px sopra il terreno, o prima se tocca qualcosa) e fa piovere **10 bombette**. Ogni bombetta esplode appena tocca il terreno o uno scarafaggio, scava un piccolo cratere frastagliato e toglie il **15% della vita** a ogni scarafaggio che prende (senza calo con la distanza) |
-| 🎈 Palloncino con Dinamite | 2 / 3 | SPAZIO lo lascia andare: vola da solo verso il nemico più vicino, per 5 s al massimo (poi esplode da solo in aria). SPAZIO di nuovo: fucilata a mira automatica, il palloncino scoppia e il candelotto cade in verticale (esplode dopo 5 s come la dinamite). Regole in `src/sim/Balloon.js` |
+| 🎈 Palloncino con Dinamite | 2 / 3 | SPAZIO lo lascia andare: vola da solo verso il nemico più vicino, per 5 s al massimo (poi scoppia da solo e il candelotto cade). SPAZIO di nuovo: fucilata a mira automatica, il palloncino scoppia e il candelotto cade in verticale (esplode dopo 5 s come la dinamite). Regole in `src/sim/Balloon.js` |
 
 La pistola non c'è più (richiesta di Aldus, dicembre 2026).
 Mentre si mira con le armi da lancio (pallina, bomba a mano, bomba a grappolo) si vede, a puntini, l'inizio della curva di gittata per l'angolo e la potenza del momento (`TRAJECTORY_PREVIEW` in `src/input/AimController.js`).

@@ -6,7 +6,8 @@
  * è automatica, il colpo prende sempre il palloncino e lo fa scoppiare. Il
  * candelotto cade in verticale fino al terreno ed esplode come la dinamite
  * normale. Il palloncino vola al massimo BALLOON_LIFE_S secondi dal lancio: se
- * nessuno spara prima esplode da solo in aria (o esce dallo schermo e il colpo è perso).
+ * nessuno spara prima scoppia da solo e il candelotto cade lo stesso (scelta di
+ * Aldus); se esce prima dallo schermo il colpo è perso.
  * Intanto il tempo del turno è fermo.
  *
  * Solo dati e regole, niente Phaser: fa parte della simulazione deterministica.
@@ -18,7 +19,7 @@ export const BALLOON_RISE_SPEED = 180;
 /** Spostamento verso i nemici (px/s) in quota; mentre sale va più piano */
 export const BALLOON_DRIFT_SPEED = 210;
 export const BALLOON_RISING_DRIFT = 0.6;
-/** Secondi di volo dal lancio: poi esplode da solo (richiesta di Aldus) */
+/** Secondi di volo dal lancio: poi scoppia da solo e il candelotto cade (richiesta di Aldus) */
 export const BALLOON_LIFE_S = 5;
 /** Quota di volo (y del centro del palloncino); se una collina è più alta la scavalca */
 export const BALLOON_CRUISE_Y = 120;

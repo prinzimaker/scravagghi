@@ -135,7 +135,7 @@ Un palloncino con un candelotto appeso (2 all'inizio, altri nelle casse). Non si
 2. **SPAZIO di nuovo**: lo scarafaggio spara col fucile. La mira è automatica e il colpo prende sempre il palloncino, che scoppia;
 3. il candelotto **cade in verticale** fino al terreno ed esplode **5 secondi** dopo lo sparo, con gli stessi danni della dinamite. Intanto chi ha sparato può scappare.
 
-Conta solo il momento giusto: il palloncino vola **al massimo 5 secondi dal lancio** (il conto alla rovescia è sopra il palloncino; intanto il tempo del turno è fermo). Se non si spara prima, **esplode da solo in aria** con il candelotto, oppure, se è già uscito dallo schermo, il colpo è perso. Il candelotto che cade in acqua non esplode. Sul telefono: trascina in su e solleva per lasciarlo andare, poi tocca lo schermo per sparare. Il computer per ora non lo usa.
+Conta solo il momento giusto: il palloncino vola **al massimo 5 secondi dal lancio** (il conto alla rovescia è sopra il palloncino; intanto il tempo del turno è fermo). Se non si spara prima, **scoppia da solo** e il candelotto cade lo stesso dove si trova; se invece è già uscito dallo schermo, il colpo è perso. Il candelotto che cade in acqua non esplode. Sul telefono: trascina in su e solleva per lasciarlo andare, poi tocca lo schermo per sparare. Il computer per ora non lo usa.
 
 ## Esempi
 

@@ -46,7 +46,7 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 25: ufo: chi è preso di mira (anche se non è il suo turno) può scappare dal candelotto
 // 26: le armi raccolte dalle casse si sommano sempre (prima il tetto maxAmmo le bloccava)
 // 27: palloncino con dinamite (arma nuova, anche nelle casse; azione shootBalloon)
-// 28: palloncino più veloce, vola al massimo 5 s dal lancio e poi esplode da solo in aria
+// 28: palloncino più veloce, vola al massimo 5 s dal lancio e poi scoppia da solo (il candelotto cade)
 export const REPLAY_VERSION = 28;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 

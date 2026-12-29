@@ -744,11 +744,8 @@ export class GameSimulation {
       const outcome = stepBalloon(balloon, this);
       balloon.countdown = Math.max(1, Math.ceil(BALLOON_LIFE_S - balloon.age / SIM_HZ));
       if (!outcome) return false;
-      if (outcome === 'expired') {
-        this.balloonBlast();
-        return true;
-      }
-      if (outcome === 'stuck') {
+      if (outcome === 'stuck' || outcome === 'expired') {
+        // Incastrato, o passati i 5 s: scoppia da solo e il candelotto cade
         this.popBalloon();
         return true;
       }
@@ -758,20 +755,6 @@ export class GameSimulation {
       this.endTurn();
       return true;
     });
-  }
-
-  /**
-   * Nessuno ha sparato in tempo: il palloncino esplode da solo in aria,
-   * con il candelotto dove si trova
-   */
-  balloonBlast() {
-    const { id, x, y } = this.balloon;
-    this.removeProjectile(this.balloon);
-    this.balloon = null;
-    this.emit('balloonPopped', { id, x, y, blast: true });
-    const weaponType = WeaponType.DYNAMITE;
-    this.explode(x, y + BALLOON_ROPE, WeaponDefinitions[weaponType], weaponType);
-    this.afterTicks(30, () => this.whenSettled(() => this.endTurn()));
   }
 
   /**
