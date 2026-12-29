@@ -247,22 +247,23 @@ export const WeaponDefinitions = {
   },
 
   [WeaponType.BALLOON]: {
-    name: 'Palloncino con Dinamite',
+    name: 'Palloncino con Bomba',
     icon: '🎈',
-    description: 'Vola verso i nemici: SPAZIO spara e fa cadere il candelotto',
-    // Danno, raggio e spinta sono quelli del candelotto che cade (DYNAMITE)
-    damage: 75,
+    description: 'Vola verso i nemici: SPAZIO spara e fa cadere la bomba',
+    // Danno, raggio e spinta della piccola bomba appesa (richiesta di Aldus):
+    // cade e scoppia appena tocca il terreno o uno scarafaggio
+    damage: 50,
     maxAmmo: 3,
     startingAmmo: 2,
     gravity: 0,
     maxVelocity: 0,
     arcFactor: 1.0,
-    explosionRadius: 70,
+    explosionRadius: 50,
     bounces: false,
-    explodeOnImpact: false,
+    explodeOnImpact: true,
     delayedExplosion: false,
     explosionDelay: 0,
-    knockbackMultiplier: 2.5,
+    knockbackMultiplier: 1.5,
     instantFire: true, // SPAZIO lo lascia andare subito, niente carica
     noAim: true,       // niente mirino: va da solo verso i nemici (sim/Balloon.js)
     launchType: 'release'

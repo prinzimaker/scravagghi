@@ -48,7 +48,7 @@ const SEA_VOLUME = 0.35;
 const VOICE_CATEGORIES = ['byte-low', 'byte-med', 'byte-hig', 'kill', 'frust', 'flyoff'];
 
 /** Botto dedicato per arma (le altre armi non hanno ancora un botto loro) */
-const BOOM_CATEGORY = { grenade: 'boom-bomb', dynamite: 'boom-dynamite', bazooka: 'boom-rocket' };
+const BOOM_CATEGORY = { grenade: 'boom-bomb', dynamite: 'boom-dynamite', bazooka: 'boom-rocket', balloon: 'boom-bomb' };
 
 export class SoundManager {
   constructor(scene) {

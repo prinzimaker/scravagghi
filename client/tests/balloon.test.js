@@ -43,24 +43,24 @@ test('vola da solo verso i nemici senza entrare nel terreno e in 5 s arriva sopr
       assert.equal(sim.turnTimeLeft, TURN_TIME_MS, 'il tempo del turno è fermo');
       if (b.x > BALLOON_RADIUS && b.x < sim.width - BALLOON_RADIUS) {
         assert.ok(!sim.terrain.isSolid(Math.round(b.x), Math.round(b.y)), `seed ${seed}: palloncino nel terreno`);
-        if (b.age > 30) assert.ok(!sim.terrain.isSolid(Math.round(b.x), Math.round(b.y + BALLOON_ROPE)), `seed ${seed}: candelotto nel terreno`);
+        if (b.age > 30) assert.ok(!sim.terrain.isSolid(Math.round(b.x), Math.round(b.y + BALLOON_ROPE)), `seed ${seed}: bomba nel terreno`);
       }
       for (const e of enemies) if (Math.abs(b.x - e.position.x) < 4) over.add(e.id);
     });
     assert.ok(over.size >= 1, `seed ${seed}: passa sopra almeno un nemico`);
-    // Nessuno spara: dopo 5 s dal lancio scoppia da solo e il candelotto cade
+    // Nessuno spara: dopo 5 s dal lancio scoppia da solo e la bomba cade
     const pop = events.find(e => e.type === 'balloonPopped');
     const boom = events.find(e => e.type === 'explosion');
     assert.ok(pop && boom, `seed ${seed}`);
     assert.equal(boom.x, pop.x);
-    assert.ok(boom.y > pop.y + 30, `seed ${seed}: il candelotto è caduto`);
+    assert.ok(boom.y > pop.y + 30, `seed ${seed}: la bomba è caduta`);
     assert.ok(Math.abs(pop.tick - (events[0] ? events[0].tick : 1) - BALLOON_LIFE_S * SIM_HZ) <= 2, `seed ${seed}: ${pop.tick}`);
     assert.ok(!has('rifleShot')(events) && !has('timeout')(events));
     assert.equal(sim.balloon, null);
   }
 });
 
-test('la fucilata prende sempre il palloncino: il candelotto cade in verticale ed esplode dopo 5 s', () => {
+test('la fucilata prende sempre il palloncino: la bomba cade in verticale ed esplode appena tocca', () => {
   for (const seed of SEEDS) {
     const sim = released(seed);
     const enemy = sim.beetles.find(b => b.team_id === 1 && Math.abs(b.position.x - sim.beetles[0].position.x) < 1000);
@@ -74,9 +74,10 @@ test('la fucilata prende sempre il palloncino: il candelotto cade in verticale e
     assert.deepEqual([shot.x, shot.y, shot.tick], [pop.x, pop.y, pop.tick]);
     assert.equal(boom.x, pop.x);
     assert.ok(boom.y > pop.y);
-    assert.equal(boom.weaponType, WeaponType.DYNAMITE);
-    assert.ok(Math.abs(boom.tick - shot.tick - 5 * SIM_HZ) <= 1);
-    assert.ok(boom.hits.some(h => h.beetleId === enemy.id && h.damage > 50), `seed ${seed}: colpito`);
+    assert.equal(boom.weaponType, WeaponType.BALLOON);
+    // Esplode appena tocca: è caduta senza miccia (meno di 2 s di caduta)
+    assert.ok(boom.tick > shot.tick && boom.tick - shot.tick < 2 * SIM_HZ, `seed ${seed}: ${boom.tick - shot.tick} passi`);
+    assert.ok(boom.hits.some(h => h.beetleId === enemy.id && h.damage >= 30), `seed ${seed}: colpito`);
     assert.ok(sim.beetles[0].score > 0);
   }
 });
@@ -97,7 +98,7 @@ test('il fucile non spara appena lasciato il palloncino, né senza palloncino', 
   sim.queueAction({ type: 'shootBalloon' });
   sim.step(NO_INPUT);
   assert.equal(sim.balloon, null);
-  assert.equal(sim.phase, 'escaping');
+  assert.equal(sim.phase, 'shooting');
 });
 
 test('la squadra Rossa lo manda a sinistra', () => {
@@ -125,7 +126,7 @@ test('incastrato sotto un tetto di terra: scoppia da solo e il turno finisce', (
   assert.ok(has('balloonPopped')(events) && !has('rifleShot')(events) && has('explosion')(events));
 });
 
-test('isole: il candelotto in mare non esplode', () => {
+test('isole: la bomba in mare non esplode', () => {
   const sim = released(31);
   const events = run(sim, has('turnEnded'), () => {
     if (sim.balloon && sim.terrain.getGroundY(Math.round(sim.balloon.x)) > sim.waterLevel) sim.queueAction({ type: 'shootBalloon' });

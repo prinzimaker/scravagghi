@@ -779,8 +779,8 @@ export class GameSimulation {
   }
 
   /**
-   * Il palloncino scoppia: il candelotto cade fino al terreno ed esplode
-   * 5 s dopo lo scoppio, come la dinamite normale (intanto si può scappare)
+   * Il palloncino scoppia: la piccola bomba appesa cade in verticale ed
+   * esplode appena tocca il terreno o uno scarafaggio (richiesta di Aldus)
    */
   popBalloon() {
     const { id, x, y } = this.balloon;
@@ -788,32 +788,29 @@ export class GameSimulation {
     this.balloon = null;
     this.emit('balloonPopped', { id, x, y });
 
-    const weaponType = WeaponType.DYNAMITE;
+    const weaponType = WeaponType.BALLOON;
     const weaponDef = WeaponDefinitions[weaponType];
-    const fuseTicks = Math.round(weaponDef.explosionDelay / 1000 * SIM_HZ);
-    const world = { terrain: this.terrain, beetles: [], waterLevel: this.waterLevel, height: this.height };
+    const world = { terrain: this.terrain, beetles: this.beetles, waterLevel: this.waterLevel, height: this.height };
     const bomb = {
       id: this.nextEntityId++, weaponType, kind: 'balloonBomb',
-      x: Math.max(4, Math.min(this.width - 4, x)), y: y + BALLOON_ROPE, vy: 0, rotation: 0,
-      countdown: Math.ceil(fuseTicks / SIM_HZ), landed: false
+      x: Math.max(4, Math.min(this.width - 4, x)), y: y + BALLOON_ROPE, vy: 0, rotation: 0, countdown: null
     };
-    this.phase = 'escaping';
     this.projectiles.push(bomb);
     this.emit('projectileAdded', { id: bomb.id, weaponType, kind: 'balloonBomb', x: bomb.x, y: bomb.y });
 
-    let tick = 0;
     this.addTask(() => {
-      tick++;
-      if (this.stepDroppedBomb(bomb, world) === 'water') {
+      const outcome = stepUfoBomb(bomb, world);
+      bomb.rotation += 0.15;
+      if (!outcome) return false;
+      this.removeProjectile(bomb);
+      if (outcome.type === 'water') {
+        this.emit('splash', { x: outcome.x, y: outcome.y });
         this.emit('shotMissed', {});
         this.endTurn();
         return true;
       }
-      bomb.countdown = Math.max(1, Math.ceil((fuseTicks - tick) / SIM_HZ));
-      if (tick < fuseTicks) return false;
-      this.removeProjectile(bomb);
-      this.explode(bomb.x, bomb.y, weaponDef, weaponType);
-      this.endTurn();
+      this.explode(outcome.x, outcome.y, weaponDef, weaponType);
+      this.afterTicks(EXPLOSION_SETTLE_TICKS, () => this.whenSettled(() => this.endTurn()));
       return true;
     });
   }

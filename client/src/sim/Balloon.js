@@ -1,12 +1,12 @@
 /**
- * Palloncino con un candelotto di dinamite appeso (richiesta di Aldus).
+ * Palloncino con una piccola bomba appesa (richiesta di Aldus).
  *
  * SPAZIO lascia andare il palloncino: sale e si sposta da solo verso il nemico
  * più vicino. Premendo ancora SPAZIO lo scarafaggio spara col fucile: la mira
  * è automatica, il colpo prende sempre il palloncino e lo fa scoppiare. Il
- * candelotto cade in verticale fino al terreno ed esplode come la dinamite
- * normale. Il palloncino vola al massimo BALLOON_LIFE_S secondi dal lancio: se
- * nessuno spara prima scoppia da solo e il candelotto cade lo stesso (scelta di
+ * la bomba cade in verticale ed esplode appena tocca il terreno (o uno
+ * scarafaggio). Il palloncino vola al massimo BALLOON_LIFE_S secondi dal lancio: se
+ * nessuno spara prima scoppia da solo e la bomba cade lo stesso (scelta di
  * Aldus); se esce prima dallo schermo il colpo è perso.
  * Intanto il tempo del turno è fermo.
  *
@@ -19,11 +19,11 @@ export const BALLOON_RISE_SPEED = 180;
 /** Spostamento verso i nemici (px/s) in quota; mentre sale va più piano */
 export const BALLOON_DRIFT_SPEED = 210;
 export const BALLOON_RISING_DRIFT = 0.6;
-/** Secondi di volo dal lancio: poi scoppia da solo e il candelotto cade (richiesta di Aldus) */
+/** Secondi di volo dal lancio: poi scoppia da solo e la bomba cade (richiesta di Aldus) */
 export const BALLOON_LIFE_S = 5;
 /** Quota di volo (y del centro del palloncino); se una collina è più alta la scavalca */
 export const BALLOON_CRUISE_Y = 120;
-/** Raggio del palloncino e distanza del candelotto appeso sotto (px) */
+/** Raggio del palloncino e distanza della bomba appesa sotto (px) */
 export const BALLOON_RADIUS = 14;
 export const BALLOON_ROPE = 36;
 /** Prima di tanti passi dal lancio il fucile non spara (evita la doppia pressione per sbaglio) */

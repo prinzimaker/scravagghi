@@ -127,15 +127,15 @@ Lanciata lontano, la pallina si sfalda in volo (perde briciole): oltre 300 px in
 
 Con SPAZIO appena toccato (potenza sotto il 10%) il candelotto si **posa ai piedi** dello scarafaggio, come sempre. Caricando un po' di più lo si **lancia**, ma molto vicino: a piena carica arriva a circa 160 px (a 45° su terreno piano), poco più di due volte il raggio della sua esplosione. Non rimbalza: dove tocca terra si ferma. In entrambi i casi esplode dopo 5 secondi e intanto lo scarafaggio può scappare.
 
-### 🎈 Palloncino con dinamite
+### 🎈 Palloncino con bomba
 
-Un palloncino con un candelotto appeso (2 all'inizio, altri nelle casse). Non si prende la mira:
+Un palloncino con una piccola bomba appesa (2 all'inizio, altri nelle casse). Non si prende la mira:
 
 1. **SPAZIO** lascia andare il palloncino, che sale e si sposta da solo **verso il nemico più vicino**, scavalcando le colline;
 2. **SPAZIO di nuovo**: lo scarafaggio spara col fucile. La mira è automatica e il colpo prende sempre il palloncino, che scoppia;
-3. il candelotto **cade in verticale** fino al terreno ed esplode **5 secondi** dopo lo sparo, con gli stessi danni della dinamite. Intanto chi ha sparato può scappare.
+3. la bomba **cade in verticale** ed **esplode appena tocca il terreno** (o uno scarafaggio): toglie fino al 50% della vita, raggio 50 px.
 
-Conta solo il momento giusto: il palloncino vola **al massimo 5 secondi dal lancio** (il conto alla rovescia è sopra il palloncino; intanto il tempo del turno è fermo). Se non si spara prima, **scoppia da solo** e il candelotto cade lo stesso dove si trova; se invece è già uscito dallo schermo, il colpo è perso. Il candelotto che cade in acqua non esplode. Sul telefono: trascina in su e solleva per lasciarlo andare, poi tocca lo schermo per sparare. Il computer per ora non lo usa.
+Conta solo il momento giusto: il palloncino vola **al massimo 5 secondi dal lancio** (il conto alla rovescia è sopra il palloncino; intanto il tempo del turno è fermo). Se non si spara prima, **scoppia da solo** e la bomba cade lo stesso dove si trova; se invece è già uscito dallo schermo, il colpo è perso. La bomba che cade in acqua non esplode. Sul telefono: trascina in su e solleva per lasciarlo andare, poi tocca lo schermo per sparare. Il computer per ora non lo usa.
 
 ## Esempi
 

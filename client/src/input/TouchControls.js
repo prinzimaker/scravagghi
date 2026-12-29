@@ -18,7 +18,7 @@
  *   della traiettoria a puntini. Più in alto e più lontano = tiro più forte.
  *   Riporta il dito dove l'hai appoggiato per annullare.
  * - sollevando il dito il colpo parte.
- * - palloncino con dinamite: trascina in su e solleva per lasciarlo andare,
+ * - palloncino con bomba: trascina in su e solleva per lasciarlo andare,
  *   poi un tocco qualsiasi spara al palloncino (mira automatica)
  *
  * Il touch non tocca la simulazione direttamente: diventa lo stesso input

@@ -4,7 +4,7 @@ import { BALLOON_RADIUS, BALLOON_ROPE } from '../sim/Balloon.js';
 const RIFLE_AFTER_SHOT_MS = 450;
 
 /**
- * Palloncino rosso con il candelotto appeso (l'origine è il centro del palloncino)
+ * Palloncino rosso con la piccola bomba appesa (l'origine è il centro del palloncino)
  */
 export function createBalloon(scene, x, y) {
   const g = scene.add.graphics();
@@ -17,8 +17,23 @@ export function createBalloon(scene, x, y) {
   g.fillTriangle(-4, BALLOON_RADIUS + 7, 4, BALLOON_RADIUS + 7, 0, BALLOON_RADIUS + 1);
   g.fillStyle(0xffffff, 0.6);
   g.fillEllipse(-5, -7, 6, 9);
-  const stick = scene.add.text(0, BALLOON_ROPE, '🧨', { fontSize: '22px' }).setOrigin(0.5);
-  return scene.add.container(x, y, [g, stick]);
+  const bomb = createSmallBomb(scene, 0, BALLOON_ROPE);
+  return scene.add.container(x, y, [g, bomb]);
+}
+
+/**
+ * La piccola bomba appesa al palloncino (anche mentre cade)
+ */
+export function createSmallBomb(scene, x, y) {
+  const g = scene.add.graphics();
+  g.fillStyle(0x1b1b1b, 1);
+  g.fillCircle(0, 1, 7);
+  g.fillStyle(0x4a4a4a, 1);
+  g.fillRect(-2.5, -8, 5, 3);
+  g.fillStyle(0x777777, 1);
+  g.fillCircle(-2.5, -1.5, 2);
+  g.setPosition(x, y);
+  return g;
 }
 
 /**
