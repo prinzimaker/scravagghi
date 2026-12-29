@@ -137,6 +137,15 @@ Un palloncino con una piccola bomba appesa (2 all'inizio, altri nelle casse). No
 
 Conta solo il momento giusto: il palloncino vola **al massimo 5 secondi dal lancio** (il conto alla rovescia è sopra il palloncino; intanto il tempo del turno è fermo). Se non si spara prima, **scoppia da solo** e la bomba cade lo stesso dove si trova; se invece è già uscito dallo schermo, il colpo è perso. La bomba che cade in acqua non esplode. Sul telefono: trascina in su e solleva per lasciarlo andare, poi tocca lo schermo per sparare. Il computer per ora non lo usa.
 
+### 🧠 Forza mentale
+
+Con la mente lo scarafaggio solleva le **rocce di marmo** che stanno **entro 200 px da ogni avversario vivo**, anche quelle sepolte (2 all'inizio, altre nelle casse). Mentre si sceglie il momento, le rocce che si solleverebbero sono cerchiate di viola:
+
+1. **tenendo premuto SPAZIO** le rocce salgono: più a lungo si tiene premuto, più vanno in alto, al massimo **200 px in 3 secondi**. Quelle sepolte escono dalla terra, che si richiude sotto di loro lasciando un'impronta;
+2. **lasciando SPAZIO** (o allo scadere dei 3 secondi) **cadono di botto** e schiacciano chi sta sotto: il danno è quello dei massi, in base alla grandezza della roccia. Poi possono rotolare giù per la collina.
+
+Mentre salgono non fanno male, e il tempo del turno è fermo. Una roccia molto profonda, se si lascia presto, resta sottoterra. Se vicino agli avversari non c'è nessuna roccia il colpo non parte e non si consuma. Sul telefono: trascina in su e tieni il dito sullo schermo, poi sollevalo per farle cadere. Il computer per ora non la usa.
+
 ## Esempi
 
 Uno scarafaggio scava fin sotto un altro scarafaggio, posiziona e accende la dinamite (entro 10 sec) e poi scappa mentre la miccia sta andando (anche se è fuori dai 10 sec, in realtà poi c'è un tempo in cui l'attacco ha una azione "terza" e poi termina. 

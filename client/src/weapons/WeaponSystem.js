@@ -9,7 +9,8 @@ export const WeaponType = {
   DYNAMITE: 'dynamite',
   BAZOOKA: 'bazooka',
   CLUSTER_BOMB: 'cluster_bomb',
-  BALLOON: 'balloon'
+  BALLOON: 'balloon',
+  MIND_FORCE: 'mind_force'
 };
 
 /**
@@ -25,6 +26,7 @@ export const CrateContents = [
   { type: WeaponType.BAZOOKA, amount: 2, icon: '🚀', name: '+2 Razzi' },
   { type: WeaponType.CLUSTER_BOMB, amount: 1, icon: '🎆', name: '+1 Bomba a grappolo' },
   { type: WeaponType.BALLOON, amount: 1, icon: '🎈', name: '+1 Palloncino' },
+  { type: WeaponType.MIND_FORCE, amount: 1, icon: '🧠', name: '+1 Forza mentale' },
   { healPercent: 30, icon: '🩹', name: 'Kit medico +30%' },
   { healPercent: 50, icon: '💊', name: 'Kit medico +50%' }
 ];
@@ -267,7 +269,32 @@ export const WeaponDefinitions = {
     knockbackMultiplier: 2.0,
     instantFire: true, // SPAZIO lo lascia andare subito, niente carica
     noAim: true,       // niente mirino: va da solo verso i nemici (sim/Balloon.js)
+    aimHint: { keys: 'SPAZIO: parte da solo verso i nemici', touch: 'Trascina in su e solleva: parte da solo' },
     launchType: 'release'
+  },
+
+  [WeaponType.MIND_FORCE]: {
+    name: 'Forza Mentale',
+    icon: '🧠',
+    description: 'Tieni premuto: solleva le rocce vicino ai nemici, poi cadono',
+    // Il danno lo fanno le rocce che cadono, in base alla grandezza (sim/Rocks.js)
+    damage: 0,
+    maxAmmo: 2,
+    startingAmmo: 2,
+    gravity: 0,
+    maxVelocity: 0,
+    arcFactor: 1.0,
+    explosionRadius: 0,
+    bounces: false,
+    explodeOnImpact: false,
+    delayedExplosion: false,
+    explosionDelay: 0,
+    knockbackMultiplier: 1.0,
+    instantFire: true, // le rocce salgono appena si preme SPAZIO
+    noAim: true,       // sceglie da sola le rocce vicino agli avversari (sim/MindForce.js)
+    holdToLift: true,  // e cadono quando lo si lascia (azione mindRelease)
+    aimHint: { keys: 'Tieni premuto SPAZIO: rocce su, poi lascia', touch: 'Trascina in su e tieni: rocce su, poi solleva' },
+    launchType: 'mind'
   }
 };
 

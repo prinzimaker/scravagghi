@@ -33,6 +33,7 @@ export const SOUND_CATEGORIES = [
   { id: 'bazooka-fire', folder: 'bazooka/fire', label: 'Sparo del bazooka (il razzo parte)' },
   { id: 'rifle-fire', folder: 'rifle/fire', label: 'Fucilata al palloncino' },
   { id: 'balloon-pop', folder: 'balloon/pop', label: 'Il palloncino scoppia' },
+  { id: 'mind-lift', folder: 'mind/lift', label: 'Forza mentale (si ripete mentre le rocce salgono)' },
   { id: 'boom-bomb', folder: 'boom/bomb', label: 'Esplosione della bomba a mano (botto forte)' },
   { id: 'boom-dynamite', folder: 'boom/dynamite', label: 'Esplosione del candelotto di dinamite (botto forte)' },
   { id: 'boom-rocket', folder: 'boom/rocket', label: 'Esplosione del razzo del bazooka (botto forte)' },
@@ -54,7 +55,7 @@ const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.ogg'];
 
 /**
  * File della categoria nel manifest sounds.json
- * ({ byte: { low, med, hig }, kill, frust, flyoff, rock: { hit }, ant: { ouch, bite }, ufo, poop: { prep, throw }, bomb: { prep, throw, bounce }, bazooka: { fire }, rifle: { fire }, balloon: { pop }, boom: { bomb, dynamite, rocket, cluster, bomblet }, jump, walk, clock: { tic, tac, gong }, weather: { rain, thunder, sea, splash } }):
+ * ({ byte: { low, med, hig }, kill, frust, flyoff, rock: { hit }, ant: { ouch, bite }, ufo, poop: { prep, throw }, bomb: { prep, throw, bounce }, bazooka: { fire }, rifle: { fire }, balloon: { pop }, mind: { lift }, boom: { bomb, dynamite, rocket, cluster, bomblet }, jump, walk, clock: { tic, tac, gong }, weather: { rain, thunder, sea, splash } }):
  * la cartella "byte/low" corrisponde a manifest.byte.low
  */
 export function manifestFiles(manifest, categoryId) {

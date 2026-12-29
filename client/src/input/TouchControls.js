@@ -20,6 +20,8 @@
  * - sollevando il dito il colpo parte.
  * - palloncino con bomba: trascina in su e solleva per lasciarlo andare,
  *   poi un tocco qualsiasi spara al palloncino (mira automatica)
+ * - forza mentale: trascina in su e tieni il dito sullo schermo, le rocce
+ *   salgono; sollevando il dito cadono
  *
  * Il touch non tocca la simulazione direttamente: diventa lo stesso input
  * (sinistra/destra) e le stesse azioni (jump, shoot, selectWeapon) della
@@ -248,6 +250,12 @@ export class TouchControls {
       // Verso l'alto (più su che di lato) = mira; di lato = cammina
       if (-dy >= TOUCH.aimUp && -dy >= Math.abs(dx) * 0.6 && this.canAim()) {
         p.mode = 'aim';
+        const aim = this.scene.aimController;
+        if (aim.currentWeaponDef && aim.currentWeaponDef.holdToLift) {
+          p.mode = 'hold';
+          aim.fireTouch();
+          return;
+        }
       } else if (Math.abs(dx) >= TOUCH.startMove && (Math.abs(dx) > -dy || !this.canAim()) && this.canMove()) {
         // (quando non si può mirare, per esempio mentre si scappa dalla dinamite, si cammina e basta)
         p.mode = 'move';
@@ -295,6 +303,8 @@ export class TouchControls {
 
     if (p.mode === 'pending' && quick && Math.hypot(dx, dy) < TOUCH.startMove) {
       this.jump();
+    } else if (p.mode === 'hold') {
+      this.scene.releaseMind();
     } else if (p.mode === 'aim') {
       const aim = this.scene.aimController;
       if (Math.hypot(dx, dy) < TOUCH.cancelAim || !this.canAim()) {

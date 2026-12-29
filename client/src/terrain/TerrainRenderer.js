@@ -279,7 +279,7 @@ export class TerrainRenderer {
   /**
    * Ricalcola i pixel di un rettangolo e li copia sulla texture
    */
-  redrawRegion(x0, y0, x1, y1) {
+  redrawRegion(x0, y0, x1, y1, refresh = true) {
     const minX = Math.max(0, Math.floor(x0));
     const minY = Math.max(0, Math.floor(y0));
     const maxX = Math.min(this.width, Math.ceil(x1));
@@ -322,7 +322,7 @@ export class TerrainRenderer {
     }
 
     this.context.putImageData(this.imageData, 0, 0, minX, minY, maxX - minX, maxY - minY);
-    this.texture.refresh();
+    if (refresh) this.texture.refresh();
   }
 
   /**
@@ -441,6 +441,21 @@ export class TerrainRenderer {
       this.removeUnsupportedGrass(fall.minX, fall.minY - 10, fall.maxX, fall.maxY);
       this.redrawRegion(fall.minX - 1, fall.minY - 10, fall.maxX + 1, fall.maxY + fall.dy + 1);
     }
+  }
+
+  /**
+   * Terra spostata pixel per pixel (evento 'dirtMoved', forza mentale): i
+   * colori seguono la terra. La texture si aggiorna una volta sola.
+   */
+  onDirtMoved({ moved, areas }) {
+    for (let i = 0; i < moved.length; i += 2) {
+      this.baseColors.copyWithin(moved[i + 1] * 3, moved[i] * 3, moved[i] * 3 + 3);
+    }
+    for (const a of areas) {
+      this.removeUnsupportedGrass(a.minX, a.minY - 10, a.maxX, a.maxY);
+      this.redrawRegion(a.minX - 1, a.minY - 10, a.maxX + 1, a.maxY + 1, false);
+    }
+    this.texture.refresh();
   }
 
   /**

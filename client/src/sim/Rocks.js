@@ -374,7 +374,7 @@ export class RockField {
     };
 
     for (const rock of this.moving) {
-      if (push(rock)) thrown.push(rock);
+      if (!rock.held && push(rock)) thrown.push(rock);
     }
 
     // Rocce ferme nel terreno vicino al botto
@@ -408,6 +408,77 @@ export class RockField {
       }
     }
     return thrown;
+  }
+
+  /**
+   * Rocce ferme nel terreno (anche sepolte) col centro entro `range` px da
+   * uno dei punti. Non cambia niente.
+   * @returns {Array<{pixels:number[], x:number, y:number}>} dall'alto in basso
+   */
+  findNear(points, range) {
+    const t = this.terrain;
+    const w = t.width;
+    const seen = new Set();
+    const found = [];
+    for (const point of points) {
+      const x0 = Math.max(0, Math.floor(point.x - range));
+      const x1 = Math.min(w, Math.ceil(point.x + range) + 1);
+      const y0 = Math.max(0, Math.floor(point.y - range));
+      const y1 = Math.min(t.height, Math.ceil(point.y + range) + 1);
+      for (let sy = y0; sy < y1; sy++) {
+        for (let sx = x0; sx < x1; sx++) {
+          const start = sy * w + sx;
+          if (t.data[start] !== TerrainMask.MARBLE || seen.has(start)) continue;
+          const pixels = this.floodRock(start, seen);
+          if (pixels.length < MIN_ROLLING_ROCK) continue;
+          pixels.sort((a, b) => a - b);
+          let x = 0;
+          let y = 0;
+          for (const p of pixels) {
+            x += p % w;
+            y += Math.floor(p / w);
+          }
+          x /= pixels.length;
+          y /= pixels.length;
+          const near = points.some(q => (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y) <= range * range);
+          if (near) found.push({ pixels, x, y });
+        }
+      }
+    }
+    return found.sort((a, b) => a.pixels[0] - b.pixels[0]);
+  }
+
+  /**
+   * Stacca dal terreno una roccia trovata da findNear e la tiene ferma a
+   * mezz'aria (held): step() la ignora finché non si chiama drop()
+   */
+  hold({ pixels }) {
+    const rock = this.makeRock(pixels);
+    for (const p of pixels) this.terrain.data[p] = 0;
+    rock.held = true;
+    this.moving.push(rock);
+    return rock;
+  }
+
+  /**
+   * Lascia cadere una roccia tenuta da hold(). La terra franata al suo posto
+   * si sbriciola. @returns {boolean} true se ha tolto della terra
+   */
+  drop(rock) {
+    const t = this.terrain;
+    let cleared = false;
+    for (let i = 0; i < rock.offsets.length; i += 2) {
+      const y = rock.ay + rock.offsets[i + 1];
+      if (y < 0) continue;
+      const p = y * t.width + rock.ax + rock.offsets[i];
+      if (t.data[p] !== TerrainMask.DIRT) continue;
+      t.data[p] = 0;
+      cleared = true;
+    }
+    rock.held = false;
+    rock.boxX = rock.ax;
+    rock.boxY = rock.ay;
+    return cleared;
   }
 
   canMove(rock) {
@@ -641,6 +712,7 @@ export class RockField {
     const g = this.ground;
 
     this.moving = this.moving.filter(rock => {
+      if (rock.held) return true; // sollevata con la forza mentale
       rock.ticks++;
       const fromX = rock.ax;
       const fromY = rock.ay;
@@ -694,6 +766,7 @@ export class RockField {
       rock.angle += movedX / rock.radius * (g.rolling ? 1 : 0.3);
 
       // --- Movimento in verticale --------------------------------------
+      const fallSpeed = Math.abs(rock.vy); // prima di toccare terra: chi sta sotto viene schiacciato lo stesso
       if (!grounded || rock.vy < 0) {
         rock.fy += rock.vy * SIM_DT;
         while (Math.abs(rock.fy) >= 1) {
@@ -720,7 +793,8 @@ export class RockField {
       }
 
       // --- Schiacciamento -----------------------------------------------
-      const speed = Math.sqrt(rock.vx * rock.vx + rock.vy * rock.vy);
+      const vy = Math.max(fallSpeed, Math.abs(rock.vy));
+      const speed = Math.sqrt(rock.vx * rock.vx + vy * vy);
       if (speed >= CRUSH_MIN_SPEED) {
         for (const beetle of beetles) {
           if (!beetle.isAlive() || rock.crushed.includes(beetle.id)) continue;

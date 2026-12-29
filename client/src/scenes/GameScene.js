@@ -11,6 +11,7 @@ import { GameSimulation, SIM_DT, SIM_HZ } from '../sim/GameSimulation.js';
 import { BeetleView } from '../views/BeetleView.js';
 import { CrateView } from '../views/CrateView.js';
 import { AntView } from '../views/AntView.js';
+import { MindForceView } from '../views/MindForce.js';
 import { createBalloon, createSmallBomb, RifleView } from '../views/Balloon.js';
 import { UfoView } from '../views/UfoView.js';
 import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
@@ -190,6 +191,8 @@ export class GameScene extends Phaser.Scene {
     this.ufoWarned = false;
     this.projectileSprites = new Map();
     this.rifleView = new RifleView(this);
+    this.mindView = new MindForceView(this);
+    this.mindHeld = false; // SPAZIO (o il dito) tenuto premuto con la forza mentale
     this.balloonMessage = null;
     this.escapeMessage = null;
 
@@ -222,6 +225,8 @@ export class GameScene extends Phaser.Scene {
     // SPAZIO col palloncino in volo: fucilata (mira automatica).
     // La pressione che lascia andare il palloncino la gestisce AimController.
     this.keys.space.on('down', () => this.shootBalloon());
+    // SPAZIO lasciato con la forza mentale: le rocce cadono
+    this.keys.space.on('up', () => this.releaseMind());
 
     // C: salto
     this.keys.jump.on('down', () => {
@@ -767,12 +772,20 @@ export class GameScene extends Phaser.Scene {
    */
   handleShot(shotData) {
     if (!this.isHumanTurn()) return;
+    this.mindHeld = shotData.weaponType === WeaponType.MIND_FORCE;
     this.sendAction({
       type: 'shoot',
       weapon: shotData.weaponType || WeaponType.POOP_BALL,
       angle: shotData.angle,
       power: shotData.power
     });
+  }
+
+  /** Lasciato SPAZIO (o sollevato il dito): le rocce sollevate cadono */
+  releaseMind() {
+    if (!this.mindHeld) return;
+    this.mindHeld = false;
+    this.sendAction({ type: 'mindRelease' });
   }
 
   /** Il giocatore può sparare al palloncino adesso? */
@@ -817,13 +830,8 @@ export class GameScene extends Phaser.Scene {
           this.beetleViews.forEach(v => v.updateSprite());
           if (this.touchControls) this.touchControls.reset();
           if (this.lockstep) this.lockstep.remoteAim = null;
-          if (!this.replayPlayer) {
-            this.aimController.startAiming(beetle.position.x, beetle.position.y - beetle.height, beetle.team_id === 1);
-            // Nel turno del computer il mirino si vede ma la tastiera non spara
-            this.aimController.locked = !this.isHumanTurn();
-          }
-          const inventory = beetle.weaponInventory;
-          this.aimController.setWeapon(inventory.getCurrentWeapon(), inventory.getCurrentWeaponDef());
+          this.mindHeld = false;
+          this.resumeAiming();
           console.log(`🎯 Turno ${event.turn} - ${beetle.name}`);
           break;
         }
@@ -864,6 +872,15 @@ export class GameScene extends Phaser.Scene {
         case 'balloonPopped':
           this.rifleView.showPop(event);
           if (this.soundManager) this.soundManager.onBalloonPop();
+          break;
+        case 'mindNoRocks':
+          // Il colpo non è partito: si continua a mirare
+          this.mindHeld = false;
+          if (this.isHumanTurn()) this.resumeAiming();
+          this.showMessage('🧠 Nessuna roccia vicino agli avversari: scegli un\'altra arma');
+          break;
+        case 'dirtMoved':
+          this.terrainRenderer.onDirtMoved(event);
           break;
         case 'rocketBurnout':
           this.dimRocketFlame(event.id);
@@ -991,6 +1008,20 @@ export class GameScene extends Phaser.Scene {
     } else if (deathSound && this.soundManager) {
       this.soundManager.onDeath();
     }
+  }
+
+  /**
+   * Mostra il mirino dello scarafaggio di turno, con la sua arma
+   */
+  resumeAiming() {
+    const beetle = this.sim.activeBeetle;
+    if (!this.replayPlayer) {
+      this.aimController.startAiming(beetle.position.x, beetle.position.y - beetle.height, beetle.team_id === 1);
+      // Nel turno del computer il mirino si vede ma la tastiera non spara
+      this.aimController.locked = !this.isHumanTurn();
+    }
+    const inventory = beetle.weaponInventory;
+    this.aimController.setWeapon(inventory.getCurrentWeapon(), inventory.getCurrentWeaponDef());
   }
 
   /**
@@ -2468,6 +2499,7 @@ export class GameScene extends Phaser.Scene {
     if (this.antView) this.antView.draw(this.sim.ants.ants, delta);
     if (this.ufoView) this.ufoView.draw(this.sim.ufo, delta);
     this.rifleView.draw(this.sim, delta);
+    this.mindView.draw(this.sim, this.aimController, delta);
 
     // Passi: il suono si ripete mentre lo scarafaggio di turno cammina
     if (this.soundManager) {
@@ -2475,6 +2507,7 @@ export class GameScene extends Phaser.Scene {
       this.soundManager.setRain(!!this.weather && this.weather.rainy, this.weather ? this.weather.intensity : 0);
       this.soundManager.setSea(!!this.sim.islands);
       this.soundManager.setUfo(!!this.sim.ufo && this.sim.ufo.flying && !this.inMenus());
+      this.soundManager.setMindLift(!!this.sim.mind && !this.inMenus());
       this.soundManager.setWalking(!!walker && this.sim.canMove() && this.sim.walkSpeed !== 0 &&
         !walker.airborne && !this.sim.isJumping && !this.inMenus());
     }
