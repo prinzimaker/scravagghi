@@ -47,7 +47,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 26: le armi raccolte dalle casse si sommano sempre (prima il tetto maxAmmo le bloccava)
 // 27: palloncino con dinamite (arma nuova, anche nelle casse; azione shootBalloon)
 // 28: in alcune casse c'è una vita
-export const REPLAY_VERSION = 28;
+// 29: palloncino più veloce, vola al massimo 5 s dal lancio e poi scoppia da solo; appesa c'è una piccola bomba che esplode appena tocca
+export const REPLAY_VERSION = 29;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

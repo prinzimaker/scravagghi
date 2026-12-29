@@ -11,7 +11,7 @@ import { GameSimulation, SIM_DT, SIM_HZ } from '../sim/GameSimulation.js';
 import { BeetleView } from '../views/BeetleView.js';
 import { CrateView } from '../views/CrateView.js';
 import { AntView } from '../views/AntView.js';
-import { createBalloon, RifleView } from '../views/Balloon.js';
+import { createBalloon, createSmallBomb, RifleView } from '../views/Balloon.js';
 import { UfoView } from '../views/UfoView.js';
 import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
 import { ComputerPlayer, Difficulty, DIFFICULTY_SETTINGS } from '../sim/ComputerPlayer.js';
@@ -1014,8 +1014,11 @@ export class GameScene extends Phaser.Scene {
     if (kind === 'balloon') {
       // PALLONCINO con il candelotto appeso
       sprite = createBalloon(this, x, y);
-    } else if (kind === 'ufoBomb' || kind === 'balloonBomb') {
-      // CANDELOTTO DELL'UFO O DEL PALLONCINO: cade dal cielo girando
+    } else if (kind === 'balloonBomb') {
+      // PICCOLA BOMBA DEL PALLONCINO: cade e scoppia appena tocca
+      sprite = createSmallBomb(this, x, y);
+    } else if (kind === 'ufoBomb') {
+      // CANDELOTTO DELL'UFO: cade dal cielo girando
       sprite = this.add.text(x, y, '🧨', { fontSize: '22px' });
       sprite.setOrigin(0.5);
     } else if (kind === 'bomblet') {
@@ -1085,7 +1088,7 @@ export class GameScene extends Phaser.Scene {
     if (weaponType === WeaponType.BAZOOKA && sprite.list) flame = sprite.list[1] || null;
 
     let countdownText = null;
-    if (weaponDef.delayedExplosion && kind !== 'bomblet') {
+    if ((weaponDef.delayedExplosion && kind !== 'bomblet') || kind === 'balloon') {
       countdownText = this.add.text(x, y - 25, '', { fontSize: '16px', fill: '#ff0000', fontStyle: 'bold' });
       countdownText.setOrigin(0.5);
       countdownText.setDepth(15);
@@ -1130,7 +1133,7 @@ export class GameScene extends Phaser.Scene {
       if (!entry) continue;
       const placed = p.kind === 'placed';
       const dropped = p.kind === 'ufoBomb' || p.kind === 'balloonBomb';
-      const drawY = placed ? p.y - 20 : dropped ? p.y - 10 : p.y;
+      const drawY = placed ? p.y - 20 : p.kind === 'ufoBomb' ? p.y - 10 : p.kind === 'balloonBomb' ? p.y - 7 : p.y;
       entry.sprite.setPosition(p.x, drawY);
       if (p.weaponType === WeaponType.BAZOOKA || dropped) {
         entry.sprite.setRotation(p.rotation);
@@ -1157,7 +1160,7 @@ export class GameScene extends Phaser.Scene {
       entry.lastY = p.y;
       if (entry.countdownText && p.countdown !== null) {
         entry.countdownText.setText(`${p.countdown}`);
-        entry.countdownText.setPosition(p.x, drawY - 25);
+        entry.countdownText.setPosition(p.x, p.kind === 'balloon' ? drawY - 30 : drawY - 25);
       }
     }
   }

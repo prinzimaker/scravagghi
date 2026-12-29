@@ -12,7 +12,7 @@ import { snapshotGameState, hashGameState } from './GameState.js';
 import { placeMarbleRocks, RockField, rockGround, fallCrushPercent } from './Rocks.js';
 import { AntColony, antsInLevel, antsPerSideForLevel, antsDelaySeconds, ANT_BITE_PERCENT, ANT_KILL_POINTS } from './Ants.js';
 import { ufoInLevel, ufoSeed, ufoFirstDelaySeconds, stepUfoBomb, UFO_RETURN_MIN_S, UFO_RETURN_MAX_S, UFO_SPEED, UFO_Y, UFO_AIM_ERROR, UFO_HALF_WIDTH } from './Ufo.js';
-import { balloonDirection, stepBalloon, BALLOON_ROPE, BALLOON_ARM_TICKS } from './Balloon.js';
+import { balloonDirection, stepBalloon, BALLOON_ROPE, BALLOON_ARM_TICKS, BALLOON_LIFE_S } from './Balloon.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
 /**
@@ -732,7 +732,7 @@ export class GameSimulation {
     const balloon = {
       id: this.nextEntityId++, weaponType, kind: 'balloon',
       x: beetle.position.x, y: beetle.position.y - beetle.height - BALLOON_ROPE - 12,
-      rotation: 0, countdown: null,
+      rotation: 0, countdown: BALLOON_LIFE_S,
       dir: balloonDirection(beetle, this.beetles), age: 0, stuck: 0
     };
     this.balloon = balloon;
@@ -742,8 +742,10 @@ export class GameSimulation {
     this.addTask(() => {
       if (this.balloon !== balloon) return true; // già scoppiato
       const outcome = stepBalloon(balloon, this);
+      balloon.countdown = Math.max(1, Math.ceil(BALLOON_LIFE_S - balloon.age / SIM_HZ));
       if (!outcome) return false;
-      if (outcome === 'stuck') {
+      if (outcome === 'stuck' || outcome === 'expired') {
+        // Incastrato, o passati i 5 s: scoppia da solo e il candelotto cade
         this.popBalloon();
         return true;
       }
@@ -777,8 +779,8 @@ export class GameSimulation {
   }
 
   /**
-   * Il palloncino scoppia: il candelotto cade fino al terreno ed esplode
-   * 5 s dopo lo scoppio, come la dinamite normale (intanto si può scappare)
+   * Il palloncino scoppia: la piccola bomba appesa cade in verticale ed
+   * esplode appena tocca il terreno o uno scarafaggio (richiesta di Aldus)
    */
   popBalloon() {
     const { id, x, y } = this.balloon;
@@ -786,32 +788,29 @@ export class GameSimulation {
     this.balloon = null;
     this.emit('balloonPopped', { id, x, y });
 
-    const weaponType = WeaponType.DYNAMITE;
+    const weaponType = WeaponType.BALLOON;
     const weaponDef = WeaponDefinitions[weaponType];
-    const fuseTicks = Math.round(weaponDef.explosionDelay / 1000 * SIM_HZ);
-    const world = { terrain: this.terrain, beetles: [], waterLevel: this.waterLevel, height: this.height };
+    const world = { terrain: this.terrain, beetles: this.beetles, waterLevel: this.waterLevel, height: this.height };
     const bomb = {
       id: this.nextEntityId++, weaponType, kind: 'balloonBomb',
-      x: Math.max(4, Math.min(this.width - 4, x)), y: y + BALLOON_ROPE, vy: 0, rotation: 0,
-      countdown: Math.ceil(fuseTicks / SIM_HZ), landed: false
+      x: Math.max(4, Math.min(this.width - 4, x)), y: y + BALLOON_ROPE, vy: 0, rotation: 0, countdown: null
     };
-    this.phase = 'escaping';
     this.projectiles.push(bomb);
     this.emit('projectileAdded', { id: bomb.id, weaponType, kind: 'balloonBomb', x: bomb.x, y: bomb.y });
 
-    let tick = 0;
     this.addTask(() => {
-      tick++;
-      if (this.stepDroppedBomb(bomb, world) === 'water') {
+      const outcome = stepUfoBomb(bomb, world);
+      bomb.rotation += 0.15;
+      if (!outcome) return false;
+      this.removeProjectile(bomb);
+      if (outcome.type === 'water') {
+        this.emit('splash', { x: outcome.x, y: outcome.y });
         this.emit('shotMissed', {});
         this.endTurn();
         return true;
       }
-      bomb.countdown = Math.max(1, Math.ceil((fuseTicks - tick) / SIM_HZ));
-      if (tick < fuseTicks) return false;
-      this.removeProjectile(bomb);
-      this.explode(bomb.x, bomb.y, weaponDef, weaponType);
-      this.endTurn();
+      this.explode(outcome.x, outcome.y, weaponDef, weaponType);
+      this.afterTicks(EXPLOSION_SETTLE_TICKS, () => this.whenSettled(() => this.endTurn()));
       return true;
     });
   }
