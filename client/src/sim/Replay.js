@@ -16,7 +16,7 @@ import { GameSimulation, NO_INPUT } from './GameSimulation.js';
  *   frames: [[tick, inputBits | null, actions | null], ...],
  *   checkpoints: { "<tick>": "<hash>" },
  *   endTick, finalHash,
- *   series: { level, totals, playerTotals, history }   (facoltativo, vedi Series.js)
+ *   series: { level, lives, totals, playerTotals, history }   (facoltativo, vedi Series.js)
  * }
  * inputBits: 1 = sinistra, 2 = destra, 4 = timer in pausa.
  */
@@ -45,7 +45,8 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 24: le formiche non mordono più lo scarafaggio di turno dopo che ha sparato
 // 25: ufo: chi è preso di mira (anche se non è il suo turno) può scappare dal candelotto
 // 26: le armi raccolte dalle casse si sommano sempre (prima il tetto maxAmmo le bloccava)
-export const REPLAY_VERSION = 26;
+// 27: in alcune casse c'è una vita
+export const REPLAY_VERSION = 27;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

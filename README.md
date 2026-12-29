@@ -278,13 +278,14 @@ Ogni livello introduce:
 ## 🏆 Condizioni di Vittoria e Punteggio
 
 - Un livello lo vince la squadra che elimina tutti gli scarabei del team avversario
-- Si gioca una **serie di livelli**: a fine livello si passa a un campo nuovo e il **punteggio delle
-  squadre continua** (anche negativo), finché qualcuno smette
+- Si gioca una **serie di livelli**: si va al livello successivo **solo vincendo**, su un campo nuovo, e il **punteggio delle
+  squadre continua** (anche negativo), finché qualcuno smette o finisce le vite
+- Ogni giocatore ha **3 vite**: ogni livello perso ne toglie una; in alcune casse nascoste c'è una vita in più
 - Punti: +100 per ogni 1% di vita tolta a un avversario, +500 per ogni avversario ucciso,
   -1 per ogni passo di gioco camminato, -5 per ogni salto
 - A ogni fine livello c'è un riepilogo (punti del livello e totali) con le scelte: prossimo livello,
   rivedi, salva la registrazione del livello, smetti
-- La serie la vince la squadra con **più punti in totale**
+- Chi finisce le vite perde la serie; se invece qualcuno smette la vince la squadra con **più punti in totale**
 
 Dettagli in [REGOLE.md](REGOLE.md#-livelli-in-sequenza).
 

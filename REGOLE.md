@@ -172,6 +172,21 @@ Il punteggio di una squadra è la somma dei suoi scarafaggi e **può essere nega
 
 ---
 
+### ❤️ Vite
+
+- Ogni giocatore comincia con **3 vite** (`START_LIVES` in `client/src/sim/Series.js`).
+- **Ogni livello perso toglie una vita.** Senza vite la serie finisce.
+- Contro il computer: **si va al livello successivo solo vincendo**. Se vince il computer si rigioca lo
+  stesso livello, su un campo nuovo. Il computer non ha vite.
+- In due (stesso PC o online) le vite le hanno tutti e due: un giocatore vince sempre, quindi si va avanti,
+  e chi perde il livello perde una vita. Chi resta senza vite **perde la serie**, qualunque siano i punti.
+- **Vite nelle casse**: circa una cassa nascosta su dieci contiene una vita (`LIFE_CRATE_CHANCE`). Chi la
+  raccoglie la aggiunge alle sue, **senza un massimo**. Se la prende il computer va persa.
+- Se non vince nessuno (pari, formiche o ufo) il livello si ripete sullo stesso campo: non si perdono vite,
+  e quelle trovate in quel tentativo non contano, come i punti.
+
+---
+
 ### 🪜 Livelli in sequenza
 
 Una partita è una **serie di livelli**:
@@ -182,16 +197,16 @@ Una partita è una **serie di livelli**:
    - i punti di ogni squadra nel livello e il **totale della serie** (positivo o negativo);
    - quanti livelli ha vinto ogni squadra e chi è in testa.
 2. Dal riepilogo si sceglie:
-   - **INVIO** (o N): **prossimo livello**, su un campo nuovo, con tutti gli scarafaggi di nuovo al 100%
+   - **INVIO** (o N): **prossimo livello** se si è vinto, altrimenti **rigioca il livello** (vedi Vite), su un campo nuovo, con tutti gli scarafaggi di nuovo al 100%
      di vita; i punti delle squadre **continuano** dal totale;
    - **P**: rivedi il livello appena giocato (alla fine si torna allo stesso riepilogo);
    - **S**: salva la registrazione **di questo livello** (un file per livello);
    - **Q**: **smetti**.
-3. Si va avanti finché qualcuno smette. Allora compare il **riepilogo della serie**: i punti di ogni
-   livello, il totale e i livelli vinti. **Vince la serie la squadra con più punti in totale**
+3. Si va avanti finché qualcuno smette o finisce le vite. Allora compare il **riepilogo della serie**: i punti di ogni
+   livello, il totale e i livelli vinti. Se qualcuno ha smesso **vince la serie la squadra con più punti in totale**
    (se i totali sono uguali è pareggio). Poi **R** inizia una serie nuova da zero, **M** torna al menu.
 
-Durante il gioco, in alto a sinistra, si vede sempre il numero del livello e i punti totali delle due
+Durante il gioco, in alto a sinistra, si vedono sempre il numero del livello, le vite e i punti totali delle due
 squadre (compresi quelli fatti nel livello in corso).
 
 Online si va al livello successivo solo quando **tutti e due** i giocatori premono INVIO; se uno dei due
