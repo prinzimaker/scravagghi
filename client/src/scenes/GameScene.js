@@ -104,6 +104,7 @@ export class GameScene extends Phaser.Scene {
    * @param {number} [data.seed] - campo di gioco da usare (altrimenti ?seed=N o uno nuovo)
    * @param {object} [data.online] - partita online: { connection, localTeam, seed, code }
    * @param {object} [data.series] - serie di livelli in corso (sim/Series.js): livello e punti
+   * @param {boolean} [data.allWeapons] - tutte le armi anche al livello 1 (demo "Come si gioca")
    */
   create(data = {}) {
     console.log('🎮 GameScene created');
@@ -130,7 +131,8 @@ export class GameScene extends Phaser.Scene {
     // Un registro caricato da file porta con sé il suo livello.
     // Il livello serve già alla simulazione: dal livello 3 entrano le formiche.
     this.series = normalizeSeries(data.series || (data.replay && data.replay.series) || this.seriesFromUrl(data));
-    const level = this.series.level;
+    // Anche i colpi rimasti dal livello precedente: le armi non si ricaricano
+    const { level, ammo } = this.series;
     if (data.replay) {
       this.replayPlayer = new ReplayPlayer(data.replay);
       this.sim = this.replayPlayer.createSimulation();
@@ -138,7 +140,7 @@ export class GameScene extends Phaser.Scene {
     } else if (data.online) {
       // Online: la mappa la sceglie chi ha creato la stanza
       this.gameSeed = data.online.seed;
-      this.sim = new GameSimulation({ seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight, level });
+      this.sim = new GameSimulation({ seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight, level, ammo });
       this.recorder = new ReplayRecorder(this.sim);
       this.setupOnline(data.online);
     } else {
@@ -148,7 +150,7 @@ export class GameScene extends Phaser.Scene {
       else this.gameSeed = Number.isFinite(seedParam) && seedParam > 0 ? seedParam : Date.now();
       this.sim = new GameSimulation({
         seed: this.gameSeed, width: this.gameWidth, height: this.gameHeight, meteo: this.weatherOverride(data), level,
-        scenario: this.scenarioOverride(data)
+        scenario: this.scenarioOverride(data), ammo, allWeapons: !!data.allWeapons
       });
       this.recorder = new ReplayRecorder(this.sim);
     }

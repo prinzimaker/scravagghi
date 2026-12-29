@@ -15,7 +15,7 @@ const WEAPONS = [WeaponType.POOP_BALL, WeaponType.GRENADE, WeaponType.DYNAMITE, 
  * sceglie un'arma e spara con angolo e potenza casuali (ma ripetibili)
  */
 function playRecordedGame(seed, maxTicks = 40000) {
-  const sim = new GameSimulation({ seed });
+  const sim = new GameSimulation({ seed, level: 3 });
   const recorder = new ReplayRecorder(sim);
   const bot = new DeterministicRandom(seed * 31 + 7);
   sim.start();

@@ -72,10 +72,15 @@ export class GameSimulation {
    *   entrano le formiche (vedi Ants.js), dal 10 passano gli ufo (vedi Ufo.js)
    * @param {string} [options.scenario] - 'isole' o 'campo' per forzare lo scenario
    *   (solo prove locali; finisce nel registro della partita). Senza: dal seed.
+   * @param {object} [options.ammo] - colpi rimasti dal livello precedente,
+   *   { idScarafaggio: { arma: colpi } } (vedi Series.js). Chi manca ha i colpi iniziali.
+   * @param {boolean} [options.allWeapons=false] - tutte le armi a qualunque livello
+   *   (demo "Come si gioca" e test); di norma alcune arrivano più avanti (WEAPON_FROM_LEVEL)
    */
-  constructor({ seed, width = 1200, height = 600, meteo = null, rocks = true, level = 1, scenario = null }) {
+  constructor({ seed, width = 1200, height = 600, meteo = null, rocks = true, level = 1, scenario = null, ammo = null, allWeapons = false }) {
     this.seed = seed;
     this.level = Number.isInteger(level) && level >= 1 ? level : 1;
+    this.weaponLevel = allWeapons ? Infinity : this.level;
     // Scenario (vedi Scenario.js): il campo di sempre o due isole col mare in tempesta
     this.scenarioOverride = normalizeScenario(scenario);
     this.scenario = scenarioForSeed(seed, this.scenarioOverride);
@@ -125,8 +130,11 @@ export class GameSimulation {
     this.surface = gameSurface(this.weather, this.snowCover);
     this.physics = new BeetlePhysics(this.terrain, this.waterLevel);
     this.crates = new CrateField(this.terrain, this.physics, seed, (type, data) => this.emit(type, data),
-      this.islands ? this.waterLevel : null);
+      this.islands ? this.waterLevel : null, this.weaponLevel);
     this.beetles = this.createBeetles();
+    for (const beetle of this.beetles) {
+      if (ammo && ammo[beetle.id]) beetle.weaponInventory.restoreAmmo(ammo[beetle.id]);
+    }
     this.ants = antsInLevel(this.level)
       ? new AntColony({ terrain: this.terrain, width, waterLevel: this.waterLevel, sea: !!this.islands })
       : null;
@@ -263,7 +271,7 @@ export class GameSimulation {
       team.names.forEach((name, i) => {
         const x = team.startX + i * 100;
         const y = this.terrain.getGroundY(x);
-        beetles.push(new Beetle(`p${beetles.length}`, name, teamId, i + 1, x, y));
+        beetles.push(new Beetle(`p${beetles.length}`, name, teamId, i + 1, x, y, this.weaponLevel));
       });
     });
     return beetles;

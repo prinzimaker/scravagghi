@@ -15,7 +15,7 @@ const RELEASE = { type: 'mindRelease' };
 const MAX_TICKS = MIND_MAX_SECONDS * SIM_HZ;
 
 function pressed(seed, options = {}) {
-  const sim = new GameSimulation({ seed, ...options });
+  const sim = new GameSimulation({ seed, allWeapons: true, ...options });
   sim.start();
   sim.queueAction({ ...PRESS });
   sim.step(NO_INPUT);
@@ -37,7 +37,7 @@ function finish(sim) {
 test('solleva solo le rocce entro 200 px dagli avversari vivi, e quelle ci sono quasi sempre', () => {
   let withRocks = 0;
   for (const seed of SEEDS) {
-    const sim = new GameSimulation({ seed });
+    const sim = new GameSimulation({ seed, allWeapons: true });
     sim.start();
     const enemies = sim.beetles.filter(b => b.team_id === 1);
     const near = (r, list) => list.some(b => Math.hypot(b.position.x - r.x, b.position.y - b.height / 2 - r.y) <= MIND_RANGE);
@@ -102,7 +102,7 @@ test('lasciando il tasto cadono subito, tornano terreno e il turno finisce', () 
 test('la roccia che cade addosso all\'avversario lo schiaccia e dà punti; mentre sale non fa male', () => {
   let tried = 0;
   for (const seed of SEEDS) {
-    const sim = new GameSimulation({ seed });
+    const sim = new GameSimulation({ seed, allWeapons: true });
     sim.start();
     const enemy = sim.beetles.find(b => b.team_id === 1);
     const rock = sim.mindRocks(sim.activeBeetle).find(r => r.x > 60 && r.x < 1140);
@@ -136,9 +136,9 @@ test('senza rocce vicino agli avversari il colpo non parte e non si spreca', () 
 });
 
 test('replay e partita online restano identici', () => {
-  const sim = new GameSimulation({ seed: 777 });
+  const sim = new GameSimulation({ seed: 777, level: 7 });
   const recorder = new ReplayRecorder(sim);
-  const other = new GameSimulation({ seed: 777 });
+  const other = new GameSimulation({ seed: 777, level: 7 });
   const link = [];
   const local = new LockstepSession({ send: m => link.push(JSON.parse(JSON.stringify(m))), localTeam: 0 });
   const remote = new LockstepSession({ send: () => {}, localTeam: 1 });

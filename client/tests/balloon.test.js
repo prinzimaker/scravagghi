@@ -12,7 +12,7 @@ const SEEDS = [1, 8, 31, 42, 244, 777, 4242];
 const RELEASE = { type: 'shoot', weapon: WeaponType.BALLOON, angle: 90, power: 1 };
 
 function released(seed, options = {}) {
-  const sim = new GameSimulation({ seed, rocks: false, ...options });
+  const sim = new GameSimulation({ seed, rocks: false, allWeapons: true, ...options });
   sim.start();
   sim.queueAction({ ...RELEASE });
   sim.step(NO_INPUT);
@@ -83,7 +83,7 @@ test('la fucilata prende sempre il palloncino: la bomba cade in verticale ed esp
 });
 
 test('il fucile non spara appena lasciato il palloncino, né senza palloncino', () => {
-  const sim = new GameSimulation({ seed: 777 });
+  const sim = new GameSimulation({ seed: 777, allWeapons: true });
   sim.start();
   sim.queueAction({ type: 'shootBalloon' });
   sim.step(NO_INPUT);
@@ -102,7 +102,7 @@ test('il fucile non spara appena lasciato il palloncino, né senza palloncino', 
 });
 
 test('la squadra Rossa lo manda a sinistra', () => {
-  const sim = new GameSimulation({ seed: 777, rocks: false });
+  const sim = new GameSimulation({ seed: 777, allWeapons: true, rocks: false });
   sim.start();
   sim.queueAction({ ...RELEASE });
   run(sim, () => sim.phase === 'aiming' && sim.teamId === 1);
@@ -112,7 +112,7 @@ test('la squadra Rossa lo manda a sinistra', () => {
 });
 
 test('incastrato sotto un tetto di terra: scoppia da solo e il turno finisce', () => {
-  const sim = new GameSimulation({ seed: 777, rocks: false });
+  const sim = new GameSimulation({ seed: 777, allWeapons: true, rocks: false });
   sim.start();
   const { x, y } = sim.activeBeetle.position;
   for (let px = x - 90; px <= x + 90; px++) {
@@ -141,10 +141,10 @@ test('la bomba del palloncino fa lo stesso danno della bomba a mano', () => {
 });
 
 test('replay e partita online restano identici', () => {
-  const sim = new GameSimulation({ seed: 777 });
+  const sim = new GameSimulation({ seed: 777, level: 5 });
   const recorder = new ReplayRecorder(sim);
   // L'avversario riceve i passi dalla rete e li rigioca
-  const other = new GameSimulation({ seed: 777 });
+  const other = new GameSimulation({ seed: 777, level: 5 });
   const link = [];
   const local = new LockstepSession({ send: m => link.push(JSON.parse(JSON.stringify(m))), localTeam: 0 });
   const remote = new LockstepSession({ send: () => {}, localTeam: 1 });

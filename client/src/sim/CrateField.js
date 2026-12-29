@@ -1,5 +1,5 @@
 import { DeterministicRandom } from '../utils/DeterministicRandom.js';
-import { CrateContents, LifeCrateContent, LIFE_CRATE_CHANCE } from '../weapons/WeaponSystem.js';
+import { crateContentsForLevel, LifeCrateContent, LIFE_CRATE_CHANCE } from '../weapons/WeaponSystem.js';
 
 /** Rimescola il seed: con seed vicini il generatore darebbe numeri quasi uguali */
 function mixSeed(seed) {
@@ -24,21 +24,22 @@ export class CrateField {
    * @param {number} seed
    * @param {function} emit - emit(type, data) verso la simulazione
    * @param {number|null} [seaLevel] - sulle isole: niente casse sott'acqua
+   * @param {number} [weaponLevel] - niente armi che arrivano a un livello più avanti
    */
-  constructor(terrain, physics, seed, emit, seaLevel = null) {
+  constructor(terrain, physics, seed, emit, seaLevel = null, weaponLevel = Infinity) {
     this.terrain = terrain;
     this.seaLevel = seaLevel;
     this.physics = physics;
     this.emit = emit;
     this.crates = [];
     this.livesFound = [0, 0]; // vite raccolte dalle due squadre in questo livello
-    this.hide(seed);
+    this.hide(seed, crateContentsForLevel(weaponLevel));
   }
 
   /**
    * Nasconde 5-7 casse sotto la superficie, in modo deterministico dal seed
    */
-  hide(seed) {
+  hide(seed, contents) {
     const rng = new DeterministicRandom(seed + 1000);
     // Generatore a parte: posizioni e altri contenuti restano quelli di sempre
     const lifeRng = new DeterministicRandom(mixSeed(seed));
@@ -48,7 +49,7 @@ export class CrateField {
       const x = rng.nextInt(100, this.terrain.width - 100);
       const y = this.terrain.getGroundY(x) + rng.nextInt(20, 60);
       // nextInt esclude il massimo
-      const usual = CrateContents[rng.nextInt(0, CrateContents.length)];
+      const usual = contents[rng.nextInt(0, contents.length)];
       const content = lifeRng.nextFloat(0, 1) < LIFE_CRATE_CHANCE ? LifeCrateContent : usual;
 
       if (this.seaLevel !== null && y > this.seaLevel - CrateField.SIZE / 2) continue;
