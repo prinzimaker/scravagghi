@@ -214,8 +214,8 @@ Il punteggio di una squadra è la somma dei suoi scarafaggi e **può essere nega
 | 🎈 Palloncino con bomba | **5** |
 | 🧠 Forza mentale | **7** |
 
-Prima di quel livello non le ha nessuno, nemmeno il computer, e non si trovano nelle casse: nel selettore hanno un
-lucchetto con il livello. Quando arrivano si hanno i colpi iniziali. Le altre armi ci sono dal livello 1
+Prima di quel livello non le ha nessuno, nemmeno il computer, e non si trovano nelle casse: nel selettore sono
+spente, con scritto da che livello arrivano. Quando arrivano si hanno i colpi iniziali. Le altre armi ci sono dal livello 1
 (`WEAPON_FROM_LEVEL` in `client/src/weapons/WeaponSystem.js`). Prove: `?livello=7`.
 
 ### 🎒 Munizioni tra un livello e l'altro

@@ -667,7 +667,7 @@ export class WeaponSelector {
 
       // Aggiorna testo munizioni
       if (this.inventory.isLocked(slot.type)) {
-        slot.ammoText.setText(`🔒 Liv. ${weaponFromLevel(slot.type)}`);
+        slot.ammoText.setText(`Liv. ${weaponFromLevel(slot.type)}`);
       } else if (ammo === Infinity) {
         slot.ammoText.setText('∞');
       } else {
