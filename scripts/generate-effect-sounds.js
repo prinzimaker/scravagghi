@@ -9,6 +9,7 @@
  *   sounds/boom/bomb, sounds/boom/dynamite  botto della bomba a mano e del candelotto (1 ciascuno)
  *   sounds/boom/cluster  la bomba a grappolo si apre in aria (1)
  *   sounds/boom/bomblet  botti delle bombette (3 varianti)
+ *   sounds/rifle/fire, sounds/balloon/pop  fucilata e scoppio del palloncino (1 ciascuno)
  *   sounds/walk        passi (1 suono, ripetuto mentre si cammina)
  *   sounds/clock/tic, sounds/clock/tac  tic tac del tempo del turno (1 suono ciascuno)
  *   sounds/clock/gong  GONG del tempo scaduto (1)
@@ -384,6 +385,18 @@ function splash(v) {
   return out;
 }
 
+/** Scoppio del palloncino: schiocco secco e brevissimo */
+function balloonPop() {
+  const r = rng(1400);
+  const dur = 0.16;
+  const out = [];
+  for (let i = 0; i < dur * RATE; i++) {
+    const t = i / RATE;
+    out.push((r() * 2 - 1) * Math.exp(-t / 0.012) + 0.7 * Math.sin(2 * Math.PI * 420 * t * (1 - t * 2)) * Math.exp(-t / 0.03));
+  }
+  return out;
+}
+
 const jobs = [];
 for (let v = 0; v < 3; v++) {
   jobs.push([`poop/prep/SFORZO${v + 1}.WAV`, poopPrep(v)]);
@@ -399,6 +412,8 @@ jobs.push(['boom/cluster/APERTURA.WAV', boom({ seed: 802, dur: 1.0, thump: 110, 
 for (let v = 0; v < 3; v++) {
   jobs.push([`boom/bomblet/BOTTO${v + 1}.WAV`, boom({ seed: 810 + v, dur: 0.6, thump: [95, 120, 80][v], rumble: 0.12, crackle: 0.003 })]);
 }
+jobs.push(['rifle/fire/FUCILE.WAV', boom({ seed: 820, dur: 0.45, thump: 150, rumble: 0.07, crackle: 0 })]);
+jobs.push(['balloon/pop/SCOPPIO.WAV', balloonPop()]);
 jobs.push(['clock/tic/TIC.WAV', clock(1900, 700)]);
 jobs.push(['clock/tac/TAC.WAV', clock(1250, 701)]);
 jobs.push(['clock/gong/GONG.WAV', gong()]);

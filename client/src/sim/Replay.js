@@ -45,8 +45,9 @@ export const REPLAY_FORMAT = 'scravagghi-replay';
 // 24: le formiche non mordono più lo scarafaggio di turno dopo che ha sparato
 // 25: ufo: chi è preso di mira (anche se non è il suo turno) può scappare dal candelotto
 // 26: le armi raccolte dalle casse si sommano sempre (prima il tetto maxAmmo le bloccava)
-// 27: in alcune casse c'è una vita
-export const REPLAY_VERSION = 27;
+// 27: palloncino con dinamite (arma nuova, anche nelle casse; azione shootBalloon)
+// 28: in alcune casse c'è una vita
+export const REPLAY_VERSION = 28;
 const CHECKPOINT_EVERY = 300; // passi (5 s di gioco)
 
 export function encodeInput(input) {

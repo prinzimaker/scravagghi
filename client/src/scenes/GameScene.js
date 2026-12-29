@@ -11,6 +11,7 @@ import { GameSimulation, SIM_DT, SIM_HZ } from '../sim/GameSimulation.js';
 import { BeetleView } from '../views/BeetleView.js';
 import { CrateView } from '../views/CrateView.js';
 import { AntView } from '../views/AntView.js';
+import { createBalloon, RifleView } from '../views/Balloon.js';
 import { UfoView } from '../views/UfoView.js';
 import { ReplayRecorder, ReplayPlayer, validateReplay } from '../sim/Replay.js';
 import { ComputerPlayer, Difficulty, DIFFICULTY_SETTINGS } from '../sim/ComputerPlayer.js';
@@ -188,6 +189,8 @@ export class GameScene extends Phaser.Scene {
     this.ufoView = this.sim.ufoActive ? new UfoView(this) : null;
     this.ufoWarned = false;
     this.projectileSprites = new Map();
+    this.rifleView = new RifleView(this);
+    this.balloonMessage = null;
     this.escapeMessage = null;
 
     // Tasti
@@ -215,6 +218,10 @@ export class GameScene extends Phaser.Scene {
         this.openWeaponSelector();
       }
     });
+
+    // SPAZIO col palloncino in volo: fucilata (mira automatica).
+    // La pressione che lascia andare il palloncino la gestisce AimController.
+    this.keys.space.on('down', () => this.shootBalloon());
 
     // C: salto
     this.keys.jump.on('down', () => {
@@ -768,6 +775,15 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** Il giocatore può sparare al palloncino adesso? */
+  canShootBalloon() {
+    return this.sim.canShootBalloon() && this.isHumanTurn() && !this.inputSource;
+  }
+
+  shootBalloon() {
+    if (this.canShootBalloon()) this.sendAction({ type: 'shootBalloon' });
+  }
+
   /**
    * Input di movimento per il prossimo passo
    */
@@ -832,12 +848,22 @@ export class GameScene extends Phaser.Scene {
         case 'projectileAdded':
           this.addProjectileSprite(event);
           if (event.kind === 'flying') this.playThrowSound(event.weaponType);
+          // Il palloncino parte: si accende la miccia del candelotto
+          else if (event.kind === 'balloon' && this.soundManager) this.soundManager.onBombPrep();
           break;
         case 'clockTick':
           if (this.soundManager) this.soundManager.onClockTick(event.tock, event.urgency);
           break;
         case 'bounced':
           if (this.soundManager) this.soundManager.onBombBounce(event.strength);
+          break;
+        case 'rifleShot':
+          this.rifleView.showShot(event);
+          if (this.soundManager) this.soundManager.onRifleShot();
+          break;
+        case 'balloonPopped':
+          this.rifleView.showPop(event);
+          if (this.soundManager) this.soundManager.onBalloonPop();
           break;
         case 'rocketBurnout':
           this.dimRocketFlame(event.id);
@@ -985,8 +1011,11 @@ export class GameScene extends Phaser.Scene {
     const weaponDef = WeaponDefinitions[weaponType];
     let sprite;
 
-    if (kind === 'ufoBomb') {
-      // CANDELOTTO DELL'UFO: cade dal cielo girando
+    if (kind === 'balloon') {
+      // PALLONCINO con il candelotto appeso
+      sprite = createBalloon(this, x, y);
+    } else if (kind === 'ufoBomb' || kind === 'balloonBomb') {
+      // CANDELOTTO DELL'UFO O DEL PALLONCINO: cade dal cielo girando
       sprite = this.add.text(x, y, '🧨', { fontSize: '22px' });
       sprite.setOrigin(0.5);
     } else if (kind === 'bomblet') {
@@ -1050,7 +1079,7 @@ export class GameScene extends Phaser.Scene {
       sprite = this.add.text(x, y, weaponDef.icon, { fontSize: big ? '24px' : '16px' });
       sprite.setOrigin(0.5);
     }
-    sprite.setDepth(kind === 'placed' || weaponType === WeaponType.DYNAMITE ? 15 : 5);
+    sprite.setDepth(kind === 'placed' || kind === 'balloon' || weaponType === WeaponType.DYNAMITE ? 15 : 5);
 
     let flame = null;
     if (weaponType === WeaponType.BAZOOKA && sprite.list) flame = sprite.list[1] || null;
@@ -1100,10 +1129,13 @@ export class GameScene extends Phaser.Scene {
       const entry = this.projectileSprites.get(p.id);
       if (!entry) continue;
       const placed = p.kind === 'placed';
-      const drawY = placed ? p.y - 20 : p.kind === 'ufoBomb' ? p.y - 10 : p.y;
+      const dropped = p.kind === 'ufoBomb' || p.kind === 'balloonBomb';
+      const drawY = placed ? p.y - 20 : dropped ? p.y - 10 : p.y;
       entry.sprite.setPosition(p.x, drawY);
-      if (p.weaponType === WeaponType.BAZOOKA || p.kind === 'ufoBomb') {
+      if (p.weaponType === WeaponType.BAZOOKA || dropped) {
         entry.sprite.setRotation(p.rotation);
+      } else if (p.kind === 'balloon') {
+        entry.sprite.setRotation(Math.sin(p.age / 22) * 0.12); // dondola (solo disegno)
       } else if (p.weaponType === WeaponType.POOP_BALL) {
         // Rotola: gira di (strada fatta / raggio), nel verso del moto orizzontale
         const dx = p.x - entry.lastX;
@@ -1779,6 +1811,23 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
+   * Palloncino in volo: dice al giocatore come sparare (in basso, per non
+   * coprire il palloncino)
+   */
+  updateBalloonMessage() {
+    const show = this.canShootBalloon();
+    if (show && !this.balloonMessage) {
+      this.balloonMessage = this.add.text(this.gameWidth / 2, this.gameHeight - 36,
+        this.isTouch() ? '🎈 Tocca lo schermo per sparare al palloncino!' : '🎈 SPAZIO: spara al palloncino!', {
+          fontSize: '24px', fill: '#ffff66', fontStyle: 'bold', backgroundColor: '#000000cc', padding: { x: 20, y: 10 }
+        }).setOrigin(0.5).setDepth(50);
+    } else if (!show && this.balloonMessage) {
+      this.balloonMessage.destroy();
+      this.balloonMessage = null;
+    }
+  }
+
+  /**
    * Nasconde messaggio di fuga
    */
   hideEscapeMessage() {
@@ -2415,6 +2464,7 @@ export class GameScene extends Phaser.Scene {
     this.terrainRenderer.updateRocks(this.sim.rocks.moving);
     if (this.antView) this.antView.draw(this.sim.ants.ants, delta);
     if (this.ufoView) this.ufoView.draw(this.sim.ufo, delta);
+    this.rifleView.draw(this.sim, delta);
 
     // Passi: il suono si ripete mentre lo scarafaggio di turno cammina
     if (this.soundManager) {
@@ -2441,6 +2491,8 @@ export class GameScene extends Phaser.Scene {
         this.aimController.updateGraphics();
       }
     }
+
+    this.updateBalloonMessage();
 
     if (this.sim.phase === 'escaping' && this.isHumanTurn()) {
       if (!this.escapeMessage) {

@@ -92,6 +92,16 @@
       "SPARO2.WAV"
     ]
   },
+  "rifle": {
+    "fire": [
+      "FUCILE.WAV"
+    ]
+  },
+  "balloon": {
+    "pop": [
+      "SCOPPIO.WAV"
+    ]
+  },
   "boom": {
     "bomb": [
       "BOMBA.WAV"

@@ -127,6 +127,16 @@ Lanciata lontano, la pallina si sfalda in volo (perde briciole): oltre 300 px in
 
 Con SPAZIO appena toccato (potenza sotto il 10%) il candelotto si **posa ai piedi** dello scarafaggio, come sempre. Caricando un po' di più lo si **lancia**, ma molto vicino: a piena carica arriva a circa 160 px (a 45° su terreno piano), poco più di due volte il raggio della sua esplosione. Non rimbalza: dove tocca terra si ferma. In entrambi i casi esplode dopo 5 secondi e intanto lo scarafaggio può scappare.
 
+### 🎈 Palloncino con dinamite
+
+Un palloncino con un candelotto appeso (2 all'inizio, altri nelle casse). Non si prende la mira:
+
+1. **SPAZIO** lascia andare il palloncino, che sale e si sposta da solo **verso il nemico più vicino**, scavalcando le colline;
+2. **SPAZIO di nuovo**: lo scarafaggio spara col fucile. La mira è automatica e il colpo prende sempre il palloncino, che scoppia;
+3. il candelotto **cade in verticale** fino al terreno ed esplode **5 secondi** dopo lo sparo, con gli stessi danni della dinamite. Intanto chi ha sparato può scappare.
+
+Conta solo il momento giusto. Se non si spara, il palloncino esce dallo schermo e il colpo è perso. Il candelotto che cade in acqua non esplode. Sul telefono: trascina in su e solleva per lasciarlo andare, poi tocca lo schermo per sparare. Il computer per ora non lo usa.
+
 ## Esempi
 
 Uno scarafaggio scava fin sotto un altro scarafaggio, posiziona e accende la dinamite (entro 10 sec) e poi scappa mentre la miccia sta andando (anche se è fuori dai 10 sec, in realtà poi c'è un tempo in cui l'attacco ha una azione "terza" e poi termina. 

@@ -80,6 +80,13 @@ function generateManifest() {
     bazooka: {
       fire: getAudioFiles(path.join(SOUNDS_DIR, 'bazooka/fire'))
     },
+    // Palloncino con dinamite: fucilata e scoppio
+    rifle: {
+      fire: getAudioFiles(path.join(SOUNDS_DIR, 'rifle/fire'))
+    },
+    balloon: {
+      pop: getAudioFiles(path.join(SOUNDS_DIR, 'balloon/pop'))
+    },
     boom: {
       bomb: getAudioFiles(path.join(SOUNDS_DIR, 'boom/bomb')),
       dynamite: getAudioFiles(path.join(SOUNDS_DIR, 'boom/dynamite')),

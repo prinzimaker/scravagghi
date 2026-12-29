@@ -163,6 +163,7 @@ export class AimController {
     if (this.weaponName) {
       this.weaponName.setText(weaponDef.name);
     }
+    if (this.isAiming) this.updateGraphics();
   }
 
   /**
@@ -349,8 +350,19 @@ export class AimController {
    * Aggiorna la grafica del mirino
    */
   updateGraphics() {
-    // Linea di mira
     this.aimLine.clear();
+
+    // Palloncino: niente mira né potenza, va da solo verso i nemici
+    const noAim = !!(this.currentWeaponDef && this.currentWeaponDef.noAim);
+    [this.powerBar, this.powerBarBg, this.powerText].forEach(el => el.setVisible(this.isAiming && !noAim));
+    this.angleText.setY(noAim ? 112 : 85); // al posto della barra della potenza
+    if (noAim) {
+      const touch = this.scene.isTouch && this.scene.isTouch();
+      this.angleText.setText(touch ? 'Trascina in su e solleva: parte da solo' : 'SPAZIO: parte da solo verso i nemici');
+      return;
+    }
+
+    // Linea di mira
     this.aimLine.lineStyle(2, 0xffffff, 0.8);
 
     const angleRad = (this.angle * Math.PI) / 180;

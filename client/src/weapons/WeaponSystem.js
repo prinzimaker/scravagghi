@@ -8,7 +8,8 @@ export const WeaponType = {
   GRENADE: 'grenade',
   DYNAMITE: 'dynamite',
   BAZOOKA: 'bazooka',
-  CLUSTER_BOMB: 'cluster_bomb'
+  CLUSTER_BOMB: 'cluster_bomb',
+  BALLOON: 'balloon'
 };
 
 /**
@@ -23,6 +24,7 @@ export const CrateContents = [
   { type: WeaponType.BAZOOKA, amount: 1, icon: '🚀', name: '+1 Razzo' },
   { type: WeaponType.BAZOOKA, amount: 2, icon: '🚀', name: '+2 Razzi' },
   { type: WeaponType.CLUSTER_BOMB, amount: 1, icon: '🎆', name: '+1 Bomba a grappolo' },
+  { type: WeaponType.BALLOON, amount: 1, icon: '🎈', name: '+1 Palloncino' },
   { healPercent: 30, icon: '🩹', name: 'Kit medico +30%' },
   { healPercent: 50, icon: '💊', name: 'Kit medico +50%' }
 ];
@@ -242,6 +244,28 @@ export const WeaponDefinitions = {
     // Si apre in aria mentre scende, ~110 px sopra il terreno (mai prima di 0,3 s)
     cluster: { count: 10, burstMinTicks: 18 },
     launchType: 'throw'
+  },
+
+  [WeaponType.BALLOON]: {
+    name: 'Palloncino con Dinamite',
+    icon: '🎈',
+    description: 'Vola verso i nemici: SPAZIO spara e fa cadere il candelotto',
+    // Danno, raggio e spinta sono quelli del candelotto che cade (DYNAMITE)
+    damage: 75,
+    maxAmmo: 3,
+    startingAmmo: 2,
+    gravity: 0,
+    maxVelocity: 0,
+    arcFactor: 1.0,
+    explosionRadius: 70,
+    bounces: false,
+    explodeOnImpact: false,
+    delayedExplosion: false,
+    explosionDelay: 0,
+    knockbackMultiplier: 2.5,
+    instantFire: true, // SPAZIO lo lascia andare subito, niente carica
+    noAim: true,       // niente mirino: va da solo verso i nemici (sim/Balloon.js)
+    launchType: 'release'
   }
 };
 

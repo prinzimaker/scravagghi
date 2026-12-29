@@ -18,6 +18,8 @@
  *   della traiettoria a puntini. Più in alto e più lontano = tiro più forte.
  *   Riporta il dito dove l'hai appoggiato per annullare.
  * - sollevando il dito il colpo parte.
+ * - palloncino con dinamite: trascina in su e solleva per lasciarlo andare,
+ *   poi un tocco qualsiasi spara al palloncino (mira automatica)
  *
  * Il touch non tocca la simulazione direttamente: diventa lo stesso input
  * (sinistra/destra) e le stesse azioni (jump, shoot, selectWeapon) della
@@ -201,6 +203,12 @@ export class TouchControls {
     if (!this.isTouch(pointer)) return;
     // Scelta dell'arma aperta: decide il rilascio
     if (this.scene.isSelectingWeapon) return;
+
+    // Palloncino in volo: un tocco qualsiasi spara col fucile
+    if (this.scene.canShootBalloon()) {
+      this.scene.shootBalloon();
+      return;
+    }
 
     if (this.primary) {
       // Secondo dito mentre il primo cammina: è un salto (se è un tocco breve)
