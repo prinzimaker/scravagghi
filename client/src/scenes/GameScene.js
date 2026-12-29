@@ -1079,7 +1079,7 @@ export class GameScene extends Phaser.Scene {
     if (weaponType === WeaponType.BAZOOKA && sprite.list) flame = sprite.list[1] || null;
 
     let countdownText = null;
-    if (weaponDef.delayedExplosion && kind !== 'bomblet') {
+    if ((weaponDef.delayedExplosion && kind !== 'bomblet') || kind === 'balloon') {
       countdownText = this.add.text(x, y - 25, '', { fontSize: '16px', fill: '#ff0000', fontStyle: 'bold' });
       countdownText.setOrigin(0.5);
       countdownText.setDepth(15);
@@ -1151,7 +1151,7 @@ export class GameScene extends Phaser.Scene {
       entry.lastY = p.y;
       if (entry.countdownText && p.countdown !== null) {
         entry.countdownText.setText(`${p.countdown}`);
-        entry.countdownText.setPosition(p.x, drawY - 25);
+        entry.countdownText.setPosition(p.x, p.kind === 'balloon' ? drawY - 30 : drawY - 25);
       }
     }
   }

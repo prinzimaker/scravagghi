@@ -5,17 +5,21 @@
  * più vicino. Premendo ancora SPAZIO lo scarafaggio spara col fucile: la mira
  * è automatica, il colpo prende sempre il palloncino e lo fa scoppiare. Il
  * candelotto cade in verticale fino al terreno ed esplode come la dinamite
- * normale. Se nessuno spara, il palloncino esce dallo schermo e il colpo è perso.
+ * normale. Il palloncino vola al massimo BALLOON_LIFE_S secondi dal lancio: se
+ * nessuno spara prima esplode da solo in aria (o esce dallo schermo e il colpo è perso).
+ * Intanto il tempo del turno è fermo.
  *
  * Solo dati e regole, niente Phaser: fa parte della simulazione deterministica.
  * Il disegno è in views/Balloon.js.
  */
 
 /** Salita (px/s) */
-export const BALLOON_RISE_SPEED = 150;
+export const BALLOON_RISE_SPEED = 180;
 /** Spostamento verso i nemici (px/s) in quota; mentre sale va più piano */
-export const BALLOON_DRIFT_SPEED = 130;
-export const BALLOON_RISING_DRIFT = 0.4;
+export const BALLOON_DRIFT_SPEED = 210;
+export const BALLOON_RISING_DRIFT = 0.6;
+/** Secondi di volo dal lancio: poi esplode da solo (richiesta di Aldus) */
+export const BALLOON_LIFE_S = 5;
 /** Quota di volo (y del centro del palloncino); se una collina è più alta la scavalca */
 export const BALLOON_CRUISE_Y = 120;
 /** Raggio del palloncino e distanza del candelotto appeso sotto (px) */
@@ -42,7 +46,7 @@ export function balloonDirection(beetle, beetles) {
 /**
  * Un passo (1/60 s) del palloncino. Modifica `b` ({ x, y, dir, age, stuck }).
  * @param {object} world - { terrain, width }
- * @returns {null|'gone'|'stuck'} null se vola ancora
+ * @returns {null|'gone'|'stuck'|'expired'} null se vola ancora
  */
 export function stepBalloon(b, { terrain, width }) {
   const dt = 1 / 60;
@@ -62,6 +66,7 @@ export function stepBalloon(b, { terrain, width }) {
 
   b.stuck = wallAhead && roof ? b.stuck + 1 : 0;
   if (b.stuck >= BALLOON_STUCK_TICKS) return 'stuck';
+  if (b.age >= BALLOON_LIFE_S * 60) return 'expired';
   if (b.x < -BALLOON_RADIUS || b.x > width + BALLOON_RADIUS) return 'gone';
   return null;
 }

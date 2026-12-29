@@ -12,7 +12,7 @@ import { snapshotGameState, hashGameState } from './GameState.js';
 import { placeMarbleRocks, RockField, rockGround, fallCrushPercent } from './Rocks.js';
 import { AntColony, antsInLevel, antsPerSideForLevel, antsDelaySeconds, ANT_BITE_PERCENT, ANT_KILL_POINTS } from './Ants.js';
 import { ufoInLevel, ufoSeed, ufoFirstDelaySeconds, stepUfoBomb, UFO_RETURN_MIN_S, UFO_RETURN_MAX_S, UFO_SPEED, UFO_Y, UFO_AIM_ERROR, UFO_HALF_WIDTH } from './Ufo.js';
-import { balloonDirection, stepBalloon, BALLOON_ROPE, BALLOON_ARM_TICKS } from './Balloon.js';
+import { balloonDirection, stepBalloon, BALLOON_ROPE, BALLOON_ARM_TICKS, BALLOON_LIFE_S } from './Balloon.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
 /**
@@ -732,7 +732,7 @@ export class GameSimulation {
     const balloon = {
       id: this.nextEntityId++, weaponType, kind: 'balloon',
       x: beetle.position.x, y: beetle.position.y - beetle.height - BALLOON_ROPE - 12,
-      rotation: 0, countdown: null,
+      rotation: 0, countdown: BALLOON_LIFE_S,
       dir: balloonDirection(beetle, this.beetles), age: 0, stuck: 0
     };
     this.balloon = balloon;
@@ -742,7 +742,12 @@ export class GameSimulation {
     this.addTask(() => {
       if (this.balloon !== balloon) return true; // già scoppiato
       const outcome = stepBalloon(balloon, this);
+      balloon.countdown = Math.max(1, Math.ceil(BALLOON_LIFE_S - balloon.age / SIM_HZ));
       if (!outcome) return false;
+      if (outcome === 'expired') {
+        this.balloonBlast();
+        return true;
+      }
       if (outcome === 'stuck') {
         this.popBalloon();
         return true;
@@ -753,6 +758,20 @@ export class GameSimulation {
       this.endTurn();
       return true;
     });
+  }
+
+  /**
+   * Nessuno ha sparato in tempo: il palloncino esplode da solo in aria,
+   * con il candelotto dove si trova
+   */
+  balloonBlast() {
+    const { id, x, y } = this.balloon;
+    this.removeProjectile(this.balloon);
+    this.balloon = null;
+    this.emit('balloonPopped', { id, x, y, blast: true });
+    const weaponType = WeaponType.DYNAMITE;
+    this.explode(x, y + BALLOON_ROPE, WeaponDefinitions[weaponType], weaponType);
+    this.afterTicks(30, () => this.whenSettled(() => this.endTurn()));
   }
 
   /**
