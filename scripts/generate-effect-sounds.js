@@ -10,6 +10,7 @@
  *   sounds/boom/cluster  la bomba a grappolo si apre in aria (1)
  *   sounds/boom/bomblet  botti delle bombette (3 varianti)
  *   sounds/rifle/fire, sounds/balloon/pop  fucilata e scoppio del palloncino (1 ciascuno)
+ *   sounds/mind/lift   forza mentale, ronzio che pulsa (1, in loop senza stacchi)
  *   sounds/walk        passi (1 suono, ripetuto mentre si cammina)
  *   sounds/clock/tic, sounds/clock/tac  tic tac del tempo del turno (1 suono ciascuno)
  *   sounds/clock/gong  GONG del tempo scaduto (1)
@@ -397,6 +398,21 @@ function balloonPop() {
   return out;
 }
 
+/**
+ * Forza mentale: ronzio basso che pulsa. Tutte le frequenze fanno un numero
+ * intero di giri in 1 s, così il loop non ha stacchi
+ */
+function mindLift() {
+  const out = [];
+  for (let i = 0; i < RATE; i++) {
+    const t = 2 * Math.PI * i / RATE;
+    const pulse = 0.7 + 0.3 * Math.sin(6 * t);
+    out.push(pulse * (0.5 * Math.sin(110 * t) + 0.35 * Math.sin(165 * t + 2 * Math.sin(3 * t)) +
+      0.18 * Math.sin(440 * t + 4 * Math.sin(5 * t)) + 0.1 * Math.sin(663 * t)));
+  }
+  return out;
+}
+
 const jobs = [];
 for (let v = 0; v < 3; v++) {
   jobs.push([`poop/prep/SFORZO${v + 1}.WAV`, poopPrep(v)]);
@@ -414,6 +430,7 @@ for (let v = 0; v < 3; v++) {
 }
 jobs.push(['rifle/fire/FUCILE.WAV', boom({ seed: 820, dur: 0.45, thump: 150, rumble: 0.07, crackle: 0 })]);
 jobs.push(['balloon/pop/SCOPPIO.WAV', balloonPop()]);
+jobs.push(['mind/lift/MENTE.WAV', mindLift()]);
 jobs.push(['clock/tic/TIC.WAV', clock(1900, 700)]);
 jobs.push(['clock/tac/TAC.WAV', clock(1250, 701)]);
 jobs.push(['clock/gong/GONG.WAV', gong()]);

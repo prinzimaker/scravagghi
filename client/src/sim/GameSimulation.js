@@ -13,6 +13,7 @@ import { placeMarbleRocks, RockField, rockGround, fallCrushPercent } from './Roc
 import { AntColony, antsInLevel, antsPerSideForLevel, antsDelaySeconds, ANT_BITE_PERCENT, ANT_KILL_POINTS } from './Ants.js';
 import { ufoInLevel, ufoSeed, ufoFirstDelaySeconds, stepUfoBomb, UFO_RETURN_MIN_S, UFO_RETURN_MAX_S, UFO_SPEED, UFO_Y, UFO_AIM_ERROR, UFO_HALF_WIDTH } from './Ufo.js';
 import { balloonDirection, stepBalloon, BALLOON_ROPE, BALLOON_ARM_TICKS, BALLOON_LIFE_S } from './Balloon.js';
+import { MIND_RANGE, mindExpired, mindHeight, mindTargets, raiseRock } from './MindForce.js';
 import { clusterSeed, findClusterBurst, liftOutOfTerrain, spawnBomblets, stepBomblet } from './Cluster.js';
 
 /**
@@ -93,6 +94,7 @@ export class GameSimulation {
     this.projectiles = [];
     this.nextEntityId = 1;
     this.balloon = null; // palloncino in volo (vedi Balloon.js)
+    this.mind = null; // rocce sollevate con la forza mentale: { beetleId, ticks, height, rocks }
 
     this.tick = 0;
     this.turn = 1;
@@ -281,7 +283,7 @@ export class GameSimulation {
   /**
    * Accoda un'azione, applicata all'inizio del prossimo passo.
    * Azioni: {type:'jump'}, {type:'shoot', weapon, angle, power},
-   * {type:'selectWeapon', weapon}, {type:'shootBalloon'}
+   * {type:'selectWeapon', weapon}, {type:'shootBalloon'}, {type:'mindRelease'}
    */
   queueAction(action) {
     this.actionQueue.push(action);
@@ -386,6 +388,9 @@ export class GameSimulation {
         break;
       case 'shootBalloon':
         this.shootBalloon();
+        break;
+      case 'mindRelease':
+        this.releaseMind();
         break;
       case 'selectWeapon':
         if (this.phase === 'aiming' && this.activeBeetle &&
@@ -495,6 +500,8 @@ export class GameSimulation {
     this.tasks = [];
     this.projectiles = [];
     this.balloon = null;
+    if (this.mind) this.mind.rocks.forEach(rock => this.rocks.drop(rock));
+    this.mind = null;
 
     const alive = [0, 1].map(t => this.beetles.filter(b => b.team_id === t && b.isAlive()).length);
     const outsiders = this.antsWon || this.ufoWon;
@@ -699,6 +706,13 @@ export class GameSimulation {
       power: Math.max(0, Math.min(1, Number(power) || 0))
     };
 
+    // Forza mentale senza rocce vicino agli avversari: il colpo non si spreca
+    const mindRocks = weaponType === WeaponType.MIND_FORCE ? this.mindRocks(beetle) : null;
+    if (mindRocks && mindRocks.length === 0) {
+      this.emit('mindNoRocks', { beetleId: beetle.id });
+      return;
+    }
+
     this.phase = 'shooting';
     inventory.useAmmo(weaponType);
     // Dinamite con SPAZIO appena toccato: si posa ai piedi invece di lanciarla
@@ -707,6 +721,8 @@ export class GameSimulation {
 
     if (weaponType === WeaponType.BALLOON) {
       this.releaseBalloon();
+    } else if (mindRocks) {
+      this.startMind(mindRocks);
     } else if (placed) {
       this.placeDynamite(shot);
     } else if (weaponType === WeaponType.POOP_BALL) {
@@ -720,6 +736,84 @@ export class GameSimulation {
     } else {
       this.fireProjectile(shot);
     }
+  }
+
+  /**
+   * Rocce che `beetle` può sollevare adesso con la forza mentale
+   */
+  mindRocks(beetle) {
+    return this.rocks.findNear(mindTargets(beetle, this.beetles), MIND_RANGE);
+  }
+
+  /**
+   * Forza mentale: le rocce salgono finché il giocatore tiene premuto
+   * (releaseMind), al massimo 3 s e 200 px (vedi MindForce.js)
+   */
+  startMind(found) {
+    const mind = { beetleId: this.activeBeetle.id, ticks: 0, height: 0, rocks: found.map(f => this.rocks.hold(f)) };
+    this.mind = mind;
+    mind.rocks.forEach(rock => this.emitRockLifted(rock));
+    this.emit('mindStarted', { beetleId: mind.beetleId, count: mind.rocks.length });
+
+    this.addTask(() => {
+      if (this.mind !== mind) return true; // già lasciate
+      mind.ticks++;
+      const height = mindHeight(mind.ticks);
+      const moved = [];
+      const areas = [];
+      const blocked = []; // rocce ferme sotto altro marmo: fermano anche quelle sotto
+      for (const rock of mind.rocks) {
+        const before = moved.length;
+        for (let i = mind.height; i < height; i++) {
+          const under = blocked.some(b => rock.ax < b.ax + b.width && b.ax < rock.ax + rock.width &&
+            rock.ay <= b.ay + b.height && rock.ay > b.ay);
+          if (!under && raiseRock(this.rocks, rock, moved)) continue;
+          blocked.push(rock);
+          break;
+        }
+        if (moved.length > before) {
+          areas.push({ minX: rock.ax, minY: rock.ay - 1, maxX: rock.ax + rock.width, maxY: rock.ay + rock.height + 3 });
+        }
+      }
+      mind.height = height;
+      if (moved.length > 0) this.emit('dirtMoved', { moved, areas });
+      if (mindExpired(mind.ticks)) this.releaseMind();
+      return this.mind !== mind;
+    });
+  }
+
+  /**
+   * Il giocatore lascia il tasto: le rocce cadono di botto. Il turno finisce
+   * quando si sono fermate.
+   */
+  releaseMind() {
+    if (!this.mind) return;
+    const { rocks, height } = this.mind;
+    this.mind = null;
+    this.emit('mindReleased', { height, count: rocks.length });
+
+    const shooter = this.activeBeetle;
+    const enemyHealth = () => this.beetles
+      .filter(b => b.team_id !== shooter.team_id).reduce((sum, b) => sum + b.health, 0);
+    const before = enemyHealth();
+
+    // La terra rimasta sospesa dove sono passate le rocce frana
+    const crushes = rocks.flatMap(rock => this.settleTerrain({
+      minX: rock.startX - 1, minY: rock.ay - 1,
+      maxX: rock.startX + rock.width + 1, maxY: rock.startY + rock.height + 1
+    }));
+    for (const rock of rocks) {
+      if (!this.rocks.drop(rock)) continue;
+      this.emit('terrainChanged', {
+        x: rock.ax + rock.width / 2, y: rock.ay + rock.height / 2, radius: Math.max(rock.width, rock.height) / 2 + 4
+      });
+    }
+    for (const crush of crushes) this.crushBeetle(crush.beetle, crush.percent, crush.material);
+
+    this.afterTicks(EXPLOSION_SETTLE_TICKS, () => this.whenSettled(() => {
+      if (enemyHealth() === before) this.emit('shotMissed', {});
+      this.endTurn();
+    }));
   }
 
   /**
@@ -1178,11 +1272,7 @@ export class GameSimulation {
               const r = Math.max(rock.width, rock.height) / 2 + 4;
               this.emit('terrainChanged', { x: rock.ax + rock.width / 2, y: rock.ay + rock.height / 2, radius: r });
             }
-            this.emit('rockLifted', {
-              id: rock.id, pixels: rock.from, count: rock.count,
-              minX: rock.ax, minY: rock.ay, width: rock.width, height: rock.height,
-              cx: rock.cx, cy: rock.cy
-            });
+            this.emitRockLifted(rock);
             // Quello che stava sopra la roccia ora è sospeso
             next.push({ minX: rock.ax - 1, minY: rock.ay - 1, maxX: rock.ax + rock.width + 1, maxY: rock.ay + rock.height + 1 });
           }
@@ -1203,6 +1293,15 @@ export class GameSimulation {
     return [...total.values()];
   }
 
+  /** Una roccia si è staccata dal terreno: da ora la scena la disegna a parte */
+  emitRockLifted(rock) {
+    this.emit('rockLifted', {
+      id: rock.id, pixels: rock.from, count: rock.count,
+      minX: rock.ax, minY: rock.ay, width: rock.width, height: rock.height,
+      cx: rock.cx, cy: rock.cy
+    });
+  }
+
   /**
    * Il botto scaglia via le pietre libere vicine (vedi RockField.blast)
    */
@@ -1211,11 +1310,7 @@ export class GameSimulation {
     for (const rock of thrown) {
       if (!rock.justLifted) continue;
       rock.justLifted = false;
-      this.emit('rockLifted', {
-        id: rock.id, pixels: rock.from, count: rock.count,
-        minX: rock.ax, minY: rock.ay, width: rock.width, height: rock.height,
-        cx: rock.cx, cy: rock.cy
-      });
+      this.emitRockLifted(rock);
     }
     if (thrown.length > 0) this.emit('rocksThrown', { count: thrown.length });
   }

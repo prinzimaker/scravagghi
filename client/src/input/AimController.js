@@ -352,13 +352,13 @@ export class AimController {
   updateGraphics() {
     this.aimLine.clear();
 
-    // Palloncino: niente mira né potenza, va da solo verso i nemici
+    // Palloncino e forza mentale: niente mira né potenza
     const noAim = !!(this.currentWeaponDef && this.currentWeaponDef.noAim);
     [this.powerBar, this.powerBarBg, this.powerText].forEach(el => el.setVisible(this.isAiming && !noAim));
     this.angleText.setY(noAim ? 112 : 85); // al posto della barra della potenza
     if (noAim) {
       const touch = this.scene.isTouch && this.scene.isTouch();
-      this.angleText.setText(touch ? 'Trascina in su e solleva: parte da solo' : 'SPAZIO: parte da solo verso i nemici');
+      this.angleText.setText(touch ? this.currentWeaponDef.aimHint.touch : this.currentWeaponDef.aimHint.keys);
       return;
     }
 

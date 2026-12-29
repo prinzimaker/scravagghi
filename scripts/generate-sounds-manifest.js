@@ -87,6 +87,10 @@ function generateManifest() {
     balloon: {
       pop: getAudioFiles(path.join(SOUNDS_DIR, 'balloon/pop'))
     },
+    // Forza mentale: ronzio che si ripete mentre le rocce salgono
+    mind: {
+      lift: getAudioFiles(path.join(SOUNDS_DIR, 'mind/lift'))
+    },
     boom: {
       bomb: getAudioFiles(path.join(SOUNDS_DIR, 'boom/bomb')),
       dynamite: getAudioFiles(path.join(SOUNDS_DIR, 'boom/dynamite')),

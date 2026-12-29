@@ -77,6 +77,7 @@ export function snapshotGameState(sim) {
       vx: round(r.vx),
       vy: round(r.vy)
     })) : [],
+    ...(sim.mind ? { mind: sim.mind.ticks } : {}),
     antsWave: sim.antsWave || 0,
     ants: sim.ants ? sim.ants.ants.map(a => ({ id: a.id, x: a.x, y: a.y, h: a.heading, hand: a.hand, bite: a.biteWait, budget: round(a.budget) })) : [],
     // Solo nei livelli con gli ufo (così le impronte degli altri livelli non cambiano)

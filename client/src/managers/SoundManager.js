@@ -19,6 +19,7 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/bomb/bounce/ - Colpo di metallo sordo a ogni rimbalzo della bomba
  * /sounds/bazooka/fire/ - Sparo del bazooka (uno a caso)
  * /sounds/rifle/fire/, /sounds/balloon/pop/ - Fucilata e scoppio del palloncino
+ * /sounds/mind/lift/  - Forza mentale (ripetuto mentre le rocce salgono)
  * /sounds/jump/       - "BOING!" quando lo scarafaggio salta
  * /sounds/boom/bomb/, /sounds/boom/dynamite/ - Botto della bomba a mano e del candelotto
  * /sounds/boom/rocket/ - Esplosione del razzo del bazooka
@@ -40,7 +41,7 @@ import { assetUrl } from '../utils/assetUrl.js';
 const CLOCK_MIN_DB = -45;
 
 /** Categorie che si ripetono in loop */
-const LOOP_CATEGORIES = ['walk', 'rain', 'ufo', 'sea'];
+const LOOP_CATEGORIES = ['walk', 'rain', 'ufo', 'sea', 'mind-lift'];
 
 /** Volume delle onde del mare in tempesta (piano: non deve coprire le voci) */
 const SEA_VOLUME = 0.35;
@@ -56,6 +57,7 @@ export class SoundManager {
     this.library = {}; // { categoria: [suoni] }, vedi SOUND_CATEGORIES
     this.walkSound = null;
     this.ufoSound = null;
+    this.mindSound = null;
     this.rainSound = null;
     this.rainVolume = 0;
     this.seaSound = null;
@@ -391,6 +393,21 @@ export class SoundManager {
   }
 
   /**
+   * Forza mentale: il suono si ripete finché le rocce salgono
+   * @param {boolean} lifting
+   */
+  setMindLift(lifting) {
+    if (lifting && this.enabled) {
+      if (this.mindSound && this.mindSound.isPlaying) return;
+      this.mindSound = this.selectRandomSound(this.library['mind-lift'], 'mind-lift');
+      if (this.mindSound) this.mindSound.play();
+    } else if (this.mindSound) {
+      if (this.mindSound.isPlaying) this.mindSound.stop();
+      this.mindSound = null;
+    }
+  }
+
+  /**
    * Passi: il suono si ripete finché lo scarafaggio cammina
    * @param {boolean} walking
    */
@@ -500,5 +517,6 @@ export class SoundManager {
     this.rainSound = null;
     this.seaSound = null;
     this.ufoSound = null;
+    this.mindSound = null;
   }
 }
