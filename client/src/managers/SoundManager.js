@@ -18,6 +18,7 @@ import { assetUrl } from '../utils/assetUrl.js';
  * /sounds/bomb/prep/, /sounds/bomb/throw/ - Preparazione e lancio delle bombe
  * /sounds/bomb/bounce/ - Colpo di metallo sordo a ogni rimbalzo della bomba
  * /sounds/bazooka/fire/ - Sparo del bazooka (uno a caso)
+ * /sounds/rifle/fire/, /sounds/balloon/pop/ - Fucilata e scoppio del palloncino
  * /sounds/jump/       - "BOING!" quando lo scarafaggio salta
  * /sounds/boom/bomb/, /sounds/boom/dynamite/ - Botto della bomba a mano e del candelotto
  * /sounds/boom/rocket/ - Esplosione del razzo del bazooka
@@ -235,6 +236,12 @@ export class SoundManager {
 
   /** EVENT: parte il razzo del bazooka */
   onBazookaFire() { this.playEffect('bazooka-fire'); }
+
+  /** EVENT: fucilata al palloncino */
+  onRifleShot() { this.playEffect('rifle-fire'); }
+
+  /** EVENT: il palloncino scoppia */
+  onBalloonPop() { this.playEffect('balloon-pop'); }
 
   /**
    * EVENT: la bomba rimbalza. Più il colpo è debole, più il colpo è piano
